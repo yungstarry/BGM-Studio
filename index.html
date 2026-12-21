@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>BGM Studio: Free Background Music Generator</title>
+  <meta name="description" content="Generate original, royalty-free background music for vlogs, travel videos and YouTube. Runs entirely in your browser.">
+  <meta name="theme-color" content="#0d0f17">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="BGM Studio">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="icons/icon.svg" alt="" width="30" height="30">
+      <span>BGM Studio</span>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-view="create" role="tab" aria-selected="true">Create</button>
+      <button class="tab" data-view="library" role="tab" aria-selected="false">Library <span id="libCount" class="count">0</span></button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- ================= CREATE ================= -->
+    <section id="view-create" class="view active">
+      <div class="card">
+        <h2><span class="num">1</span> Pick a mood</h2>
+        <div id="styleGrid" class="style-grid"></div>
+      </div>
+
+      <div class="card">
+        <h2><span class="num">2</span> Shape it</h2>
+
+        <div class="control">
+          <div class="control-head">
+            <label for="len">Length</label>
+            <input id="lenText" class="len-text" type="text" inputmode="numeric" value="1:00" aria-label="Length in minutes and seconds">
+          </div>
+          <input id="len" type="range" min="10" max="300" step="1" value="60">
+          <div class="chips" id="lenChips">
+            <button data-len="15">0:15</button>
+            <button data-len="30">0:30</button>
+            <button data-len="60">1:00</button>
+            <button data-len="90">1:30</button>
+            <button data-len="120">2:00</button>
+            <button data-len="180">3:00</button>
+          </div>
+        </div>
+
+        <div class="control">
+          <div class="control-head">
+            <label for="bpm">Speed</label>
+            <span><output id="bpmOut">120</output> BPM <button id="bpmReset" class="link" title="Use this mood's typical speed">reset</button></span>
+          </div>
+          <input id="bpm" type="range" min="50" max="180" step="1" value="120">
+          <div class="range-labels"><span>Slow</span><span>Fast</span></div>
+        </div>
+
+        <div class="control">
+          <div class="control-head">
+            <label for="energy">Energy</label>
+            <span><output id="energyOut">6</output> / 10 · <span id="energyWord">Lively</span></span>
+          </div>
+          <input id="energy" type="range" min="1" max="10" step="1" value="6">
+          <div class="range-labels"><span>Calm</span><span>Intense</span></div>
+        </div>
+
+        <div class="control">
+          <div class="control-head"><label>Instruments</label></div>
+          <div class="toggles" id="parts">
+            <button class="toggle on" data-part="drums" aria-pressed="true">🥁 Drums</button>
+            <button class="toggle on" data-part="bass" aria-pressed="true">🎸 Bass</button>
+            <button class="toggle on" data-part="chords" aria-pressed="true">🎹 Chords</button>
+            <button class="toggle on" data-part="melody" aria-pressed="true">🎵 Melody</button>
+            <button class="toggle on" data-part="extras" aria-pressed="true">✨ Extras</button>
+          </div>
+          <p class="hint">Extras = arpeggios, risers, cymbal swells and texture. Turning an instrument off leaves everything else exactly the same.</p>
+        </div>
+      </div>
+
+      <div class="card gen-card">
+        <h2><span class="num">3</span> Generate</h2>
+        <div class="seed-row">
+          <label for="seed">Track #</label>
+          <input id="seed" type="text" inputmode="numeric" maxlength="9" autocomplete="off">
+          <button id="seedDice" class="icon-btn" title="Pick a random number">🎲</button>
+        </div>
+        <div class="gen-buttons">
+          <button id="btnNew" class="primary">✨ Generate new track</button>
+          <button id="btnApply" class="secondary" title="Re-render the track number above with your current settings">↻ Update this track</button>
+        </div>
+        <p class="hint"><b>Generate new track</b> picks a fresh number. <b>Update this track</b> keeps the number and applies your changes, for example a different length or no drums.</p>
+      </div>
+
+      <div class="card player" id="player">
+        <div class="player-empty" id="playerEmpty">
+          <div class="big-icon">🎶</div>
+          <p>Your track will appear here. Pick a mood and press <b>Generate</b>.</p>
+        </div>
+        <div class="player-body hidden" id="playerBody">
+          <div class="track-head">
+            <div>
+              <div class="track-name" id="trackName">-</div>
+              <div class="track-meta" id="trackMeta">-</div>
+            </div>
+            <button id="favBtn" class="icon-btn fav" title="Add to favorites" aria-pressed="false">☆</button>
+          </div>
+          <div class="wave-wrap">
+            <canvas id="wave" height="110"></canvas>
+            <div class="progress-overlay hidden" id="progress">
+              <div class="progress-text" id="progressText">Composing…</div>
+              <div class="progress-bar"><div id="progressFill"></div></div>
+            </div>
+          </div>
+          <div class="transport">
+            <button id="playBtn" class="play" aria-label="Play">▶</button>
+            <span class="time"><span id="tCur">0:00</span> / <span id="tDur">0:00</span></span>
+            <label class="loop"><input type="checkbox" id="loopChk"> Loop</label>
+          </div>
+          <div class="actions">
+            <button id="dlBtn" class="primary">⬇ Download WAV</button>
+            <button id="shareBtn" class="secondary hidden">📤 Share / Save</button>
+            <button id="codeBtn" class="secondary" title="Copy a code that recreates this exact track">🔗 Copy track code</button>
+          </div>
+          <div class="code-line">Track code: <code id="codeText">-</code></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= LIBRARY ================= -->
+    <section id="view-library" class="view">
+      <div class="card">
+        <h2>Load a track code</h2>
+        <div class="seed-row">
+          <input id="codeInput" type="text" placeholder="e.g. v1-chill-482913-80-6-60-31" autocomplete="off" spellcheck="false">
+          <button id="codeLoad" class="secondary">Load</button>
+        </div>
+        <p class="hint">Every track has a code. Paste one to recreate exactly the same music, on any device.</p>
+      </div>
+      <div class="card">
+        <div class="lib-head">
+          <h2>Your tracks</h2>
+          <div class="filter">
+            <button class="seg active" data-filter="all">All</button>
+            <button class="seg" data-filter="fav">★ Favorites</button>
+          </div>
+        </div>
+        <ul id="libList" class="lib-list"></ul>
+        <p id="libEmpty" class="hint center">No tracks yet. Generate one and it will show up here.</p>
+        <div class="lib-foot"><button id="clearHist" class="link danger">Clear history (keeps favorites)</button></div>
+      </div>
+    </section>
+
+    <details class="card faq">
+      <summary>Can I really use this music on YouTube?</summary>
+      <p>Yes. Every note and every sound is created from scratch on your device: no samples, loops or recordings from anyone else, and no AI trained on other people's songs. It's made by music-theory rules plus randomness, so you're free to use it in monetized videos.</p>
+      <p>Copyright claims on YouTube come from Content ID, which matches your audio against music that's already registered. Your tracks aren't in any database, so there's nothing to match. Tips:</p>
+      <ul>
+        <li>Don't upload these tracks to music distributors or Content ID yourself. That's how other people's videos get claimed.</li>
+        <li>Keep the track code in your notes, so you can always prove how and when you made a track.</li>
+      </ul>
+    </details>
+  </main>
+
+  <footer class="foot">Made in your browser · no account · no API · unlimited &amp; free</footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <audio id="audio" preload="auto"></audio>
+
+  <script src="js/core.js"></script>
+  <script src="js/styles.js"></script>
+  <script src="js/composer.js"></script>
+  <script src="js/samples.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

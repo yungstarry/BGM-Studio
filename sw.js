@@ -1,5 +1,5 @@
 /* Offline support: cache the app shell so it works without internet once installed. */
-const CACHE = 'bgm-studio-v1';
+const CACHE = 'bgm-studio-v4';
 const FILES = [
   './',
   'index.html',
@@ -8,7 +8,9 @@ const FILES = [
   'js/styles.js',
   'js/composer.js',
   'js/samples.js',
+  'js/sampler.js',
   'js/renderer.js',
+  'js/player.js',
   'js/app.js',
   'manifest.webmanifest',
   'icons/icon.svg',

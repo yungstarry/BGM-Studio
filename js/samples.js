@@ -255,6 +255,7 @@
     trap: { kick: { f0: 185, f1: 50, pd: 0.03, decay: 0.38, click: 0.5, drive: 2.6 }, snare: { tone: 190, decay: 0.2, hp: 1200, lp: 9000, mix: 0.4 }, clap: { f: 1200, decay: 0.3 }, hat: { closed: 0.035, open: 0.35 } },
     epic: { kick: { f0: 115, f1: 40, pd: 0.06, decay: 0.7, click: 0.2, drive: 2.2 }, snare: { tone: 165, decay: 0.38, hp: 700, lp: 7500, mix: 0.55 }, clap: { f: 1100, decay: 0.3 }, hat: { closed: 0.05, open: 0.3 } },
     cine: { kick: { f0: 110, f1: 42, pd: 0.06, decay: 0.65, click: 0.12, drive: 1.6 }, snare: { tone: 170, decay: 0.32, hp: 800, lp: 7000, mix: 0.5 }, clap: { f: 1100, decay: 0.3 }, hat: { closed: 0.05, open: 0.3 } },
+    launch: { kick: { f0: 210, f1: 48, pd: 0.028, decay: 0.5, click: 0.5, drive: 2.8 }, snare: { tone: 200, decay: 0.22, hp: 1300, lp: 10000, mix: 0.4 }, clap: { f: 1300, decay: 0.28 }, hat: { closed: 0.04, open: 0.3 } },
     suspense: { kick: { f0: 92, f1: 38, pd: 0.07, decay: 0.6, click: 0.06, drive: 1.6 }, snare: { tone: 160, decay: 0.35, hp: 700, lp: 6500, mix: 0.55 }, clap: { f: 1000, decay: 0.3 }, hat: { closed: 0.04, open: 0.3 } },
   };
 
@@ -375,7 +376,7 @@
       this.ctx = ctx;
       this.sr = ctx.sampleRate;
       this.seed = seed;
-      this.kit = KIT_SOUND[kitName] || KIT_SOUND.pop;
+      this.kit = KIT_SOUND[kitName] || KIT_SOUND[MG.KIT_BASE[kitName]] || KIT_SOUND.pop;
       this.kitName = kitName;
       this.cache = new Map();
     }

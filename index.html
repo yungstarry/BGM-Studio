@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>BGM Studio: Free Background Music Generator</title>
   <meta name="description" content="Generate original, royalty-free background music for vlogs, travel videos and YouTube. Runs entirely in your browser.">
-  <meta name="theme-color" content="#0d0f17">
+  <meta name="theme-color" content="#0b0b10">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
@@ -15,169 +15,317 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <img src="icons/icon.svg" alt="" width="30" height="30">
+  <header class="top">
+    <a class="brand" href="#" data-view="create" aria-label="BGM Studio">
+      <img src="icons/icon.svg" alt="" width="28" height="28">
       <span>BGM Studio</span>
-    </div>
-    <nav class="tabs" role="tablist">
-      <button class="tab active" data-view="create" role="tab" aria-selected="true">Create</button>
-      <button class="tab" data-view="library" role="tab" aria-selected="false">Library <span id="libCount" class="count">0</span></button>
+    </a>
+    <nav class="nav" role="tablist">
+      <button class="nav-btn active" data-view="create" role="tab" aria-selected="true">Create</button>
+      <button class="nav-btn" data-view="library" role="tab" aria-selected="false">Library <span id="libCount" class="badge">0</span></button>
     </nav>
+    <div class="top-actions">
+      <button id="folderBtn" class="folder" title="Choose where downloads are saved">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.2l2 2h8.8A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg>
+        <span id="folderText">Downloads</span>
+      </button>
+      <button id="topResetBtn" class="ghost reset-workspace top-reset" title="Clear the current track and reset controls. Saved Library tracks will be kept." aria-label="Reset workspace">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg>
+        <span>Reset</span>
+      </button>
+    </div>
   </header>
 
   <main>
     <!-- ================= CREATE ================= -->
-    <section id="view-create" class="view active">
-      <div class="card">
-        <h2><span class="num">1</span> Pick a mood</h2>
-        <div id="styleGrid" class="style-grid"></div>
-      </div>
-
-      <div class="card">
-        <h2><span class="num">2</span> Shape it</h2>
-
-        <div class="control">
-          <div class="control-head">
-            <label for="len">Length</label>
-            <input id="lenText" class="len-text" type="text" inputmode="numeric" value="1:00" aria-label="Length in minutes and seconds">
+    <section id="view-create" class="view active" aria-label="Create">
+      <div class="compose">
+        <div class="cat-head">
+          <div class="segs cat-tabs" role="tablist" aria-label="Browse by">
+            <button class="seg" data-group="mood" role="tab">Moods</button>
+            <button class="seg" data-group="video" role="tab">Video types</button>
           </div>
-          <input id="len" type="range" min="10" max="300" step="1" value="60">
-          <div class="chips" id="lenChips">
-            <button data-len="15">0:15</button>
-            <button data-len="30">0:30</button>
-            <button data-len="60">1:00</button>
-            <button data-len="90">1:30</button>
-            <button data-len="120">2:00</button>
-            <button data-len="180">3:00</button>
-          </div>
+          <span class="cat-hint" id="catHint"></span>
         </div>
+        <div class="moods" id="moods" role="radiogroup" aria-label="Mood"></div>
+        <div class="flavors" id="flavors" role="radiogroup" aria-label="Style"></div>
 
-        <div class="control">
-          <div class="control-head">
-            <label for="bpm">Speed</label>
-            <span><output id="bpmOut">120</output> BPM <button id="bpmReset" class="link" title="Use this mood's typical speed">reset</button></span>
-          </div>
-          <input id="bpm" type="range" min="50" max="180" step="1" value="120">
-          <div class="range-labels"><span>Slow</span><span>Fast</span></div>
-        </div>
-
-        <div class="control">
-          <div class="control-head">
-            <label for="energy">Energy</label>
-            <span><output id="energyOut">6</output> / 10 · <span id="energyWord">Lively</span></span>
-          </div>
-          <input id="energy" type="range" min="1" max="10" step="1" value="6">
-          <div class="range-labels"><span>Calm</span><span>Intense</span></div>
-        </div>
-
-        <div class="control">
-          <div class="control-head"><label>Instruments</label></div>
-          <div class="toggles" id="parts">
-            <button class="toggle on" data-part="drums" aria-pressed="true">🥁 Drums</button>
-            <button class="toggle on" data-part="bass" aria-pressed="true">🎸 Bass</button>
-            <button class="toggle on" data-part="chords" aria-pressed="true">🎹 Chords</button>
-            <button class="toggle on" data-part="melody" aria-pressed="true">🎵 Melody</button>
-            <button class="toggle on" data-part="extras" aria-pressed="true">✨ Extras</button>
-          </div>
-          <p class="hint">Extras = arpeggios, risers, cymbal swells and texture. Turning an instrument off leaves everything else exactly the same.</p>
-        </div>
-      </div>
-
-      <div class="card gen-card">
-        <h2><span class="num">3</span> Generate</h2>
-        <div class="seed-row">
-          <label for="seed">Track #</label>
-          <input id="seed" type="text" inputmode="numeric" maxlength="9" autocomplete="off">
-          <button id="seedDice" class="icon-btn" title="Pick a random number">🎲</button>
-        </div>
-        <div class="gen-buttons">
-          <button id="btnNew" class="primary">✨ Generate new track</button>
-          <button id="btnApply" class="secondary" title="Re-render the track number above with your current settings">↻ Update this track</button>
-        </div>
-        <p class="hint"><b>Generate new track</b> picks a fresh number. <b>Update this track</b> keeps the number and applies your changes, for example a different length or no drums.</p>
-      </div>
-
-      <div class="card player" id="player">
-        <div class="player-empty" id="playerEmpty">
-          <div class="big-icon">🎶</div>
-          <p>Your track will appear here. Pick a mood and press <b>Generate</b>.</p>
-        </div>
-        <div class="player-body hidden" id="playerBody">
-          <div class="track-head">
-            <div>
-              <div class="track-name" id="trackName">-</div>
-              <div class="track-meta" id="trackMeta">-</div>
+        <div class="knobs">
+          <div class="knob knob-len">
+            <span class="knob-label">Length</span>
+            <div class="len-row" id="lenChips">
+              <button data-len="15">0:15</button>
+              <button data-len="30">0:30</button>
+              <button data-len="60">1:00</button>
+              <button data-len="120">2:00</button>
+              <button data-len="180">3:00</button>
+              <div class="len-custom">
+                <input id="lenText" class="len-text" type="text" placeholder="mm:ss:ff" aria-label="Custom length (minutes:seconds:frames)" title="Type mm:ss:frames, e.g. 2:12:23. You can also type mm:ss or seconds.">
+                <select id="frameRate" class="len-fps" aria-label="Timeline frame rate" title="Frame rate used to interpret the last time field">
+                  <option value="24">24 fps</option>
+                  <option value="25">25 fps</option>
+                  <option value="30" selected>30 fps</option>
+                  <option value="50">50 fps</option>
+                  <option value="60">60 fps</option>
+                </select>
+              </div>
             </div>
-            <button id="favBtn" class="icon-btn fav" title="Add to favorites" aria-pressed="false">☆</button>
-          </div>
-          <div class="wave-wrap">
-            <canvas id="wave" height="110"></canvas>
-            <div class="progress-overlay hidden" id="progress">
-              <div class="progress-text" id="progressText">Composing…</div>
-              <div class="progress-bar"><div id="progressFill"></div></div>
+            <div class="saved-lengths">
+              <div class="saved-length-tools">
+                <button id="saveLengthBtn" class="link" type="button">Save current length</button>
+                <button id="cancelLengthEditBtn" class="link hidden" type="button">Cancel edit</button>
+              </div>
+              <div id="savedLengthList" class="saved-length-list" role="group" aria-label="Saved lengths"></div>
             </div>
           </div>
+          <div class="knob">
+            <div class="knob-top"><span class="knob-label">Speed</span><output id="bpmOut">Auto</output><button class="rst" id="bpmReset" title="Back to Auto (each track picks a fitting tempo)" aria-label="Reset speed"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg></button></div>
+            <input id="bpm" type="range" min="50" max="180" step="1" value="120" aria-label="Speed in BPM">
+          </div>
+          <div class="knob">
+            <div class="knob-top"><span class="knob-label">Energy</span><output id="energyOut">6</output><button class="rst" id="energyReset" title="Back to this mood's normal energy" aria-label="Reset energy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg></button></div>
+            <input id="energy" type="range" min="1" max="10" step="1" value="6" aria-label="Energy">
+          </div>
+          <div class="knob knob-intro">
+            <div class="knob-top"><span class="knob-label">Intro</span><output id="introOut">Auto</output><button class="rst" id="introReset" title="Back to Auto" aria-label="Reset intro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg></button></div>
+            <input id="intro" type="range" min="-1" max="20" step="1" value="-1" aria-label="Intro length in seconds (far left = automatic)">
+          </div>
+          <div class="go-row">
+            <button id="moreBtn" class="ghost" aria-expanded="false" aria-controls="more" title="Key, scale, ending, key change, track number">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+              <span>More</span>
+            </button>
+            <button id="resetBtn" class="ghost reset-workspace" title="Clear the current track and reset controls. Saved Library tracks will be kept." aria-label="Reset workspace">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg>
+              <span>Reset</span>
+            </button>
+            <button id="btnNew" class="go" title="A completely new track: new style, tempo, key, groove and instruments">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.9L19 9.7l-4.2 3 1.4 5.3L12 15l-4.2 3 1.4-5.3L5 9.7l5.2-1.8z"/></svg>
+              <span id="btnNewText">Generate</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="more hidden" id="more">
+          <label class="field">Key
+            <select id="keySel">
+              <option value="">Auto</option>
+              <option value="0">C</option><option value="1">C♯ / D♭</option><option value="2">D</option><option value="3">E♭</option>
+              <option value="4">E</option><option value="5">F</option><option value="6">F♯</option><option value="7">G</option>
+              <option value="8">A♭</option><option value="9">A</option><option value="10">B♭</option><option value="11">B</option>
+            </select>
+          </label>
+          <label class="field">Scale
+            <select id="scaleSel">
+              <option value="">Auto</option>
+              <option value="major">Major (bright)</option>
+              <option value="minor">Minor (dark)</option>
+              <option value="dorian">Dorian (soulful)</option>
+              <option value="mixolydian">Mixolydian (sunny, bluesy)</option>
+              <option value="lydian">Lydian (dreamy)</option>
+              <option value="phrygian">Phrygian (tense, exotic)</option>
+            </select>
+          </label>
+          <label class="field">Ending
+            <select id="endSel">
+              <option value="auto">Auto</option>
+              <option value="natural">Natural ending</option>
+              <option value="stinger">Big hit (stinger)</option>
+              <option value="fade">Fade out</option>
+            </select>
+          </label>
+          <label class="field">Key change
+            <select id="liftSel">
+              <option value="">Off</option>
+              <option value="1">Lift the last chorus</option>
+            </select>
+          </label>
+          <div class="field">Track #
+            <div class="seed-row">
+              <input id="seed" type="text" inputmode="numeric" maxlength="9" autocomplete="off" aria-label="Track number">
+              <button id="seedDice" class="ghost sq" title="Random track number" aria-label="Random track number">🎲</button>
+            </div>
+          </div>
+          <div class="more-acts">
+            <button id="btnPreview" class="ghost" title="Hear 10 seconds of your changes from the playhead, without replacing the track">▶ Preview 10s</button>
+            <button id="btnApply" class="ghost update" title="Keep this track number and apply the new mood, length, speed, energy, intro, key or ending">↻ Update this track</button>
+          </div>
+          <p class="pairs" id="pairs"></p>
+        </div>
+      </div>
+
+      <div id="stageHome" class="stage-home">
+        <!-- the player stage; it moves into the Library when you open a track there -->
+        <section id="stage" class="stage empty" aria-label="Track player">
+          <div class="stage-head">
+            <div class="art" id="art" aria-hidden="true">♪</div>
+            <div class="titles">
+              <h1 id="trackName">Your next track</h1>
+              <div class="meta" id="trackMeta">Pick a mood and press Generate</div>
+            </div>
+            <div class="stage-actions">
+              <button id="favBtn" class="ghost sq" title="Save this track to the library before favoriting" aria-label="Add to favorites" aria-pressed="false" disabled>☆</button>
+              <button id="saveBtn" class="ghost sq" title="Save to library" aria-label="Save to library" aria-pressed="false" disabled>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.75A1.75 1.75 0 0 1 7.75 3h8.5A1.75 1.75 0 0 1 18 4.75V21l-6-3.75L6 21V4.75Z"/></svg>
+              </button>
+              <button id="codeBtn" class="ghost sq" title="Copy track code" aria-label="Copy track code">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>
+              </button>
+              <button id="shareBtn" class="ghost sq hidden" title="Share / save to Files" aria-label="Share">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>
+              </button>
+              <div class="dl col">
+                <button id="colBtn" class="ghost colbtn" aria-haspopup="menu" aria-expanded="false" title="Add to a collection">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10M18 16v6M15 19h6"/></svg><span id="colText">Collection</span>
+                </button>
+                <div class="menu hidden" id="colMenu" role="menu"></div>
+              </div>
+              <div class="dl">
+                <button id="dlBtn" class="dl-main"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>Download</span></button>
+                <button id="dlMore" class="dl-caret" aria-haspopup="menu" aria-expanded="false" aria-label="More download options">▾</button>
+                <div class="menu hidden" id="dlMenu" role="menu">
+                  <button role="menuitem" data-dl="mix"><b>Full track</b><small>WAV · your current mix</small></button>
+                  <button role="menuitem" data-dl="stems" id="dlStems"><b>Stems</b><small>A WAV file per instrument</small></button>
+                  <button role="menuitem" data-dl="cuts"><b>Cut-downs</b><small>0:15 · 0:30 · 1:00 versions of this track</small></button>
+                  <hr>
+                  <button role="menuitem" data-dl="folder"><b>Save to: <span id="folderText2">Downloads</span></b><small>Choose a folder</small></button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="wave-box">
+            <canvas id="wave" aria-label="Waveform. Click to jump."></canvas>
+            <div class="sections" id="sections"></div>
+            <div class="busy hidden" id="progress">
+              <div class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+              <div class="busy-text" id="progressText">Composing…</div>
+              <div class="busy-bar"><div id="progressFill"></div></div>
+            </div>
+          </div>
+
           <div class="transport">
-            <button id="playBtn" class="play" aria-label="Play">▶</button>
-            <span class="time"><span id="tCur">0:00</span> / <span id="tDur">0:00</span></span>
-            <label class="loop"><input type="checkbox" id="loopChk"> Loop</label>
+            <button id="playBtn" class="play" aria-label="Play" disabled>
+              <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
+              <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>
+            </button>
+            <span class="time"><span id="tCur">0:00</span><span class="dim"> / <span id="tDur">0:00</span></span></span>
+            <span class="now-sec" id="nowSec"></span>
+            <button id="loopBtn" class="pill" title="Loop off / whole track / current section">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2l3 3-3 3M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3M20 13v2a4 4 0 0 1-4 4H4"/></svg>
+              <span id="loopText">Loop off</span>
+            </button>
+            <label class="vol" title="Listening volume (doesn't change the download)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>
+              <input id="vol" type="range" min="0" max="100" step="1" value="80" aria-label="Listening volume">
+              <output id="volOut">80</output>
+              <button class="rst" id="volReset" title="Back to 80" aria-label="Reset volume"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg></button>
+            </label>
           </div>
-          <div class="actions">
-            <button id="dlBtn" class="primary">⬇ Download WAV</button>
-            <button id="shareBtn" class="secondary hidden">📤 Share / Save</button>
-            <button id="codeBtn" class="secondary" title="Copy a code that recreates this exact track">🔗 Copy track code</button>
+
+          <div class="vary" id="vary">
+            <span class="vary-label">Variations</span>
+            <div class="vary-btns">
+              <button class="vbtn" data-vary="drums" title="Same song, a different drum groove">🥁 New drums</button>
+              <button class="vbtn" data-vary="bass" title="Same song, a different bass line">🎸 New bass</button>
+              <button class="vbtn" data-vary="chords" title="Same song, new chords and chord rhythm">🎹 New chords</button>
+              <button class="vbtn" data-vary="melody" title="Same song, a new melody">🎵 New melody</button>
+              <button class="vbtn" data-vary="flavor" title="Same mood, a different style (groove, instruments, tempo)">🔀 Other style</button>
+            </div>
+            <div class="versions" id="versions"></div>
           </div>
-          <div class="code-line">Track code: <code id="codeText">-</code></div>
-        </div>
+
+          <div class="mixer" id="mixer">
+            <div class="mixer-head">
+              <span>Instruments</span>
+              <small id="mixHint">Tap to mute while it plays · S = solo</small>
+              <button id="mixReset" class="link">Reset</button>
+            </div>
+            <div class="strips" id="strips"></div>
+          </div>
+        </section>
       </div>
     </section>
 
     <!-- ================= LIBRARY ================= -->
-    <section id="view-library" class="view">
-      <div class="card">
-        <h2>Load a track code</h2>
-        <div class="seed-row">
-          <input id="codeInput" type="text" placeholder="e.g. v1-chill-482913-80-6-60-31" autocomplete="off" spellcheck="false">
-          <button id="codeLoad" class="secondary">Load</button>
+    <section id="view-library" class="view" aria-label="Library">
+      <div class="lib-top">
+        <div class="search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <input id="libSearch" type="search" placeholder="Search by name, or paste a track code" autocomplete="off" spellcheck="false">
         </div>
-        <p class="hint">Every track has a code. Paste one to recreate exactly the same music, on any device.</p>
-      </div>
-      <div class="card">
-        <div class="lib-head">
-          <h2>Your tracks</h2>
-          <div class="filter">
+        <div class="lib-filters">
+          <div class="segs" role="group" aria-label="Show">
             <button class="seg active" data-filter="all">All</button>
             <button class="seg" data-filter="fav">★ Favorites</button>
+            <button class="seg" data-filter="dl">Downloaded</button>
           </div>
+          <select id="libMood" aria-label="Mood"><option value="">All moods</option></select>
+          <select id="libCol" aria-label="Collection"><option value="">All collections</option></select>
+          <select id="libSort" aria-label="Sort">
+            <option value="new">Newest</option>
+            <option value="old">Oldest</option>
+            <option value="name">Name</option>
+            <option value="len">Length</option>
+            <option value="bpm">Speed</option>
+            <option value="plays">Most played</option>
+          </select>
         </div>
-        <ul id="libList" class="lib-list"></ul>
-        <p id="libEmpty" class="hint center">No tracks yet. Generate one and it will show up here.</p>
-        <div class="lib-foot"><button id="clearHist" class="link danger">Clear history (keeps favorites)</button></div>
       </div>
+      <ol id="libList" class="tracks"></ol>
+      <div id="libEmpty" class="lib-empty hidden"></div>
+      <div class="lib-foot"><button id="clearHist" class="link">Clear history (keeps favorites)</button></div>
     </section>
-
-    <details class="card faq">
-      <summary>Can I really use this music on YouTube?</summary>
-      <p>Yes. Every note and every sound is created from scratch on your device: no samples, loops or recordings from anyone else, and no AI trained on other people's songs. It's made by music-theory rules plus randomness, so you're free to use it in monetized videos.</p>
-      <p>Copyright claims on YouTube come from Content ID, which matches your audio against music that's already registered. Your tracks aren't in any database, so there's nothing to match. Tips:</p>
-      <ul>
-        <li>Don't upload these tracks to music distributors or Content ID yourself. That's how other people's videos get claimed.</li>
-        <li>Keep the track code in your notes, so you can always prove how and when you made a track.</li>
-      </ul>
-    </details>
   </main>
 
-  <footer class="foot">Made in your browser · no account · no API · unlimited &amp; free</footer>
+  <footer class="foot">
+    <span>Made in your browser · no account · free forever</span>
+    <button id="aboutBtn" class="link">Can I use this music on YouTube?</button>
+  </footer>
+
+  <!-- mini player: appears when the main player is scrolled out of view -->
+  <div class="mini hidden" id="mini">
+    <div class="mini-bar"><div id="miniFill"></div></div>
+    <div class="art sm" id="miniArt" aria-hidden="true">♪</div>
+    <button class="mini-title" id="miniTitle">-</button>
+    <span class="mini-time" id="miniTime">0:00</span>
+    <button id="miniPlay" class="play sm" aria-label="Play">
+      <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
+      <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>
+    </button>
+  </div>
+
+  <dialog id="about" class="about">
+    <form method="dialog"><button class="close" aria-label="Close">✕</button></form>
+    <h2>Can I really use this music on YouTube?</h2>
+    <p>Yes. Every song is composed fresh on your device by music-theory rules plus randomness: no loops or parts of anyone else's songs, and no AI trained on other people's music.</p>
+    <p>The instruments are real recordings of single notes and drum hits from free libraries released as <b>CC0 / public domain</b>, which anyone may use for anything, including monetized videos. The Rhodes recordings are CC BY, and their author states that music made with them is free to use. <a href="samples/CREDITS.md" target="_blank" rel="noopener">See the sources</a>.</p>
+    <p>Copyright claims on YouTube come from Content ID, which matches your audio against registered music. Your tracks aren't registered anywhere, so there's nothing to match.</p>
+    <ul>
+      <li>Don't upload these tracks to music distributors or Content ID yourself. That's how other people's videos get claimed.</li>
+      <li>Keep the track code in your notes, so you can always show how and when you made a track.</li>
+    </ul>
+  </dialog>
+
+  <dialog id="lengthChangeDialog" class="length-dialog" aria-labelledby="lengthChangeTitle">
+    <h2 id="lengthChangeTitle">Make this track longer?</h2>
+    <p>Choose whether to keep the current recording and blend into a continuation, or rebuild the full track at the new length.</p>
+    <div class="length-dialog-actions">
+      <button id="extendTrackBtn" class="go" type="button">Extend current track</button>
+      <button id="recomposeTrackBtn" class="ghost" type="button">Recompose full track</button>
+      <button id="cancelLengthChangeBtn" class="link" type="button">Cancel</button>
+    </div>
+  </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <audio id="audio" preload="auto"></audio>
 
   <script src="js/core.js"></script>
   <script src="js/styles.js"></script>
   <script src="js/composer.js"></script>
   <script src="js/samples.js"></script>
+  <script src="js/sampler.js"></script>
   <script src="js/renderer.js"></script>
+  <script src="js/player.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

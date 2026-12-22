@@ -2,9 +2,6 @@
 (function () {
   'use strict';
   const MG = (window.MG = window.MG || {});
-  MG.ENGINE_VERSION = 1;
-  // the newer grooves borrow the drum sounds of an existing kit
-  MG.KIT_BASE = { house: 'launch', halftime: 'trap', dembow: 'trap', afro: 'tropical', indie: 'pop', funk: 'pop', stomp: 'pop', minimal: 'corporate', dnb: 'pop', none: 'pop' };
 
   // ---------- Seeded random numbers (same seed => same music) ----------
   function hashStr(s) {

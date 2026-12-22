@@ -1,18 +1,42 @@
-/* Offline support: cache the app shell so it works without internet once installed. */
-const CACHE = 'bgm-studio-v4';
+/* Offline support. The app itself is fetched fresh whenever there is a connection, so updates arrive on the next
+   refresh, and comes from the cache when there isn't. The recorded instruments are big and never change, so once one
+   has been downloaded it is kept in a cache of its own, which app updates leave alone. */
+const APP = 'bgm-studio-v12', SOUNDS = 'bgm-sounds-v1';
 const FILES = [
   './',
   'index.html',
+  'manifest.webmanifest',
+  'css/fonts.css',
   'css/style.css',
   'js/core.js',
+  'js/band-data.js',
   'js/styles.js',
-  'js/composer.js',
-  'js/samples.js',
   'js/sampler.js',
-  'js/renderer.js',
+  'js/audio-out.js',
+  'js/forms.js',
+  'js/cine-layers.js',
+  'js/cine-compose.js',
+  'js/band-compose.js',
+  'js/names.js',
+  'js/cine-synth.js',
+  'js/cine-render.js',
+  'js/tape.js',
   'js/player.js',
-  'js/app.js',
-  'manifest.webmanifest',
+  'js/icons.js',
+  'js/covers.js',
+  'js/describe.js',
+  'js/catalog.js',
+  'js/model.js',
+  'js/now.js',
+  'js/shell.js',
+  'js/rows.js',
+  'js/discover.js',
+  'js/library.js',
+  'js/timeline.js',
+  'js/video.js',
+  'js/picture.js',
+  'js/blueprint.js',
+  'js/studio.js',
   'icons/icon.svg',
   'icons/icon-180.png',
   'icons/icon-192.png',
@@ -20,27 +44,29 @@ const FILES = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(APP).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'no-cache' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('bgm-') && k !== APP && k !== SOUNDS).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
 
-// Network first (so updates arrive), fall back to cache when offline.
+const store = (name, req, res) => { if (res.ok && res.status === 200) { const copy = res.clone(); caches.open(name).then((c) => c.put(req, copy)).catch(() => {}); } return res; };
+
 self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
+  const req = e.request, url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== location.origin) return;
+  if (url.pathname.includes('/samples/')) { // an instrument: the copy we have, or download it once
+    e.respondWith(caches.open(SOUNDS).then((c) => c.match(req, { ignoreSearch: true })).then((hit) => hit || fetch(req).then((res) => store(SOUNDS, req, res))));
+    return;
+  }
   e.respondWith(
-    fetch(e.request)
-      .then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(e.request, copy));
-        return res;
-      })
-      .catch(() => caches.match(e.request, { ignoreSearch: true }).then((r) => r || caches.match('index.html')))
+    fetch(req, { cache: 'no-cache' })
+      .then((res) => store(APP, req, res))
+      .catch(() => caches.match(req, { ignoreSearch: true }).then((hit) => hit || (req.mode === 'navigate' ? caches.match('index.html') : Response.error())))
   );
 });

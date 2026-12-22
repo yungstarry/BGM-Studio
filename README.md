@@ -1,43 +1,62 @@
-# 🎶 BGM Studio: Free Background Music Generator
+# BGM Studio
 
-Generate **original, royalty-free background music** for vlogs, travel videos and YouTube, right in your browser.
-No account, no API key, no credits, no limits. Works on laptop and phone, and keeps working offline once loaded.
+Original background music for videos, written and recorded in your browser. No account, no credits, no limits.
+Works on laptop, tablet and phone, and keeps working offline once loaded.
 
-## Features
+## What you can do
 
-- **20 categories:** 10 moods (Launch / Trailer, Upbeat Vlog, Chill / Lo-fi, Adventure / Epic, Cinematic / Emotional, Travel / Summer, Suspense / Tension, Hip-hop Beat, Afrobeats, Corporate / Inspiring) and 10 video types editors get hired for (Talking Head / Podcast, Tech / Product, Real Estate / Luxury, Wedding / Love, Fitness / Sports, Food / Cooking, Fashion / Beauty, Gaming / Esports, Documentary / Nature, Kids / Funny)
-- **4–5 styles per category** (e.g. Upbeat Vlog: feel-good pop, tropical house, stomp & clap, funky, indie pop). Each has its own drum groove, bass line, chord rhythm, instruments and tempo. **Regenerate** always switches to a different style, tempo, key and arrangement. Lock a style if you want more of the same
-- **Exact length:** 10 s to 5 min, including frame-accurate `mm:ss:frames` entry (24/25/30/50/60 fps; defaults to 30 fps). Save any selected length, including a standard preset, for reuse without replacing earlier saved presets. Lengthening a loaded track offers either a blended extension that preserves most of the existing recording or a full same-seed re-render.
-- **Controls:** length, speed (Auto or a fixed BPM), energy, **intro length**, key, scale (major, minor, dorian, mixolydian, lydian, phrygian), ending (natural, big stinger hit, or fade out) and an optional **key change** for the last chorus. Every slider shows its value and has a reset button
-- **Variations:** re-roll just the drums, bass, chords or melody, or switch to another style of the same mood. All versions of a track sit side by side, so you can click between them to compare
-- **Preview 10s:** hear your changes from the playhead before re-recording the whole track
-- **Live instrument mixer:** every track is recorded as 5 stems (drums, bass, chords, melody, extras), each with its own mini waveform. Mute, solo or change any instrument's level *while it plays*: no re-generating, same track
-- **Waveform timeline:** colored sections you can click to jump to. Dotted lines mark clean cut points. The waveform follows your mix. Loop the whole track or one section
-- **Downloads:** the full track as WAV (your current mix), every stem as its own WAV, or **cut-downs** (0:15, 0:30 and 1:00 versions of the same track for ads and shorts). Pick a folder once and files are saved straight there (Chrome/Edge on desktop). On phones, **Share** sends the file to Files or your editing app
-- **Library:** search by name, style, collection or track code. Filter by mood, **collection** (group tracks per client or project), favorites or downloaded. Sort by date, name, length, speed or plays. Click a track to open its player right there
-- **Track codes:** a code like `v1-chill-482913-80-6-60-31` recreates the track (style, intro, key change, re-rolled parts and which instruments are on) on any device. Frame-accurate lengths and extension steps are included in the code too
+**Discover: find music**
+- Search by name, or describe your video: “calm piano for a wedding, 1 minute” or “fast action, no intro”. It matches words on your device; no AI is involved
+- Browse 894 ready-composed tracks by type of video, sound, genre, mood, instrument, speed, how they start, key and shape. Six more are written every day
+- **Fit to** rewrites every track in the list to your length, with a proper ending
+- **6 new tracks** writes six more that match what you are looking at
+- Click a waveform to play from that spot. The gaps show where one section ends and the next begins, and the small marker shows where the track is at its biggest
+
+**Create: make music**
+- Pick one of 196 styles in 22 categories, from podcast trailers to drum & bass, or type what you need. Set the length, energy, speed, song shape, lead instrument, key and ending, or leave them on auto
+- **Use a picture:** share a screenshot of a song from a music site or an editor, and get a new song that is built the same way: the same sections at nearly the same times, as loud and as quiet, with the same instruments coming and going. You can correct everything it read before the song is written. A picture shows no tune, chords or sound, so the music itself is new. The picture never leaves your device
+- **Start:** straight in, drums first, riff first, tune first, big hit first, muffled then open, a short intro or a slow build
+- Lengths from 0:10 to 5:00, or exact to the frame as `minutes:seconds:frames` (24, 25, 30, 50 or 60 fps)
+- The waveform is cut into the song's sections: intro, verse, build, chorus, instrumental, break, bridge, outro. Click a name to play from there, or loop that section
+- Below it is the score: drums, bass, chords, melody and extras, note by note. Turn a part off, hear it alone, change its level, or get a new take of just that part. The small button on each box turns that part off in just that section
+- **Big moment:** drag the flag, and the chorus, drop or climax starts at that exact time
+- **Add your video** to watch it in sync with the music. The video never leaves your device
+- *Calmer, Bigger, Slower, Faster, Darker, Brighter, Another style:* each one makes a new version, and you can switch between all versions to compare
+
+**Library: keep it**
+- Everything with a heart, everything you downloaded, and the last 100 tracks you played
+- Collections for clients or projects, which you can play or download in one go
+- The library is stored in this browser only. Use **⋯ → Back up my library** to save it as a file and restore it on another device
+
+**Download**
+- WAV, a 24-bit / 48 kHz WAV for video editors, each instrument on its own, or 0:15, 0:30 and 1:00 versions that each have an ending
+- Chrome and Edge on a computer can save straight into a folder you choose. On phones, **Share** sends the file to your editing app
+
+A refresh brings you back to the same page, filters, scroll position and track. The browser waits for a click before it plays sound again.
+
+Press `?` for the keyboard shortcuts.
 
 ## Is the music really copyright-free?
 
-The music is written on your device by music-theory rules plus randomness: no loops or pieces of anyone else's songs,
-and no AI trained on other people's music. The instruments are real recordings of single notes and drum hits taken from
-free sample libraries released as **CC0 / public domain** (the Rhodes is CC BY, and its author states music made with it is
-free to use). See [samples/CREDITS.md](samples/CREDITS.md) for every source. YouTube's Content ID matches uploads against registered music, and your
-tracks aren't registered anywhere, so there is nothing to match.
+The music is composed on your device by music rules plus chance: no loops or parts of anyone else's songs, and no AI
+trained on other people's music. The instruments are recordings of single notes and drum hits from free sample libraries,
+almost all **CC0 / public domain**. (The Rhodes piano recordings are CC BY, and their author states that music made with them
+is free to use.) See [samples/CREDITS.md](samples/CREDITS.md) for every source. YouTube's Content ID matches uploads against
+registered music, and your tracks aren't registered anywhere, so there is nothing to match.
 
-Two tips:
-1. **Don't** register these tracks with a music distributor or Content ID yourself. That's what causes claims on *other* people's videos.
-2. Keep each track's code in your notes as a record of how you made it.
+Two rules to keep it that way:
+1. **Don't** register these tracks with a music distributor or Content ID yourself. That is what causes claims on *other* people's videos.
+2. Keep each track's link in your notes, as a record of how you made it.
 
-## Put it on GitHub and use it anywhere (free)
+## Put it online for free
 
 ### 1. Create the repository
 1. Go to <https://github.com/new>, name it e.g. `bgm-studio`, keep it **Public**, and click **Create repository**.
 2. Upload the files with one of the two options below.
 
-**Option A: drag & drop (no tools needed)**
+**Option A: drag and drop (no tools needed)**
 On the new repo page click **uploading an existing file**, drag in *everything inside this folder*
-(`index.html`, `manifest.webmanifest`, `sw.js`, `README.md` and the `css`, `js`, `icons`, `samples` folders; `tools` is optional), then **Commit changes**.
+(`index.html`, `manifest.webmanifest`, `sw.js`, `README.md` and the `css`, `js`, `icons` and `samples` folders; `tools` is optional), then **Commit changes**.
 
 **Option B: git (from this folder)**
 ```bash
@@ -58,35 +77,63 @@ https://<your-username>.github.io/bgm-studio/
 - **iPhone (Safari):** open the link → Share button → **Add to Home Screen**
 - **Android (Chrome):** open the link → ⋮ menu → **Install app** / **Add to Home screen**
 
-It then opens full-screen like a normal app and works offline.
+It then opens full-screen like a normal app and works offline with every instrument it has used before.
 
 ## Running it locally
 
-Open `index.html` directly in a browser, or for full features (offline mode/install) serve the folder:
+Open `index.html` directly in a browser, or serve the folder to get offline mode and installing too:
 
 ```bash
 python -m http.server 8000
 # then open http://localhost:8000
 ```
 
+There is no build step.
+
 ## How it works
+
+Two composers share the work. Orchestral styles are written as a score: a theme that returns varied, 8-bar harmony with moving
+bass lines, separate string voices, and percussion that builds. Everything else (pop, hip-hop, house, afrobeats, funk, jazz, latin,
+rock and more) is played by a band: a hook written many times over with the best version kept, a drummer who swings, varies and
+fills, and a bass that follows the kick.
+
+Songs are built from sections with clear steps between them. The groups of instruments enter and leave together at those steps,
+and the chorus usually arrives within the first 20 seconds. How a track opens is chosen per track, so they don't all begin the same way.
+
+A track starts playing while the rest of it is still being recorded, so it usually starts within about a second on a computer.
 
 | File | What it does |
 |---|---|
-| `js/core.js` | Seeded random numbers (same number → same track) and music theory: scales, chord parsing, voice leading |
-| `js/styles.js` | The 9 moods: tempo ranges, keys, chord progressions, instruments |
-| `js/composer.js` | Writes the song: structure, drum grooves, bass lines, chord rhythms, motif-based melodies, arpeggios, transitions, ending |
-| `js/sampler.js` | Loads the recorded instruments in `samples/` and picks the right recording for each note and velocity |
-| `samples/*.js` | The recorded instruments (MP3 inside JavaScript, so they load even when you open `index.html` straight from disk). Each pack loads only when a track needs it |
-| `js/samples.js` | Synthesized drums and backup instruments, used for electronic sounds and whenever a recording isn't available |
-| `tools/build_samples.py` | Rebuilds `samples/` from the original libraries (needs Python, numpy and ffmpeg). Not needed to use the app |
-| `js/player.js` | Plays the 5 stems in sync so instruments can be muted, soloed and leveled live |
-| `js/renderer.js` | Records each instrument group as its own stem (in parallel) through recordings, synths, reverb, delay and sidechain "pumping" using the Web Audio API faster than real time, then masters it (loudness match, limiter, fades) and encodes WAV |
-| `js/app.js` | The interface, player, downloads, history and favorites |
+| **Music** | |
+| `js/core.js` | Seeded random numbers (same number → same track) and music theory: scales, chords, voice leading |
+| `js/styles.js` | The 22 categories and their styles: tempo, tags, and which composer and recipe each uses |
+| `js/forms.js` | How songs are built: their sections, how they open, when the chorus arrives, what plays where |
+| `js/band-data.js`, `js/band-compose.js` | The band: grooves, progressions and recipes; form, drums, bass, chords, hooks, arranging |
+| `js/cine-compose.js`, `js/cine-layers.js` | The orchestra: form, harmony, theme and variations, strings, percussion, song shapes, browsing tags |
+| `js/names.js`, `js/covers.js` | Track names, and cover art drawn from each track's own notes |
+| **Sound** | |
+| `js/sampler.js`, `samples/*.js` | The recorded instruments (MP3 inside JavaScript, so they load even from disk). Each pack loads only when a track needs it |
+| `js/cine-synth.js` | Synthesizers and drum machines |
+| `js/cine-render.js` | Records the parts: placement, room and hall, sidechain pump, tape effects, loudness (-16 LUFS for scores, -14 for band music) |
+| `js/tape.js`, `js/player.js` | Record a track in pieces while it plays, and keep its five parts in sync |
+| `js/audio-out.js` | WAV files |
+| **Pages** | |
+| `js/model.js` | Tracks, versions, the library, settings and downloads. Everything that survives a refresh is stored here |
+| `js/shell.js`, `js/now.js`, `js/rows.js` | Pages and addresses, menus, dialogs and shortcuts; what is playing and the queue; track rows |
+| `js/discover.js`, `js/catalog.js` | The Discover page and its catalogue |
+| `js/studio.js`, `js/timeline.js`, `js/video.js` | The Create page: the brief, the score with its mixer, your video in sync |
+| `js/library.js` | The Library page |
+| `js/describe.js` | Turns a description into settings |
+| `js/picture.js`, `js/blueprint.js` | Read a song's sections, times, loudness and lanes off a screenshot, and the dialog that shows and corrects them |
+| `sw.js` | Offline support |
+| **Tools** (not needed to use the app) | |
+| `tools/build_catalog.js` | Writes `js/catalog.js`: run `node tools/build_catalog.js` after changing a composer |
+| `tools/build_cine.py`, `tools/build_band.py`, `tools/sources.py` | Build the `samples/` packs from the original libraries (need Python, numpy and ffmpeg) |
 
-Each instrument part has its own random stream, which is why muting drums doesn't change the melody.
-Track codes start with an engine version (`v1-`). If the generator is changed in future, old codes may sound different,
-so keep downloaded WAVs of tracks you've used in videos.
+If you add a file, list it in `sw.js` so it is there offline.
 
-**Browser notes:** works best in Chrome, Edge and Safari (desktop and mobile). Firefox works but renders long tracks more slowly.
-Rendering takes a few seconds per minute of music, depending on your device.
+Each part has its own random stream, so a new take of the drums leaves the melody as it was.
+A track link recreates the track from its settings. If the composers change in future, old links may sound different,
+so keep the WAV of any track you have used in a video.
+
+**Fonts:** [Archivo](https://github.com/Omnibus-Type/Archivo), under the SIL Open Font License ([css/OFL.txt](css/OFL.txt)).

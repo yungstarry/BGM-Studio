@@ -3,329 +3,110 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>BGM Studio: Free Background Music Generator</title>
-  <meta name="description" content="Generate original, royalty-free background music for vlogs, travel videos and YouTube. Runs entirely in your browser.">
-  <meta name="theme-color" content="#0b0b10">
+  <title>BGM Studio</title>
+  <meta name="description" content="Original background music for your videos, written and recorded on your own device. Free to use, also in videos that earn money.">
+  <meta name="theme-color" content="#0c0c0d">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="BGM Studio">
+  <link rel="stylesheet" href="css/fonts.css">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <header class="top">
-    <a class="brand" href="#" data-view="create" aria-label="BGM Studio">
-      <img src="icons/icon.svg" alt="" width="28" height="28">
+  <a class="skip" href="#main">Skip to the page</a>
+
+  <aside class="side">
+    <a class="brand" href="#/discover" aria-label="BGM Studio">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M4 2h17v4.4H4zM4 8h6.4v4.4H4zM18.5 8H27v4.4h-8.5zM4 14h19.5v4.4H4zM4 20h6.4v4.4H4zM4 26h20.5v4.4H4z"/><path fill="#FF6A3D" d="M20 20h9v4.4h-9z"/></svg>
       <span>BGM Studio</span>
     </a>
-    <nav class="nav" role="tablist">
-      <button class="nav-btn active" data-view="create" role="tab" aria-selected="true">Create</button>
-      <button class="nav-btn" data-view="library" role="tab" aria-selected="false">Library <span id="libCount" class="badge">0</span></button>
+    <nav aria-label="Pages">
+      <a data-nav="discover" href="#/discover" aria-label="Discover" title="Discover"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg><span>Discover</span></a>
+      <a data-nav="create" href="#/create" aria-label="Create" title="Create"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h7M8 12h9M13 17h7"/></svg><span>Create</span></a>
+      <a data-nav="library" href="#/library/saved" aria-label="Library" title="Library"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5v15M9.5 4.5v15M14 5l5.5 14"/></svg><span>Library</span></a>
     </nav>
-    <div class="top-actions">
-      <button id="folderBtn" class="folder" title="Choose where downloads are saved">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.2l2 2h8.8A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg>
-        <span id="folderText">Downloads</span>
-      </button>
-      <button id="topResetBtn" class="ghost reset-workspace top-reset" title="Clear the current track and reset controls. Saved Library tracks will be kept." aria-label="Reset workspace">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg>
-        <span>Reset</span>
-      </button>
+    <section class="side-cols" aria-label="Collections">
+      <h2>Collections<button class="ib" id="colNew" data-do="newcol" aria-label="New collection" title="New collection"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></h2>
+      <div id="cols"></div>
+    </section>
+    <div class="side-f">
+      <button id="folder" data-do="folder" title="Choose where downloads are saved"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 18V6h6l2 2.5h9V18z"/></svg><em>Save to <span>Downloads</span></em></button>
+      <button data-do="about" aria-label="Safe for YouTube?" title="Can I use this on YouTube?"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M9.7 9.7A2.4 2.4 0 0 1 14.4 10.3c0 1.7-2.4 1.9-2.4 3.5M12 16v1"/></svg><em>Safe for YouTube?</em></button>
+      <button data-do="keys" class="mouse" aria-label="Keyboard shortcuts" title="Keyboard shortcuts"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 6.5h17v11h-17zM7.5 14h9M7.2 10h.6M10.8 10h.6M14.4 10h.6M17 10h.4"/></svg><em>Keyboard shortcuts</em></button>
     </div>
-  </header>
+  </aside>
 
-  <main>
-    <!-- ================= CREATE ================= -->
-    <section id="view-create" class="view active" aria-label="Create">
-      <div class="compose">
-        <div class="cat-head">
-          <div class="segs cat-tabs" role="tablist" aria-label="Browse by">
-            <button class="seg" data-group="mood" role="tab">Moods</button>
-            <button class="seg" data-group="video" role="tab">Video types</button>
-          </div>
-          <span class="cat-hint" id="catHint"></span>
-        </div>
-        <div class="moods" id="moods" role="radiogroup" aria-label="Mood"></div>
-        <div class="flavors" id="flavors" role="radiogroup" aria-label="Style"></div>
-
-        <div class="knobs">
-          <div class="knob knob-len">
-            <span class="knob-label">Length</span>
-            <div class="len-row" id="lenChips">
-              <button data-len="15">0:15</button>
-              <button data-len="30">0:30</button>
-              <button data-len="60">1:00</button>
-              <button data-len="120">2:00</button>
-              <button data-len="180">3:00</button>
-              <div class="len-custom">
-                <input id="lenText" class="len-text" type="text" placeholder="mm:ss:ff" aria-label="Custom length (minutes:seconds:frames)" title="Type mm:ss:frames, e.g. 2:12:23. You can also type mm:ss or seconds.">
-                <select id="frameRate" class="len-fps" aria-label="Timeline frame rate" title="Frame rate used to interpret the last time field">
-                  <option value="24">24 fps</option>
-                  <option value="25">25 fps</option>
-                  <option value="30" selected>30 fps</option>
-                  <option value="50">50 fps</option>
-                  <option value="60">60 fps</option>
-                </select>
-              </div>
-            </div>
-            <div class="saved-lengths">
-              <div class="saved-length-tools">
-                <button id="saveLengthBtn" class="link" type="button">Save current length</button>
-                <button id="cancelLengthEditBtn" class="link hidden" type="button">Cancel edit</button>
-              </div>
-              <div id="savedLengthList" class="saved-length-list" role="group" aria-label="Saved lengths"></div>
-            </div>
-          </div>
-          <div class="knob">
-            <div class="knob-top"><span class="knob-label">Speed</span><output id="bpmOut">Auto</output><button class="rst" id="bpmReset" title="Back to Auto (each track picks a fitting tempo)" aria-label="Reset speed"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg></button></div>
-            <input id="bpm" type="range" min="50" max="180" step="1" value="120" aria-label="Speed in BPM">
-          </div>
-          <div class="knob">
-            <div class="knob-top"><span class="knob-label">Energy</span><output id="energyOut">6</output><button class="rst" id="energyReset" title="Back to this mood's normal energy" aria-label="Reset energy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg></button></div>
-            <input id="energy" type="range" min="1" max="10" step="1" value="6" aria-label="Energy">
-          </div>
-          <div class="knob knob-intro">
-            <div class="knob-top"><span class="knob-label">Intro</span><output id="introOut">Auto</output><button class="rst" id="introReset" title="Back to Auto" aria-label="Reset intro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg></button></div>
-            <input id="intro" type="range" min="-1" max="20" step="1" value="-1" aria-label="Intro length in seconds (far left = automatic)">
-          </div>
-          <div class="go-row">
-            <button id="moreBtn" class="ghost" aria-expanded="false" aria-controls="more" title="Key, scale, ending, key change, track number">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
-              <span>More</span>
-            </button>
-            <button id="resetBtn" class="ghost reset-workspace" title="Clear the current track and reset controls. Saved Library tracks will be kept." aria-label="Reset workspace">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg>
-              <span>Reset</span>
-            </button>
-            <button id="btnNew" class="go" title="A completely new track: new style, tempo, key, groove and instruments">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.9L19 9.7l-4.2 3 1.4 5.3L12 15l-4.2 3 1.4-5.3L5 9.7l5.2-1.8z"/></svg>
-              <span id="btnNewText">Generate</span>
-            </button>
-          </div>
-        </div>
-
-        <div class="more hidden" id="more">
-          <label class="field">Key
-            <select id="keySel">
-              <option value="">Auto</option>
-              <option value="0">C</option><option value="1">C♯ / D♭</option><option value="2">D</option><option value="3">E♭</option>
-              <option value="4">E</option><option value="5">F</option><option value="6">F♯</option><option value="7">G</option>
-              <option value="8">A♭</option><option value="9">A</option><option value="10">B♭</option><option value="11">B</option>
-            </select>
-          </label>
-          <label class="field">Scale
-            <select id="scaleSel">
-              <option value="">Auto</option>
-              <option value="major">Major (bright)</option>
-              <option value="minor">Minor (dark)</option>
-              <option value="dorian">Dorian (soulful)</option>
-              <option value="mixolydian">Mixolydian (sunny, bluesy)</option>
-              <option value="lydian">Lydian (dreamy)</option>
-              <option value="phrygian">Phrygian (tense, exotic)</option>
-            </select>
-          </label>
-          <label class="field">Ending
-            <select id="endSel">
-              <option value="auto">Auto</option>
-              <option value="natural">Natural ending</option>
-              <option value="stinger">Big hit (stinger)</option>
-              <option value="fade">Fade out</option>
-            </select>
-          </label>
-          <label class="field">Key change
-            <select id="liftSel">
-              <option value="">Off</option>
-              <option value="1">Lift the last chorus</option>
-            </select>
-          </label>
-          <div class="field">Track #
-            <div class="seed-row">
-              <input id="seed" type="text" inputmode="numeric" maxlength="9" autocomplete="off" aria-label="Track number">
-              <button id="seedDice" class="ghost sq" title="Random track number" aria-label="Random track number">🎲</button>
-            </div>
-          </div>
-          <div class="more-acts">
-            <button id="btnPreview" class="ghost" title="Hear 10 seconds of your changes from the playhead, without replacing the track">▶ Preview 10s</button>
-            <button id="btnApply" class="ghost update" title="Keep this track number and apply the new mood, length, speed, energy, intro, key or ending">↻ Update this track</button>
-          </div>
-          <p class="pairs" id="pairs"></p>
-        </div>
-      </div>
-
-      <div id="stageHome" class="stage-home">
-        <!-- the player stage; it moves into the Library when you open a track there -->
-        <section id="stage" class="stage empty" aria-label="Track player">
-          <div class="stage-head">
-            <div class="art" id="art" aria-hidden="true">♪</div>
-            <div class="titles">
-              <h1 id="trackName">Your next track</h1>
-              <div class="meta" id="trackMeta">Pick a mood and press Generate</div>
-            </div>
-            <div class="stage-actions">
-              <button id="favBtn" class="ghost sq" title="Save this track to the library before favoriting" aria-label="Add to favorites" aria-pressed="false" disabled>☆</button>
-              <button id="saveBtn" class="ghost sq" title="Save to library" aria-label="Save to library" aria-pressed="false" disabled>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.75A1.75 1.75 0 0 1 7.75 3h8.5A1.75 1.75 0 0 1 18 4.75V21l-6-3.75L6 21V4.75Z"/></svg>
-              </button>
-              <button id="codeBtn" class="ghost sq" title="Copy track code" aria-label="Copy track code">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>
-              </button>
-              <button id="shareBtn" class="ghost sq hidden" title="Share / save to Files" aria-label="Share">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>
-              </button>
-              <div class="dl col">
-                <button id="colBtn" class="ghost colbtn" aria-haspopup="menu" aria-expanded="false" title="Add to a collection">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10M18 16v6M15 19h6"/></svg><span id="colText">Collection</span>
-                </button>
-                <div class="menu hidden" id="colMenu" role="menu"></div>
-              </div>
-              <div class="dl">
-                <button id="dlBtn" class="dl-main"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>Download</span></button>
-                <button id="dlMore" class="dl-caret" aria-haspopup="menu" aria-expanded="false" aria-label="More download options">▾</button>
-                <div class="menu hidden" id="dlMenu" role="menu">
-                  <button role="menuitem" data-dl="mix"><b>Full track</b><small>WAV · your current mix</small></button>
-                  <button role="menuitem" data-dl="stems" id="dlStems"><b>Stems</b><small>A WAV file per instrument</small></button>
-                  <button role="menuitem" data-dl="cuts"><b>Cut-downs</b><small>0:15 · 0:30 · 1:00 versions of this track</small></button>
-                  <hr>
-                  <button role="menuitem" data-dl="folder"><b>Save to: <span id="folderText2">Downloads</span></b><small>Choose a folder</small></button>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div class="wave-box">
-            <canvas id="wave" aria-label="Waveform. Click to jump."></canvas>
-            <div class="sections" id="sections"></div>
-            <div class="busy hidden" id="progress">
-              <div class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
-              <div class="busy-text" id="progressText">Composing…</div>
-              <div class="busy-bar"><div id="progressFill"></div></div>
-            </div>
-          </div>
-
-          <div class="transport">
-            <button id="playBtn" class="play" aria-label="Play" disabled>
-              <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
-              <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>
-            </button>
-            <span class="time"><span id="tCur">0:00</span><span class="dim"> / <span id="tDur">0:00</span></span></span>
-            <span class="now-sec" id="nowSec"></span>
-            <button id="loopBtn" class="pill" title="Loop off / whole track / current section">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2l3 3-3 3M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3M20 13v2a4 4 0 0 1-4 4H4"/></svg>
-              <span id="loopText">Loop off</span>
-            </button>
-            <label class="vol" title="Listening volume (doesn't change the download)">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>
-              <input id="vol" type="range" min="0" max="100" step="1" value="80" aria-label="Listening volume">
-              <output id="volOut">80</output>
-              <button class="rst" id="volReset" title="Back to 80" aria-label="Reset volume"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg></button>
-            </label>
-          </div>
-
-          <div class="vary" id="vary">
-            <span class="vary-label">Variations</span>
-            <div class="vary-btns">
-              <button class="vbtn" data-vary="drums" title="Same song, a different drum groove">🥁 New drums</button>
-              <button class="vbtn" data-vary="bass" title="Same song, a different bass line">🎸 New bass</button>
-              <button class="vbtn" data-vary="chords" title="Same song, new chords and chord rhythm">🎹 New chords</button>
-              <button class="vbtn" data-vary="melody" title="Same song, a new melody">🎵 New melody</button>
-              <button class="vbtn" data-vary="flavor" title="Same mood, a different style (groove, instruments, tempo)">🔀 Other style</button>
-            </div>
-            <div class="versions" id="versions"></div>
-          </div>
-
-          <div class="mixer" id="mixer">
-            <div class="mixer-head">
-              <span>Instruments</span>
-              <small id="mixHint">Tap to mute while it plays · S = solo</small>
-              <button id="mixReset" class="link">Reset</button>
-            </div>
-            <div class="strips" id="strips"></div>
-          </div>
-        </section>
-      </div>
-    </section>
-
-    <!-- ================= LIBRARY ================= -->
-    <section id="view-library" class="view" aria-label="Library">
-      <div class="lib-top">
-        <div class="search">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-          <input id="libSearch" type="search" placeholder="Search by name, or paste a track code" autocomplete="off" spellcheck="false">
-        </div>
-        <div class="lib-filters">
-          <div class="segs" role="group" aria-label="Show">
-            <button class="seg active" data-filter="all">All</button>
-            <button class="seg" data-filter="fav">★ Favorites</button>
-            <button class="seg" data-filter="dl">Downloaded</button>
-          </div>
-          <select id="libMood" aria-label="Mood"><option value="">All moods</option></select>
-          <select id="libCol" aria-label="Collection"><option value="">All collections</option></select>
-          <select id="libSort" aria-label="Sort">
-            <option value="new">Newest</option>
-            <option value="old">Oldest</option>
-            <option value="name">Name</option>
-            <option value="len">Length</option>
-            <option value="bpm">Speed</option>
-            <option value="plays">Most played</option>
-          </select>
-        </div>
-      </div>
-      <ol id="libList" class="tracks"></ol>
-      <div id="libEmpty" class="lib-empty hidden"></div>
-      <div class="lib-foot"><button id="clearHist" class="link">Clear history (keeps favorites)</button></div>
-    </section>
+  <main id="main" tabindex="-1">
+    <section class="page" id="p-discover" aria-label="Discover" hidden></section>
+    <section class="page" id="p-create" aria-label="Create" hidden></section>
+    <section class="page" id="p-library" aria-label="Library" hidden></section>
   </main>
 
-  <footer class="foot">
-    <span>Made in your browser · no account · free forever</span>
-    <button id="aboutBtn" class="link">Can I use this music on YouTube?</button>
-  </footer>
-
-  <!-- mini player: appears when the main player is scrolled out of view -->
-  <div class="mini hidden" id="mini">
-    <div class="mini-bar"><div id="miniFill"></div></div>
-    <div class="art sm" id="miniArt" aria-hidden="true">♪</div>
-    <button class="mini-title" id="miniTitle">-</button>
-    <span class="mini-time" id="miniTime">0:00</span>
-    <button id="miniPlay" class="play sm" aria-label="Play">
-      <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
-      <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>
-    </button>
-  </div>
-
-  <dialog id="about" class="about">
-    <form method="dialog"><button class="close" aria-label="Close">✕</button></form>
-    <h2>Can I really use this music on YouTube?</h2>
-    <p>Yes. Every song is composed fresh on your device by music-theory rules plus randomness: no loops or parts of anyone else's songs, and no AI trained on other people's music.</p>
-    <p>The instruments are real recordings of single notes and drum hits from free libraries released as <b>CC0 / public domain</b>, which anyone may use for anything, including monetized videos. The Rhodes recordings are CC BY, and their author states that music made with them is free to use. <a href="samples/CREDITS.md" target="_blank" rel="noopener">See the sources</a>.</p>
-    <p>Copyright claims on YouTube come from Content ID, which matches your audio against registered music. Your tracks aren't registered anywhere, so there's nothing to match.</p>
-    <ul>
-      <li>Don't upload these tracks to music distributors or Content ID yourself. That's how other people's videos get claimed.</li>
-      <li>Keep the track code in your notes, so you can always show how and when you made a track.</li>
-    </ul>
-  </dialog>
-
-  <dialog id="lengthChangeDialog" class="length-dialog" aria-labelledby="lengthChangeTitle">
-    <h2 id="lengthChangeTitle">Make this track longer?</h2>
-    <p>Choose whether to keep the current recording and blend into a continuation, or rebuild the full track at the new length.</p>
-    <div class="length-dialog-actions">
-      <button id="extendTrackBtn" class="go" type="button">Extend current track</button>
-      <button id="recomposeTrackBtn" class="ghost" type="button">Recompose full track</button>
-      <button id="cancelLengthChangeBtn" class="link" type="button">Cancel</button>
+  <section class="bar" id="bar" aria-label="Player" hidden>
+    <div class="bar-t">
+      <button class="bar-cover" data-do="full" aria-label="Open this track"></button>
+      <button class="bar-n" data-do="full" tabindex="-1"><b class="bar-name"></b><span class="bar-style"></span></button>
+      <button class="ib" data-do="heart" aria-label="Save to library"></button>
     </div>
-  </dialog>
+    <div class="bar-c">
+      <button class="ib" data-do="prev" aria-label="Previous track" title="Previous (P)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18.5 5.5v13L9 12zM5.5 5.5h2.4v13H5.5z" fill="currentColor" stroke="none"/></svg></button>
+      <button class="playb" data-do="play" aria-label="Play"></button>
+      <button class="ib" data-do="next" aria-label="Next track" title="Next (N)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 5.5v13L15 12zM16.1 5.5h2.4v13h-2.4z" fill="currentColor" stroke="none"/></svg></button>
+    </div>
+    <div class="bar-line"><span class="bar-now">0:00</span><div class="line"></div><span class="bar-dur">0:00</span></div>
+    <div class="bar-a">
+      <button class="ib" data-do="loop" aria-label="Loop"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12V9.5A2.5 2.5 0 0 1 7.5 7H19M16 4l3 3-3 3M19 12v2.5A2.5 2.5 0 0 1 16.5 17H5M8 20l-3-3 3-3"/></svg></button>
+      <div class="bar-v"><button class="ib" data-do="mute" aria-label="Mute" title="Mute (M)"></button><input type="range" id="vol" min="0" max="100" aria-label="Volume"></div>
+      <button class="ib" data-do="queue" aria-label="Up next" title="Up next"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M4 11.5h16M4 16.5h8"/><path d="M15 14v6l5-3z" fill="currentColor" stroke="none"/></svg></button>
+      <button class="ib" data-do="files" aria-label="Download" title="Download"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.8L12 15.3l4.5-4.5M5 19.5h14"/></svg></button>
+      <button class="btn slim" data-do="edit" title="Edit in Create (E)">Edit</button>
+    </div>
+  </section>
 
-  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <nav class="tabs" id="tabs" aria-label="Pages">
+    <a data-nav="discover" href="#/discover"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg>Discover</a>
+    <a data-nav="create" href="#/create"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h7M8 12h9M13 17h7"/></svg>Create</a>
+    <a data-nav="library" href="#/library/saved"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5v15M9.5 4.5v15M14 5l5.5 14"/></svg>Library</a>
+  </nav>
 
+  <div id="toasts" aria-live="polite"></div>
+  <noscript><p class="noscript">BGM Studio writes music in your browser, so it needs JavaScript.</p></noscript>
+
+  <!-- the music: composing, then recording -->
   <script src="js/core.js"></script>
+  <script src="js/band-data.js"></script>
   <script src="js/styles.js"></script>
-  <script src="js/composer.js"></script>
-  <script src="js/samples.js"></script>
   <script src="js/sampler.js"></script>
-  <script src="js/renderer.js"></script>
+  <script src="js/audio-out.js"></script>
+  <script src="js/forms.js"></script>
+<script src="js/cine-layers.js"></script>
+  <script src="js/cine-compose.js"></script>
+  <script src="js/band-compose.js"></script>
+  <script src="js/names.js"></script>
+  <script src="js/cine-synth.js"></script>
+  <script src="js/cine-render.js"></script>
+  <script src="js/tape.js"></script>
   <script src="js/player.js"></script>
-  <script src="js/app.js"></script>
+  <!-- the interface -->
+  <script src="js/icons.js"></script>
+  <script src="js/covers.js"></script>
+  <script src="js/describe.js"></script>
+  <script src="js/catalog.js"></script>
+  <script src="js/model.js"></script>
+  <script src="js/now.js"></script>
+  <script src="js/shell.js"></script>
+  <script src="js/rows.js"></script>
+  <script src="js/discover.js"></script>
+  <script src="js/library.js"></script>
+  <script src="js/timeline.js"></script>
+  <script src="js/video.js"></script>
+  <script src="js/picture.js"></script>
+  <script src="js/blueprint.js"></script>
+  <script src="js/studio.js"></script>
+  <script>MG.start({ discover: MG.discover, create: MG.studio, library: MG.library });</script>
 </body>
 </html>

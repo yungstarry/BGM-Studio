@@ -158,8 +158,15 @@
     note = '';
     if (!t) { paintBrief(); keep(); return; }
     const longer = d > s.duration + 1e-3 && !rewrite;
-    edit({ duration: d, frameRate: fps, hit: B.hit, extensionChain: longer ? s.extensionChain.concat({ duration: s.duration, frameRate: s.frameRate }) : [], curve: longer ? MG.FORM.moveCurve(s.curve, s.duration, d, (x) => x, s.duration) : s.curve }, M.fmtLen(d, fps), 'length');
+    edit(longer ? { duration: d, frameRate: fps, hit: B.hit, extensionChain: s.extensionChain.concat({ duration: s.duration, frameRate: s.frameRate }), curve: MG.FORM.moveCurve(s.curve, s.duration, d, (x) => x, s.duration) } : M.kept(s, { duration: d, frameRate: fps, hit: B.hit, extensionChain: [], curve: s.curve }), M.fmtLen(d, fps), 'length');
     note = longer ? 'longer' : ''; paintBrief();
+  }
+  /** A length, a frame rate and maybe a big moment all at once: to fit a piece of somebody's edit. */
+  function fit({ duration, frameRate, hit = null }) {
+    const fps = M.fpsOf(frameRate), d = M.fitLength(duration, fps), at = hit != null && hit >= 3 && hit <= M.lastHit(d) ? Math.round(hit * 10) / 10 : null;
+    Object.assign(B, { duration: d, frameRate: fps, hit: at }); note = '';
+    if (T()) edit(M.kept(T().settings, { duration: d, frameRate: fps, hit: at, extensionChain: [] }), at != null ? `${M.fmtLen(d, fps)}, moment at ${M.fmtTenths(at)}` : M.fmtLen(d, fps), 'fit');
+    paintBrief(); keep(); return { duration: d, hit: at };
   }
   function describe(text) {
     text = text.trim();
@@ -348,7 +355,7 @@
           <p class="hint goes"></p><button class="btn quiet" data-reset>${icon('reset')}Reset the brief</button></details>
       </div><div class="brief-f"><button class="btn main wide" data-compose>${icon('create')}Compose a new track</button></div></aside>
       <div class="work" data-scroll><div class="start"></div><div class="desk" hidden>
-        <header class="desk-h"><span class="cov"></span><div class="desk-t"><h1></h1><p></p></div><div class="desk-a"><button class="ib" data-w="undo" aria-label="Undo" title="Undo (Ctrl Z)">${icon('undo')}</button><button class="ib flip" data-w="redo" aria-label="Redo" title="Redo">${icon('undo')}</button><button class="ib" data-w="heart" aria-label="Save to library"></button><button class="ib" data-w="more" aria-label="More">${icon('more')}</button><button class="btn main" data-w="files">${icon('download')}<span>Download</span></button></div></header>
+        <header class="desk-h"><span class="cov"></span><div class="desk-t"><h1></h1><p></p></div><div class="desk-a"><button class="ib" data-w="undo" aria-label="Undo" title="Undo (Ctrl Z)">${icon('undo')}</button><button class="ib flip" data-w="redo" aria-label="Redo" title="Redo">${icon('undo')}</button><button class="ib" data-w="heart" aria-label="Save to library"></button><button class="ib" data-w="more" aria-label="More">${icon('more')}</button><button class="btn main" data-w="files">${icon(MG.host ? 'timeline' : 'download')}<span>${MG.host ? 'Add to timeline' : 'Download'}</span></button></div></header>
         <div class="turns"><span>Turn it into</span><div>${Object.keys(TURNS).map((k) => `<button data-turn="${k}"><i>${styleArt(k, 0)}</i>${TURNS[k]}</button>`).join('')}</div><button class="btn quiet" data-turns>All styles${icon('right')}</button></div>
         <div class="vid" hidden></div><div class="tl"></div>
         <div class="tweaks"><span>Make it</span><div></div></div>
@@ -389,7 +396,7 @@
       else if (d.off) { B.off = B.off.includes(d.off) ? B.off.filter((x) => x !== d.off) : B.off.concat(d.off); paintBrief(); keep(); } else if ('seed' in d) { if (t) newTune(M.randSeed()); else compose(); } else if ('reset' in d) reset();
       else if (d.turn) turnInto(d.turn); else if ('turns' in d) turn(t);
       else if (d.tweak) tweak(d.tweak); else if (d.v) choose(+d.v);
-      else if (d.w === 'undo') undo(); else if (d.w === 'redo') undo(false); else if (d.w === 'heart') { if (!live()) M.lib.setMix(t, mix()); M.lib.isSaved(t.id) ? ui.heart(t) : (ui.heart(t), M.lib.setMix(t, mix())); } else if (d.w === 'files') ui.menu(b, ui.files(t), { label: 'Download', end: true }); else if (d.w === 'more') ui.trackMenu(b, t, { files: false, more: [{ label: 'Reset the mixer', icon: 'reset', disabled: M.plainMix(mix()), act: () => { tl.setMix(M.newMix()); V[cur].mix = M.newMix(); if (live()) now.setMix(V[cur].mix); keep(); } }, { label: 'Close this track', icon: 'close', act: close }] });
+      else if (d.w === 'undo') undo(); else if (d.w === 'redo') undo(false); else if (d.w === 'heart') { if (!live()) M.lib.setMix(t, mix()); M.lib.isSaved(t.id) ? ui.heart(t) : (ui.heart(t), M.lib.setMix(t, mix())); } else if (d.w === 'files') ui.menu(b, ui.files(t), { label: MG.host ? 'Add to timeline' : 'Download', end: true }); else if (d.w === 'more') ui.trackMenu(b, t, { files: false, more: [{ label: 'Reset the mixer', icon: 'reset', disabled: M.plainMix(mix()), act: () => { tl.setMix(M.newMix()); V[cur].mix = M.newMix(); if (live()) now.setMix(V[cur].mix); keep(); } }, { label: 'Close this track', icon: 'close', act: close }] });
     });
     M.on('library', hearts);
     M.on('renamed', () => { const t = T(), e = t && M.lib.get(t.id); if (e && e.t.name !== t.name) { t.name = e.t.name; } if (t) $('.desk-h h1', el).textContent = t.name; });
@@ -415,5 +422,5 @@
     if (/^[1-5]$/.test(k)) { tl.toggle(M.PARTS[k - 1]); return true; }
     return false;
   }
-  MG.studio = { title: 'Create', init, show, key, open, compose, fromForm, turn, addFx, pickStyle, artOf: styleArt, describe(q) { ui.go('create'); setTimeout(() => describe(q), 0); }, get track() { return T(); }, get brief() { return B; }, get versions() { return V; }, undo };
+  MG.studio = { title: 'Create', init, show, key, open, compose, fromForm, fit, turn, addFx, pickStyle, artOf: styleArt, describe(q) { ui.go('create'); setTimeout(() => describe(q), 0); }, get track() { return T(); }, get brief() { return B; }, get versions() { return V; }, undo };
 })();

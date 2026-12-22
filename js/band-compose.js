@@ -912,10 +912,10 @@
   }
 
   MG.BAND.WHO = WHO;
-  // Presence: [where it starts (Hz), how much (dB)]. Measured on 60 recordings, our mixes were 3 to 5 dB darker above 1 kHz than released music.
+  // How open the top of the finished song is: [where it starts (Hz), how much (dB)]. See TONE in cine-render.js for how it was measured.
   const TONE = {
-    4: { rush: [1500, 4], dance: [1500, 4], groove: [1800, 4], pop: [1500, 3.5], bed: [1800, 2.5], soft: [2500, 3], tease: [2200, 3] },
-    3: { rush: [3500, 4], epic: [3500, 3], score: [3500, 2], soft: [3500, 1.5], dread: [4000, 1], tease: [4000, 2] },
+    4: { rush: [1600, 1.5], dance: [1600, 1.5], groove: [1600, 2.5], pop: [1600, 2], bed: [1600, 2.5], soft: [1600, 4.5], tease: [1800, 2] },
+    3: { rush: [2600, 4.5], epic: [2600, 4.5], score: [2600, 5], soft: [2400, 6], dread: [3000, 4], tease: [3000, 4] },
   };
   /** Every track goes to the engine its style was written for. Tracks from earlier versions keep the sound they were saved with. */
   MG.compose = (s) => {

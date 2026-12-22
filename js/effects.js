@@ -136,7 +136,7 @@
           ${kind.move ? '<label class="ctl fxp-key"><span class="lab">Word shown</span><input class="field fxp-word" maxlength="24" placeholder="Your word" autocomplete="off" spellcheck="false"></label>' : ''}
           ${f.keyed ? '<label class="ctl fxp-key"><span class="lab">Key</span><select class="field"></select></label>' : ''}
           <label class="check"><input type="checkbox" class="fxp-ph"><i></i><span>Hear it on a phone speaker<small>Only for listening. Downloads stay full</small></span></label></div>
-        <div class="fxp-f"><button class="btn main" data-a="add">${icon('plus')}<span></span></button><button class="btn" data-a="files" aria-label="Download" title="Download">${icon('download')}</button></div>`;
+        <div class="fxp-f">${MG.host ? `<button class="btn main" data-a="put" title="Its key moment lands exactly on the playhead">${icon('timeline')}<span>Put at the playhead</span></button>` : ''}<button class="btn${MG.host ? '' : ' main'}" data-a="add">${icon('plus')}<span></span></button><button class="btn" data-a="files" aria-label="Download" title="Download">${icon('download')}</button></div>`;
       side.classList.toggle('moves', !!kind.move); if (kind.move) $('.fxp-word', side).value = S.word;
     }
     for (const w of ['.w0', '.w1']) $(w, side).innerHTML = wave(c.k, x, 96);
@@ -147,7 +147,7 @@
     const key = $('.fxp-key select', side);
     if (key) { const song2 = song && MG.T.NOTE_NAMES.indexOf(song.key), opt = (r, m, l) => `<option value="${r}${m ? 'm' : ''}"${S.key && S.key.r === r && S.key.m === m ? ' selected' : ''}>${l}</option>`; key.innerHTML = '<option value="">Any</option>' + (song2 >= 0 && song ? `<optgroup label="Like your song">${opt(song2, !!song.minor, song.keyName)}</optgroup>` : '') + `<optgroup label="Other keys">${NOTES.map((n, r) => opt(r, false, n + ' major') + opt(r, true, n + ' minor')).join('')}</optgroup>`; }
     $('.fxp-ph', side).checked = S.phone; $('[data-a=up]', side).setAttribute('aria-expanded', S.up); el.classList.toggle('up', S.up);
-    const add = $('[data-a=add]', side); add.disabled = !song; $('span', add).textContent = song ? `Add to ${song.name}` : 'Add to a song'; add.title = song ? 'Puts it on your song in Create' : 'Make a song first, or play one';
+    const add = $('[data-a=add]', side); add.disabled = !song; $('span', add).textContent = song ? `Add to ${song.name}` : 'Add to a song'; add.title = song ? (MG.host ? `Add to ${song.name}, in Create` : 'Puts it on your song in Create') : 'Make a song first, or play one'; if (MG.host) add.setAttribute('aria-label', add.title);
     state();
   }
   function state() {
@@ -207,6 +207,8 @@
   async function download(kind, toApp) {
     try { const f = await file(kind); if (toApp) await ui.share([f], titleOf(current(S.k))); else ui.toast(`Saved to ${await M.saveFiles([f])}`); } catch (e) { if (e.name !== 'AbortError') { console.error(e); ui.toast('That didn’t work. Check your connection and try again.'); } }
   }
+  /** For another program: the finished file, and where in it the key moment is. */
+  const forHost = () => { const c = current(S.k), k = KINDS[c.k]; quiet(); return { name: titleOf(c), make: async () => { const x = await desk.get(specOf(c)); return { file: await file('studio', c), lead: k.loop ? 0 : x.lead || 0 }; } }; };
   async function downloadAll() {
     const m = ui.toast(`Making 1 of ${S.saved.length}`, { stay: true });
     try { const out = [], names = new Set(); for (const [i, c] of S.saved.entries()) { m.set(`Making ${i + 1} of ${S.saved.length}`, i / S.saved.length); const f = await file('wav', c); if (names.has(f.name)) f.name = f.name.replace('.wav', ` ${i + 1}.wav`); names.add(f.name); out.push(f); } const where = await M.saveFiles(out); m.done(`${out.length} ${out.length === 1 ? 'file' : 'files'} saved to ${where}`); } catch (e) { if (e.name !== 'AbortError') console.error(e); m.done('That didn’t work. Check your connection and try again.'); }
@@ -259,8 +261,8 @@
         const k = p.dataset.k; if (p.dataset.own != null) { const c = S.saved[+p.dataset.own]; if (!same(c, current(k))) { quiet(); change(k, { s: c.s, n: c.n, p: c.p }); if (c.r != null) S.key = { r: c.r, m: c.m }; else if (facts(k).keyed) S.key = null; S.k = k; shown = ''; } }
         if ('dice' in d) fresh(k); else { asked(k); press(k); }
       } else if (d.f != null) ui.go(path({ f: d.f, q: '' }), { top: true }); else if ('all' in d || 'clear' in d) { ui.go(path({ f: '', q: '' }), { top: true }); if ('clear' in d) q.focus(); } else if ('dlall' in d) downloadAll();
-      else if (d.s) { change(S.k, { s: +d.s }); drawSide(); hear(); } else if (d.a === 'play') press(S.k); else if (d.a === 'new') fresh(); else if (d.a === 'heart') save(); else if (d.a === 'clear') clear(); else if (d.a === 'add') add(); else if (d.a === 'up') { S.up = !S.up; keep(); drawSide(); }
-      else if (d.a === 'files') ui.menu(b, [{ label: 'WAV', hint: 'Ready for any editor', icon: 'download', act: () => download('wav') }, { label: 'Studio WAV', hint: '24-bit, 48 kHz', icon: 'video', act: () => download('studio') }, ui.canShare && { label: 'Share…', hint: 'Send it to another app', icon: 'share', act: () => download('wav', true) }], { label: 'Download', end: true });
+      else if (d.s) { change(S.k, { s: +d.s }); drawSide(); hear(); } else if (d.a === 'play') press(S.k); else if (d.a === 'new') fresh(); else if (d.a === 'heart') save(); else if (d.a === 'clear') clear(); else if (d.a === 'add') add(); else if (d.a === 'put') MG.host.putEffect(forHost()); else if (d.a === 'up') { S.up = !S.up; keep(); drawSide(); }
+      else if (d.a === 'files') ui.menu(b, [...(MG.host ? [...MG.host.effectActions(forHost), 'Save as a file'] : []), { label: 'WAV', hint: 'Ready for any editor', icon: 'download', act: () => download('wav') }, { label: 'Studio WAV', hint: '24-bit, 48 kHz', icon: 'video', act: () => download('studio') }, ui.canShare && { label: 'Share…', hint: 'Send it to another app', icon: 'share', act: () => download('wav', true) }], { label: MG.host ? 'Add to timeline' : 'Download', end: true });
     });
     // the mouse rests on a pad: have it ready
     list.addEventListener('pointerover', (e) => { const p = e.pointerType === 'mouse' && e.target.closest('.fx'); if (!p) return; clearTimeout(over); over = setTimeout(() => { const c = p.dataset.own != null ? S.saved[+p.dataset.own] : current(p.dataset.k); if (c) desk.get(specOf(c), { soon: true }).catch(() => {}); }, 90); });

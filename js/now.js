@@ -11,18 +11,25 @@
 
   /** Load a track. o: play (default true), queue, at (seconds), keep (a new version takes over at the same spot), mix, idle (don't record yet). */
   function open(t, o = {}) {
-    const before = player.tape, fresh = !MG.tape.has(t.id);
+    const before = player.tape;
     if (o.play !== false) player.unlock();
     track = t;
     mix = o.mix ? M.cleanMix(o.mix) : M.lib.mixOf(t.id);
     if (o.queue) { queue = o.queue.slice(0, 200); M.soon('queue', () => M.store.set(QUEUE, near().map(M.slim)), 600); }
-    const tape = M.tape(t.settings);
-    if (fresh && o.keep && before) tape.adopt(before);
+    const tape = M.tape(t.settings, mix);
+    if (o.keep && before) tape.adopt(before);
     player.load(tape, M.gains(mix), { keep: o.keep, at: o.at, idle: o.idle, holes: M.holes(mix, tape.song), fx: MG.fxSong.clips(mix.fx, tape.song) });
     rest = !!o.idle; effects();
     if (!o.keep) setLoop(loop === 'track' ? 'track' : 'off'); else if (loop === 'section' && !player.loop) loop = 'off'; else if (loop === 'track') setLoop('track');
     if (o.play !== false && !player.playing) player.play();
     emit('track'); remember();
+  }
+  /** Other instruments were turned on or off: that lane is recorded again, and takes over as soon as it is there. The rest plays on. */
+  function sift() {
+    const tape = M.tape(track.settings, mix), was = player.tape;
+    if (tape === was) return;
+    player.load(tape, M.gains(mix), { keep: true, idle: rest, holes: M.holes(mix, tape.song), fx: MG.fxSong.clips(mix.fx, tape.song) });
+    effects();
   }
   /** Gives the player the sound effects of the track and has the missing ones made. After a refresh that waits until play is pressed. */
   function effects() {
@@ -54,6 +61,7 @@
     mix = M.cleanMix(next);
     M.gains(mix).forEach((g, i) => player.setLevel(i, g));
     if (player.tape) player.setHoles(M.holes(mix, player.tape.song));
+    if (track && player.tape) sift();
     if (JSON.stringify(mix.fx) !== was) { rest = false; effects(); }
     if (track) M.lib.setMix(track, mix);
     emit('mix'); remember();
@@ -84,12 +92,14 @@
   player.on('error', () => emit('error'));
   player.on('tape', () => { emit('tape'); if (player.tape && player.tape.done) ahead(); });
   setInterval(() => { if (player.playing) remember(); }, 3000);
+  let still = 0; // how often in a row nothing was playing or being recorded: then most of the memory is given back
+  setInterval(() => { still = player.playing || (player.tape && player.tape.running) ? 0 : still + 1; if (still === 2) MG.tape.rest(); else if (still === 9) MG.tape.rest(true); }, 20000);
   /** While a track plays and nothing is left to record, get the first seconds of the next one ready. */
   function ahead() {
     const t = queue[place() + 1];
     if (M.TOUCH || !t || !player.playing || quiet === t.id || MG.tape.has(t.id)) return;
     quiet = t.id;
-    const tape = M.tape(t.settings), off = tape.on(() => { if (tape.ready(0) > 3.9 || tape.done) { off(); if (player.tape !== tape) tape.rest(); } });
+    const tape = M.tape(t.settings, M.lib.mixOf(t.id)), off = tape.on(() => { if (tape.ready(0) > 3.9 || tape.done) { off(); if (player.tape !== tape) tape.rest(); } });
     tape.aim(0);
   }
   /** The mouse rests on a track: record its first seconds, so that it starts at once when it is played.
@@ -98,7 +108,7 @@
   function warm(t) {
     if (!t || warmed === t.id || MG.tape.has(t.id)) return;
     warmed = t.id;
-    if (player.playing && player.tape && !player.tape.done) MG.audio.prepare(M.song(t.settings), 0, 4).catch(() => {}); else MG.tape.lead(t.id, () => M.song(t.settings));
+    if (player.playing && player.tape && !player.tape.done) { const x = M.song(t.settings); MG.audio.prepare(x, 0, 4).catch(() => {}).then(() => MG.audio.release(x)); } else MG.tape.lead(t.id, () => M.song(t.settings));
   }
 
   // ------------------------------------------------------------------ the keyboard's media keys and the lock screen

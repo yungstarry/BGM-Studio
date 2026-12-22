@@ -79,7 +79,7 @@
     map.addEventListener('pointerdown', (e) => {
       if (e.button || !c.song) return;
       const p = where(e); if (p.i < 0 || cells[p.i].fixed) return;
-      const twice = last && last.i === p.i && e.timeStamp - last.t < 400; last = twice ? null : { i: p.i, t: e.timeStamp };
+      const twice = last && last.i === p.i && e.timeStamp - last.t < 500; last = twice ? null : { i: p.i, t: e.timeStamp };
       drag = { i: p.i, v: p.v, was: text(), twice }; map.setPointerCapture(e.pointerId); map.classList.add('drag'); e.preventDefault(); focus(p.i);
       put(p.i, p.v); over = p.i; paint(); send(false);
     });

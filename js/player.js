@@ -43,10 +43,25 @@
         this.input.connect(clip); clip.connect(this.out); this.out.connect(this.ctx.destination);
         this.taps = Array.from({ length: PARTS }, () => { const a = this.ctx.createAnalyser(); a.fftSize = 1024; return a; });
         // let audio play even when an iPhone's silent switch is on
+        this.ctx.onerror = () => this.renew();
         try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* not supported */ }
       }
       if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
       return this.ctx;
+    }
+
+    /** The sound device went away or was changed: connect again, and carry on from the same spot. */
+    renew() {
+      const old = this.ctx, at = this.position(); if (!old || this.mending) return;
+      this.mending = true; this.offset = at; this.run = null; this.ctx = null;
+      this.tries = Math.abs(at - (this.failed == null ? -9 : this.failed)) > 2 ? 1 : this.tries + 1; this.failed = at;
+      if (MG.desk) MG.desk.stop(true);
+      old.onerror = null; try { old.close().catch(() => {}); } catch (e) { /* it is gone already */ }
+      setTimeout(() => {
+        this.mending = false; if (!this.want) return;
+        if (this.tries > 6) { this.want = false; this.emit('state'); return; } // there is nothing to play on: wait for the next press
+        this.unlock(); this.tick();
+      }, 350 * this.tries);
     }
 
     get loaded() { return !!this.tape; }
@@ -68,7 +83,8 @@
       if (!opts.keep || !this.run) { this.halt(); this.offset = Math.min(at, tape.duration - 0.1); }
       if (!opts.keep) this.loop = null; else if (this.loop && this.loop.end > tape.duration) this.loop = null;
       MG.tape.only(tape);
-      if (!opts.idle) tape.aim(Math.min(tape.duration - 0.1, this.run ? at + 1.6 : at)); // by the time it is ready, the old version has moved on
+      const soon = tape.lanes.filter((l) => l.todo.length).length > 1 ? 1.6 : 0.7; // by the time it is ready, the old version has moved on
+      if (!opts.idle) tape.aim(Math.min(tape.duration - 0.1, this.run ? at + soon : at));
       this.emit('load'); this.emit('state');
       if (this.want) this.tick();
     }
@@ -302,7 +318,7 @@
       return Math.min(left, Math.max(tape.speed && tape.speed < 1.25 ? Math.max(3, left * (1 - tape.speed / 1.25)) : 1.5, tape.due(t) * 1.2 + 0.1)); // the next piece must be there in time
     }
     tick() {
-      if (!this.want || !this.tape) return;
+      if (!this.want || !this.tape || !this.ctx) return;
       const r = this.run, tape = this.tape;
       if (!r) { // waiting for the recording
         if (tape.ready(this.offset) - this.offset >= this.need(tape, this.offset) - 0.02 && this.fxReady(this.offset)) this.begin(this.offset); else { tape.aim(this.offset); this.watch(); }

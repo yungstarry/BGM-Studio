@@ -1,10 +1,10 @@
 /* The Effects tab of a song: every sound effect as a clip that can be dragged to where it should land. A clip is held at its key
-   moment (the peak of a whoosh, the end of a riser), and that moment snaps to sections, beats, the big moment and video cuts. */
+   moment (the peak of a whoosh, the end of a riser), and that moment snaps to sections, beats, the big moment and, inside a video editor, its cuts. */
 (function () {
   'use strict';
   const MG = window.MG, M = MG.model, now = MG.now, player = now.player, desk = MG.desk, F = MG.fxSong, E = MG.effects, ui = MG.ui, { esc, $, $$ } = ui, { icon } = MG, { clamp } = M, { KINDS } = MG.fx;
 
-  /** c: the timeline it belongs to. {side, main, X(seconds), get song, track, secs, width, mix, peakTime(), snap(seconds, seconds per pixel), onFx(list, label), onFxNew(list, label)} */
+  /** c: the timeline it belongs to. {side, main, X(seconds), get song, track, secs, width, mix, cuts (seconds where the picture changes, if known), peakTime(), snap(seconds, seconds per pixel), onFx(list, label), onFxNew(list, label)} */
   function panel(c) {
     let list = [], runs = [], sel = -1, drag = null, shown = '', mode = '', held = false;
     c.main.innerHTML = `<div class="fx-map"><div class="fcs" role="group" aria-label="Sound effects on the song"></div><p class="fc-none">${M.TOUCH ? 'No effects yet' : 'Double-click where you want one, or press “Add an effect”.'}</p><output class="en-tip" hidden></output></div>`;
@@ -33,7 +33,7 @@
       };
       if (place(true) > (map.clientHeight > 260 ? 6 : 4)) place(false);
       const lanes = clamp(ends.length, 4, 7), h = map.clientHeight / lanes;
-      map.style.setProperty('--lane', Math.floor(h) + 'px'); map.style.setProperty('--lines', secs.slice(1).map((s) => `linear-gradient(var(--line), var(--line)) ${c.X(s.start).toFixed(1)}px 0 / 1px 100% no-repeat`).join(', ') || 'none');
+      map.style.setProperty('--lane', Math.floor(h) + 'px'); map.style.setProperty('--lines', secs.slice(1).map((s) => `linear-gradient(var(--line), var(--line)) ${c.X(s.start).toFixed(1)}px 0 / 1px 100% no-repeat`).concat(c.cuts.slice(0, 300).map((t) => `linear-gradient(#ffb566, #ffb566) ${c.X(t).toFixed(1)}px 100% / 1px 10px no-repeat`)).join(', ') || 'none');
       row.innerHTML = runs.map((o, i) => {
         const k = KINDS[o.c.k], key = clamp(c.X(o.c.t) - o.l, 0, o.w), grip = F.rises(o.c.k) ? 'l' : k.loop ? 'r' : '';
         return `<button class="fc${o.loop ? ' loop' : ''}${i === sel ? ' on' : ''}" data-i="${i}" tabindex="${i === Math.max(0, sel) ? 0 : -1}" style="left:${o.l.toFixed(1)}px;width:${o.w.toFixed(1)}px;top:${Math.round((o.lane % lanes) * h) + 2}px;height:${Math.floor(h) - 4}px;--g:${(0.4 + o.c.g / 200).toFixed(2)}" aria-pressed="${i === sel}" aria-label="${esc(k.name)}, lands at ${time(o.c.t)}" title="${esc(k.name)}, lands at ${time(o.c.t)}">${o.room > 34 || o.back ? `<b style="max-width:${Math.floor((o.back ? long(o) : Math.max(o.w, o.room)) - 9)}px;margin-left:${o.back.toFixed(0)}px">${esc(k.name)}</b>` : ''}<span>${E.wave(o.c.k, o.x, clamp(Math.round(o.w / 5), 6, 96))}</span>${key > 3 ? `<i style="left:${key.toFixed(1)}px"></i>` : ''}${grip && o.w > 22 ? `<u class="${grip}"></u>` : ''}</button>`;
@@ -114,9 +114,9 @@
     E.bindDials(c.side, () => list[sel], (x, done) => { if (done) { change(x); hear(sel); } else { list = list.slice(); list[sel] = Object.assign({}, list[sel], x); } });
 
     const X = (e) => e.clientX - map.getBoundingClientRect().left, S = (px) => (px / c.width) * c.song.duration;
-    /** The best moment near this one: a section, the big moment, a cut of the video, or a beat. */
+    /** The best moment near this one: a section, the big moment, a cut in the picture, where the video stands, or a beat. */
     function snap(t) {
-      const per = S(1), peak = c.peakTime(), spots = c.secs.map((s) => s.start).concat(peak != null ? [peak] : []), near = spots.reduce((a, b) => (Math.abs(b - t) < Math.abs(a - t) ? b : a), 1e9), cut = c.snap(t, per);
+      const per = S(1), peak = c.peakTime(), spots = c.secs.map((s) => s.start).concat(peak != null ? [peak] : [], c.cuts), near = spots.reduce((a, b) => (Math.abs(b - t) < Math.abs(a - t) ? b : a), 1e9), cut = c.snap(t, per);
       if (Math.abs(near - t) < per * 8) return near; if (cut !== t) return cut;
       const b = beat(t); return c.X(c.song.beatSec) > 5 && Math.abs(b - t) < per * 5 ? b : t;
     }

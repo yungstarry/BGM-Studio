@@ -53,6 +53,9 @@
     file: '<path d="M6 3.5h8l4.5 4.5v12.5H6zM13.5 4v4.5H18"/>',
     scissors: '<circle cx="6.5" cy="7" r="2.5"/><circle cx="6.5" cy="17" r="2.5"/><path d="M8.7 8.3L20 16.5M8.7 15.7L20 7.5"/>',
     reset: '<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9M4.5 4.5V9H9"/>',
+    fit: '<path d="M4 5v14M20 5v14M7.2 12h9.6M10 9.2L7.2 12l2.8 2.8M14 9.2l2.8 2.8-2.8 2.8"/>',
+    timeline: '<path d="M4 6h9v4H4zM9 14h11v4H9zM16.5 4v6M13.5 7h6"/>',
+    pin: '<path d="M9 4h6l-.8 6.2 2.8 2.8v1.5H7V13l2.8-2.8zM12 14.5V20"/>',
     bolt: '<path d="M13 3.5L5.5 13.5H11l-1 7 7.5-10H12z"/>',
   };
   MG.icon = (name, cls) => `<svg class="i${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" aria-hidden="true">${I[name] || ''}</svg>`;

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<BlackmagicDesign>
+    <Plugin>
+        <Id>com.bgmstudio.resolve</Id>
+        <Name>BGM Studio</Name>
+        <Version>1.0</Version>
+        <Description>Writes music and sound effects for your timeline</Description>
+        <FilePath>main.js</FilePath>
+    </Plugin>
+</BlackmagicDesign>

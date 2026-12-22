@@ -10,12 +10,6 @@
   const WORDS = { intro: 'Intro', A: 'Verse', B: 'Chorus', C: 'Break', outro: 'Outro' }; // for tracks that are one long curve; songs name their own sections
   const GREY = '#6B6A68'; // what is turned off
   const TAKES = { drums: 'New drums', bass: 'New bass', chords: 'New chords', melody: 'New melody', extras: 'New extras' };
-  // what each sound is called in a lane's heading
-  const SOUND = {
-    c_piano: 'piano', g_eg: 'electric guitar', c_spic: 'short strings', c_vla: 'strings', c_vln: 'violins', c_vc: 'cellos', c_trem: 'trembling strings', c_solo: 'solo violin', splk: 'synth plucks', seq: 'synth pulse', g_ag: 'acoustic guitar', guitar: 'acoustic guitar', g_nyl: 'nylon guitar', pad: 'synth pad', g_dg: 'distorted guitar', g_rho: 'electric piano', fme: 'electric piano', c_stac: 'short brass', g_jg: 'jazz guitar', org: 'organ', ssaw: 'synth chords', c_pizz: 'plucked strings', choir: 'choir', c_marimba: 'marimba', c_horn: 'French horns', chip: '8-bit synth', c_vibes: 'vibraphone', g_uke: 'ukulele', c_harp: 'harp', c_low: 'trombones', g_hang: 'hang drum', sigp: 'bells', g_glock: 'glockenspiel', g_kal: 'kalimba', g_acc: 'accordion', c_zither: 'zither', c_hpsi: 'harpsichord', c_tpt: 'trumpet', c_flute: 'flute', c_sax: 'saxophone', c_clar: 'clarinet', g_oca: 'ocarina', c_bsn: 'bassoon', c_xylo: 'xylophone', g_steel: 'steel drum', cow: 'cowbell lead', c_oboe: 'oboe', c_harm: 'harmonica', c_chime: 'chimes', c_organ: 'pipe organ', vox: 'vocal chops', slead: 'synth lead', pluck: 'synth pluck', ssl: 'synth lead', dlead: 'distorted lead', rave: 'rave stabs', acid: 'acid synth', dbass: 'distorted bass',
-    sbass: 'synth bass', g_ebass: 'electric bass', g_up: 'double bass', upright: 'double bass', rbass: 'round bass', c_cb: 'double basses', b808: '808 bass', reese: 'growling bass', c_sub: 'sub bass', fmb: 'FM bass', logd: 'log drum', drone: 'low drone', braam: 'trailer blasts', tex: 'soft texture', revpiano: 'reversed piano', swell4: 'swells', swell2: 'swells', swell8: 'swells', rise: 'risers', vinyl: 'vinyl crackle', c_bells: 'bells',
-    shk: 'shaker', shake: 'shaker', shat: 'electronic hats', h8: 'hats', h9: 'hats', o9: 'hats', ghat: 'hats', lhat: 'hats', gride: 'ride cymbal', ride: 'ride cymbal', gkick: 'drum kit', gsnare: 'drum kit', gopen: 'drum kit', lkick: 'brush kit', lsnare: 'brush kit', tambs: 'tambourine', tamb: 'tambourine', k8: '808 kick', k8s: '808 kick', k9: 'kick', khd: 'hard kick', khs: 'hard kick', sdn: 'snare', s9: 'snare', s8: 'snare', tm9: 'toms', skick: 'electronic kick', ssnr: 'electronic snare', congh: 'congas', congl: 'congas', conga: 'congas', bongh: 'bongos', tom: 'toms', gtoml: 'toms', gtomh: 'toms', tick: 'clock ticks', clp: 'claps', clap: 'claps', rm: 'rimshot', gxstick: 'rimshot', lxstick: 'rimshot', wood: 'woodblock', wood2: 'woodblock', snr: 'snare', frame: 'frame drum', framem: 'frame drum', giant: 'giant drums', gran: 'bass drum', granroll: 'bass drum', cowbell: 'cowbell', snp: 'finger snaps', cajb: 'cajón', cajs: 'cajón', agoh: 'agogô', str: 'claps', darhi: 'darbuka', darlo: 'darbuka', darsl: 'darbuka', claves: 'claves', brake: 'metal hits', anvil: 'metal hits', timp: 'timpani', timproll: 'timpani', cym: 'cymbals', gcrash: 'cymbals', bowcym: 'cymbals', guiro: 'guiro', tri: 'triangle', gong: 'gong', sleigh: 'sleigh bells', whip: 'whip',
-  };
   const LOW = 'gkick lkick k8 k8s k9 khd khs skick giant gran granroll timp timproll gong cajb darlo framem'.split(' '), MID = 'tom tm9 gtoml gtomh congl congh conga bongh frame darhi darsl cajs anvil brake wood wood2 agoh cowbell claves guiro whip'.split(' '), BACK = 'gsnare lsnare s8 s9 sdn ssnr snr clp clap snp str rm gxstick lxstick'.split(' ');
   const rowOf = (i) => (LOW.includes(i) ? 3 : MID.includes(i) ? 2 : BACK.includes(i) ? 1 : 0);
   const cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -48,11 +42,11 @@
   /** The two or three sounds that matter most in a lane. */
   function heard(list) {
     const n = new Map();
-    for (const e of list) { const k = SOUND[e.inst]; if (k) n.set(k, (n.get(k) || 0) + (e.d ? Math.min(e.d, 4) + 0.3 : 0.5) * e.v); }
+    for (const e of list) { const k = MG.instruments.find(e.inst).name; n.set(k, (n.get(k) || 0) + (e.d ? Math.min(e.d, 4) + 0.3 : 0.5) * e.v); }
     return [...n].sort((a, b) => b[1] - a[1]).slice(0, 3).map((x) => x[0]);
   }
 
-  const MODES = { mix: 'Mix', energy: 'Energy', fx: 'Effects' }, MODE = 'bgm.mode.v1';
+  const MODES = { mix: 'Mix', inst: 'Instruments', energy: 'Energy', fx: 'Effects' }, MODE = 'bgm.mode.v1';
   /** o: onHit(seconds, done), onTake(part), onMix(mix), onPlay(), onSeek(seconds), onLoop(section|null), onCurve(text|null, done|null), onFx(list, label), onFxNew(list, label): on a new version */
   function timeline(box, o) {
     let song = null, t = null, mix = null, secs = [], lanes = [], width = 0, tall = 0, drag = null, ghost = -1, shown = '', trying = false, mode = M.store.get(MODE, 'mix');
@@ -61,15 +55,15 @@
       <div class="tl-ruler" role="slider" tabindex="0" aria-label="Position in the track"><div class="ticks"></div><div class="wave"><div class="secs"></div><canvas></canvas></div></div>
       <div class="tl-tabs seg" role="tablist" aria-label="What to change">${Object.entries(MODES).map(([k, l]) => `<button role="tab" data-mode="${k}">${l}</button>`).join('')}</div>
       <div class="tl-film" hidden><div class="lane-h"><b>Your video</b></div><div class="film"></div></div>
-      ${PARTS.map((p) => `<div class="lane-h" data-p="${p}" style="--c:${COLOR[p]}"><div class="ln"><b>${M.LANES[p]}</b><span></span></div><div class="lb"><button class="ib" data-t="mute"></button><button class="ib" data-t="solo" aria-label="Hear only ${M.LANES[p].toLowerCase()}" title="Hear only this">${icon('solo')}</button><button class="ib" data-t="take" aria-label="${TAKES[p]}" title="${TAKES[p]}: play this part differently">${icon('take')}</button></div><label class="lv"><input type="range" min="0" max="120" step="5" aria-label="${M.LANES[p]} level"><i></i></label></div><div class="lane" data-p="${p}" style="--c:${COLOR[p]}"><canvas></canvas><div class="bxs" role="group" aria-label="${M.LANES[p]}, section by section"></div></div>`).join('')}
+      ${PARTS.map((p) => `<div class="lane-h" data-p="${p}" style="--c:${COLOR[p]}"><div class="ln"><b>${M.LANES[p]}</b><button data-t="inst"></button></div><div class="lb"><button class="ib" data-t="mute"></button><button class="ib" data-t="solo" aria-label="Hear only ${M.LANES[p].toLowerCase()}" title="Hear only this">${icon('solo')}</button><button class="ib" data-t="take" aria-label="${TAKES[p]}" title="${TAKES[p]}: play this part differently">${icon('take')}</button></div><label class="lv"><input type="range" min="0" max="120" step="5" aria-label="${M.LANES[p]} level"><i></i></label></div><div class="lane" data-p="${p}" style="--c:${COLOR[p]}"><canvas></canvas><div class="bxs" role="group" aria-label="${M.LANES[p]}, section by section"></div></div>`).join('')}
       ${Object.keys(MODES).slice(1).map((k) => `<div class="tl-side ${k}-side" hidden></div><div class="tl-main ${k}-main" hidden></div>`).join('')}
       <div class="tl-over"><i class="head"></i><i class="ghost"></i><div class="hit" role="slider" tabindex="0" aria-label="Big moment"><span>${icon('flag')}<b></b></span></div></div>`;
     const ruler = $('.tl-ruler', box), over = $('.tl-over', box), head = $('.head', box), ghostEl = $('.ghost', box), hit = $('.hit', box), film = $('.tl-film', box), waveBox = $('.wave', box);
     const wv = { cv: $('.wave canvas', box), rest: document.createElement('canvas'), lit: document.createElement('canvas'), mark: null };
     const X = (s) => (s / song.duration) * width, S = (x) => M.clamp(x / width, 0, 1) * song.duration;
     const live = () => t && now.is(t.id);
-    const about = { X, S, live, get song() { return song; }, get track() { return t; }, get secs() { return secs; }, get width() { return width; }, get mix() { return mix; }, peakTime: () => peakTime(), snap: (s, px) => (o.snap ? o.snap(s, px) : s), onCurve: (c, done) => o.onCurve(c, done), onFx: (l, label) => o.onFx(l, label), onFxNew: (l, label) => o.onFxNew(l, label) };
-    const panels = Object.fromEntries([['energy', MG.energyPanel], ['fx', MG.fxPanel]].map(([k, make]) => [k, make(Object.assign(Object.create(about), { side: $(`.${k}-side`, box), main: $(`.${k}-main`, box) }))]));
+    const about = { X, S, live, get song() { return song; }, get track() { return t; }, get secs() { return secs; }, get width() { return width; }, get mix() { return mix; }, color: COLOR, edit: (fn) => setMix(fn), peakTime: () => peakTime(), snap: (s, px) => (o.snap ? o.snap(s, px) : s), get cuts() { return MG.host ? MG.host.cuts() : []; }, onCurve: (c, done) => o.onCurve(c, done), onFx: (l, label) => o.onFx(l, label), onFxNew: (l, label) => o.onFxNew(l, label) };
+    const panels = Object.fromEntries([['inst', MG.instPanel], ['energy', MG.energyPanel], ['fx', MG.fxPanel]].map(([k, make]) => [k, make(Object.assign(Object.create(about), { side: $(`.${k}-side`, box), main: $(`.${k}-main`, box) }))]));
     function setMode(m) {
       if (panels[mode] && panels[mode].hide && m !== mode) panels[mode].hide();
       mode = m; box.dataset.mode = m; M.store.set(MODE, m);
@@ -89,7 +83,7 @@
     }
     /** The waveform, once in the track's colour and once in white for the part that was played. */
     function paintWave(tape) {
-      const dpr = Math.min(2, devicePixelRatio || 1), W = Math.round(width * dpr), H = Math.round(waveBox.clientHeight * dpr), [top, body, known] = MG.tape.picture(song, tape, W, { levels: M.gains(mix), holes: M.holes(mix, song) });
+      const dpr = Math.min(2, devicePixelRatio || 1), W = Math.round(width * dpr), H = Math.round(waveBox.clientHeight * dpr), [top, body, known] = MG.tape.picture(M.sift(song, mix), tape, W, { levels: M.gains(mix), holes: M.holes(mix, song) });
       for (const c of [wv.cv, wv.rest, wv.lit]) { c.width = W; c.height = H; }
       const g = wv.lit.getContext('2d'), roof = 17 * dpr, mid = (roof + H - 3 * dpr) / 2, tall = mid - roof, gap = new Uint8Array(W);
       for (const s of secs.slice(1)) for (let x = Math.round(X(s.start) * dpr), k = 0; k < 2 * dpr; k++) gap[x - 1 - k] = 1; // the blocks don't touch
@@ -110,13 +104,14 @@
       l.h = h; l.dpr = dpr;
       const g = pic.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
       l.spots = l.events.map((e) => spot(l, e)); l.holes = M.holes(mix, song)[PARTS.indexOf(l.part)];
+      const gone = l.events.map((e) => !M.sounds(mix, l.part, MG.instruments.keyOf(e.inst))); l.gone = gone;
       const draw = (color, strength) => {
         g.fillStyle = color;
         // a box wherever this group plays
         for (const [a, b] of l.clips) { const x = X(a), e = X(b) - 2; if (e - x < 1) continue; g.globalAlpha = 0.13; g.beginPath(); if (g.roundRect) g.roundRect(x, 3, e - x, h - 6, 3); else g.rect(x, 3, e - x, h - 6); g.fill(); }
         l.events.forEach((e, i) => {
           const [x, y, bw, bh] = l.spots[i];
-          g.globalAlpha = Math.min(1, 0.4 + 0.65 * e.v) * strength;
+          g.fillStyle = gone[i] ? GREY : color; g.globalAlpha = Math.min(1, 0.4 + 0.65 * e.v) * strength * (gone[i] && on ? 0.5 : 1);
           if (e.land) { g.globalAlpha *= 0.5; g.beginPath(); g.moveTo(x, y + bh); g.lineTo(x + bw, y + bh); g.lineTo(x + bw, y); g.fill(); } else g.fillRect(x, y, bw, bh);
         });
       };
@@ -141,8 +136,9 @@
       if (ghost >= 0) ghostEl.style.transform = `translateX(${ghost.toFixed(1)}px)`;
       ghostEl.hidden = ghost < 0;
       { // the waveform
-        const own = tape && !trying && tape.id === t.id ? tape : null, mark = own ? own.traced + (own.done ? 1e7 : 0) : -1;
-        if (wv.mark !== mark) { wv.mark = mark; paintWave(own); }
+        const own = tape && !trying && tape.id.split('~')[0] === t.id ? tape : null, half = own && own.song.whole && own.running && wv.mark != null; // (an instrument was turned on or off: the picture changes once, when it is recorded)
+        const mark = own ? own.id + own.traced + (own.done ? 'd' : '') : -1;
+        if (wv.mark !== mark && !half) { wv.mark = mark; paintWave(own); }
         const g = wv.cv.getContext('2d'), W = wv.cv.width, H = wv.cv.height, p = Math.round((pos / song.duration) * W);
         g.clearRect(0, 0, W, H);
         if (p < W) g.drawImage(wv.rest, p, 0, W - p, H, p, 0, W - p, H);
@@ -159,9 +155,10 @@
         if (mine && on && player.playing && !player.waiting && !MG.tape.shut(l.holes, pos)) { // what is sounding this instant
           const d = l.dpr; g.globalAlpha = 1; g.fillStyle = '#FFF6EA';
           let i = after(l.events, pos);
-          while (--i >= 0 && l.events[i].t > pos - l.long) { const e = l.events[i]; if (e.t + Math.max(0.09, e.d || 0) > pos && !e.land) { const [x, y, w, h] = l.spots[i]; g.fillRect((x - 0.5) * d, (y - 0.5) * d, (w + 1) * d, (h + 1) * d); } }
+          while (--i >= 0 && l.events[i].t > pos - l.long) { const e = l.events[i]; if (e.t + Math.max(0.09, e.d || 0) > pos && !e.land && !l.gone[i]) { const [x, y, w, h] = l.spots[i]; g.fillRect((x - 0.5) * d, (y - 0.5) * d, (w + 1) * d, (h + 1) * d); } }
         }
       });
+      if (mode === 'inst') panels.inst.frame(mine && player.playing && player.run ? pos : -1);
       const c = M.fmtTenths(pos); if (c !== shown) { shown = c; $('.tl-clock b', box).textContent = M.fmt(pos); ruler.setAttribute('aria-valuenow', Math.round(pos)); ruler.setAttribute('aria-valuetext', M.fmt(pos)); const i = secs.findIndex((s) => pos >= s.start && pos < s.end); $$('.sec', box).forEach((b, j) => b.classList.toggle('now', mine && j === i)); $('.tl-clock span', box).dataset.now = mine && i >= 0 ? secs[i].name : ''; }
       PARTS.forEach((p, i) => { const v = mine && player.playing ? player.meter(i) : 0, m = lanes[i].meter; lanes[i].lv = v > lanes[i].lv ? v : lanes[i].lv * 0.86; m.style.transform = `scaleX(${lanes[i].lv.toFixed(3)})`; });
     }
@@ -177,8 +174,6 @@
         const ev = x.events.filter((e) => e.part === part), notes = ev.filter((e) => e.m && !e.land), old = lanes[i], cv = $(`.lane[data-p=${part}] canvas`, box), lh = $(`.lane-h[data-p=${part}]`, box);
         const l = { part, cv, head: lh, events: ev, clips: clipsOf(x, secs, ev, part === 'drums'), lo: notes.length ? Math.min(...notes.map((e) => e.m)) : 0, hi: notes.length ? Math.max(...notes.map((e) => e.m)) : 1, long: Math.min(12, Math.max(0.2, ...ev.map((e) => e.d || 0))), pic: old && old.pic, lv: old ? old.lv : 0, meter: $('.lv i', lh), row: cv.nextElementSibling, spots: [], holes: [] };
         lh.classList.toggle('silent', !ev.length);
-        $('.ln span', lh).textContent = ev.length ? cap(heard(ev).join(', ')) : 'Not in this track';
-        $('.ln span', lh).title = heard(ev).join(', ');
         return l;
       });
       if (!width) layout(); else lanes.forEach(paint);
@@ -216,6 +211,12 @@
         b.setAttribute('aria-label', (off ? 'Turn on ' : 'Turn off ') + where); b.title = off ? 'Turn on here' : 'Turn off here'; b.parentNode.classList.toggle('off', off);
       }
     }
+    /** What plays in a lane, in words; pressing it opens the list of all its instruments. */
+    function names(l) {
+      const b = $('.ln button', l.head), all = MG.instruments.list(song)[l.part], off = all.filter((i) => (mix.off[l.part] || []).includes(i.key)).length, lone = mix.lone && mix.lone.p === l.part && all.find((i) => i.key === mix.lone.k);
+      b.disabled = !all.length; b.title = all.length ? 'Turn single instruments on or off' : '';
+      b.textContent = lone ? `Only ${lone.name}` : !all.length ? 'Not in this track' : off === all.length ? 'All off' : (off ? off + ' off: ' : '') + cap(heard(l.events.filter((e) => !(mix.off[l.part] || []).includes(MG.instruments.keyOf(e.inst)))).join(', '));
+    }
     const boxOff = (p, i) => mix.muted[p] || !!(mix.cut[p] && mix.cut[p].includes(i));
     /** Turns one box on or off. A row whose last box goes off is off as a whole, and its own button brings all of it back. */
     function flipBox(l, i) {
@@ -224,6 +225,7 @@
         const off = new Set(m.muted[p] ? all : m.cut[p] || []);
         if (off.has(i)) off.delete(i); else off.add(i);
         if (m.solo && m.solo !== p) m.solo = null;
+        m.lone = null;
         m.muted[p] = all.every((k) => off.has(k));
         if (m.muted[p] || !off.size) delete m.cut[p]; else m.cut[p] = [...off].sort((a, b) => a - b);
       });
@@ -246,9 +248,10 @@
       for (const l of lanes) {
         const p = l.part, on = M.audible(mix, p), m = $('[data-t=mute]', l.head), s = $('[data-t=solo]', l.head), r = $('input', l.head), v = mix.levels[p];
         m.innerHTML = icon(mix.muted[p] ? 'muted' : 'volume'); m.setAttribute('aria-pressed', mix.muted[p]); m.setAttribute('aria-label', (mix.muted[p] ? 'Turn on ' : 'Turn off ') + M.LANES[p].toLowerCase()); m.title = mix.muted[p] ? 'Turn on' : 'Turn off';
-        s.setAttribute('aria-pressed', mix.solo === p);
+        s.setAttribute('aria-pressed', !mix.lone && mix.solo === p);
         if (document.activeElement !== r) r.value = v; r.style.setProperty('--p', (v / 120) * 100 + '%'); r.title = `Level ${v}%. Double-click for 100%`;
         l.head.classList.toggle('off', !on); l.cv.parentNode.classList.toggle('off', !on);
+        names(l);
       }
       marks(); state();
     }
@@ -263,23 +266,24 @@
     }
 
     // ---------------------------------------------------------------- hands on
-    const remix = () => { controls(); lanes.forEach(paint); wv.mark = null; ui.poke(); };
+    const remix = () => { controls(); if (mode === 'inst') panels.inst.mixed(); else lanes.forEach(paint); const sound = M.sift(song, mix).sift; if (sound === wv.sift || !live()) wv.mark = null; wv.sift = sound; ui.poke(); };
     const setMix = (fn) => { const m = M.cleanMix(mix); fn(m); mix = m; remix(); o.onMix(m); };
     box.addEventListener('click', (e) => {
       const b = e.target.closest('[data-t], [data-s], [data-l], [data-b], [data-mode]'); if (!b || !song || b === box) return;
       if (b.dataset.mode) { setMode(b.dataset.mode); return; }
       if (b.dataset.b) { flipBox(lanes.find((l) => l.row.contains(b)), +b.dataset.b); return; }
       const lh = b.closest('.lane-h'), p = lh && lh.dataset.p, d = b.dataset;
-      if (d.t === 'play') o.onPlay(); else if (d.t === 'vol') ui.volume(b); else if (d.t === 'loop') { if (live()) now.setLoop(now.loop === 'off' ? 'track' : 'off'); } else if (d.t === 'mute') setMix((m) => { m.muted[p] = !m.muted[p]; if (m.solo) m.solo = null; }); else if (d.t === 'solo') setMix((m) => { m.solo = m.solo === p ? null : p; }); else if (d.t === 'take') o.onTake(p, TAKES[p]);
+      if (d.t === 'inst') { setMode('inst'); const g = $(`.inst-main [data-p=${p}]`, box); if (g) { g.scrollIntoView({ block: 'nearest' }); $('button', g).focus({ preventScroll: true }); } } else if (d.t === 'play') o.onPlay(); else if (d.t === 'vol') ui.volume(b); else if (d.t === 'loop') { if (live()) now.setLoop(now.loop === 'off' ? 'track' : 'off'); } else if (d.t === 'mute') setMix((m) => { m.muted[p] = !m.muted[p]; m.solo = m.lone = null; }); else if (d.t === 'solo') setMix((m) => { m.solo = m.solo === p && !m.lone ? null : p; m.lone = null; }); else if (d.t === 'take') o.onTake(p, TAKES[p]);
       else if (d.s) o.onSeek(secs[+d.s].start, true); else if (d.l) { const s = secs[+d.l], same = live() && now.loop === 'section' && player.loop && Math.abs(player.loop.start - s.start) < 0.05; o.onLoop(same ? null : { start: s.start, end: s.end }); }
     });
     box.addEventListener('input', (e) => { const lh = e.target.closest('.lane-h'); if (lh) { const v = +e.target.value; setMix((m) => { m.levels[lh.dataset.p] = Math.abs(v - 100) < 4 ? 100 : v; m.muted[lh.dataset.p] = false; }); } });
     box.addEventListener('dblclick', (e) => { const lh = e.target.closest('.lv') && e.target.closest('.lane-h'); if (lh) setMix((m) => { m.levels[lh.dataset.p] = 100; }); });
+    const TIME = '.lane, .ticks, .film, .wave, .fx-map, .ins-w'; // where a press goes to a moment of the song
     const xOf = (e) => e.clientX - over.getBoundingClientRect().left;
     box.addEventListener('pointerdown', (e) => {
       if (!song || e.button) return;
       if (e.target.closest('.hit')) { drag = { hit: true, moved: false, from: xOf(e), at: peakTime() }; hit.setPointerCapture(e.pointerId); hit.classList.add('drag'); e.preventDefault(); return; }
-      if (e.target.closest('.lane, .ticks, .film, .wave, .fx-map') && !e.target.closest('button')) { drag = { seek: true }; box.setPointerCapture(e.pointerId); ghost = M.clamp(xOf(e), 0, width); ui.poke(); }
+      if (e.target.closest(TIME) && !e.target.closest('button')) { drag = { seek: true }; box.setPointerCapture(e.pointerId); ghost = M.clamp(xOf(e), 0, width); ui.poke(); }
     });
     box.addEventListener('pointermove', (e) => {
       if (!song) return;
@@ -292,7 +296,7 @@
         drag.now = Math.round(s * 10) / 10; placeHit(drag.now); o.onHit(drag.now, false);
         return;
       }
-      const inside = (e.target.closest('.lane, .ticks, .film, .wave, .fx-map') && !e.target.closest('button')) || (drag && drag.seek);
+      const inside = (e.target.closest(TIME) && !e.target.closest('button')) || (drag && drag.seek);
       ghost = inside && (e.pointerType === 'mouse' || drag) ? M.clamp(x, 0, width) : -1;
       if (ghost >= 0) ghostEl.dataset.t = M.fmtTenths(S(ghost));
       if (drag && drag.seek && o.onScrub) o.onScrub(S(ghost));
@@ -326,7 +330,7 @@
     setMode(mode);
     new ResizeObserver(() => { const w = waveBox.clientWidth, h = mode === 'mix' ? $('.lane', box).clientHeight : waveBox.clientHeight; if (w && (Math.abs(w - width) > 0.5 || h !== tall)) { width = w; tall = h; layout(); if (song) show(song, t, mix); } }).observe(box);
     ui.painters.add(frame);
-    return { show, setMix(m) { mix = m; remix(); if (mode === 'fx' && song) panels.fx.show(); }, fx: panels.fx, toggle(p) { setMix((m) => { m.muted[p] = !m.muted[p]; m.solo = null; }); }, film, setMode, get mode() { return mode; }, sections: () => secs, peakTime, resetHit: placeHit, get song() { return song; } };
+    return { show, setMix(m) { mix = m; remix(); if (mode === 'fx' && song) panels.fx.show(); }, fx: panels.fx, toggle(p) { setMix((m) => { m.muted[p] = !m.muted[p]; m.solo = m.lone = null; }); }, film, setMode, get mode() { return mode; }, sections: () => secs, peakTime, resetHit: placeHit, get song() { return song; } };
   }
   MG.timeline = timeline; MG.timeline.sectionsOf = sectionsOf; MG.timeline.leadOf = leadOf; MG.timeline.TAKES = TAKES;
 })();

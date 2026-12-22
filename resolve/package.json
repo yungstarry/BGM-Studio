@@ -1,0 +1,7 @@
+{
+  "name": "bgm-studio-for-resolve",
+  "version": "1.0.0",
+  "description": "BGM Studio as a DaVinci Resolve Workflow Integration",
+  "main": "main.js",
+  "private": true
+}

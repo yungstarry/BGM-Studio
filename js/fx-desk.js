@@ -50,7 +50,7 @@
       for (const p of j.packs) if (!w.packs.has(p.name)) { w.packs.add(p.name); w.worker.postMessage({ keep: p.list }); }
       w.job = j; w.worker.postMessage({ id: j.key, spec: j.spec });
     }
-    if (crew.length && crew.every((x) => !x.job)) idle = setTimeout(() => { for (const w of crew.splice(0)) w.worker.terminate(); }, 60000); // gives its memory back
+    if (crew.length && crew.every((x) => !x.job)) idle = setTimeout(() => { for (const w of crew.splice(0)) w.worker.terminate(); }, 20000); // gives its memory back
   }
 
   // ------------------------------------------------------------------ asking for an effect

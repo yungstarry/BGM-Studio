@@ -166,7 +166,7 @@
   function side() {
     const cols = M.lib.collections(), at = here && here.page === 'library' && here.rest[0] === 'c' ? here.rest[1] : null;
     $('#cols').innerHTML = cols.map((c) => `<a href="#/library/c/${encodeURIComponent(c)}"${c === at ? ' aria-current="page"' : ''} title="${esc(c)}" aria-label="${esc(c)}"><i style="--c:${tone(c)}"></i><span>${esc(c)}</span><small>${M.lib.inCollection(c).length || ''}</small></a>`).join('') || '<p>Group tracks by client or project.</p>';
-    $('#folder span').textContent = M.folderName() || 'Downloads';
+    $('#folder span').textContent = (MG.host ? MG.host.folder : M.folderName()) || 'Downloads';
   }
   const TONES = ['#FF7A59', '#F5B83D', '#4CC38A', '#5B9DFF', '#B58CFF', '#E8B4CF', '#7CE3FF', '#D6F23C'];
   const tone = (name) => TONES[[...name].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7) % TONES.length];
@@ -179,6 +179,7 @@
     return name;
   }
   async function pickFolder() {
+    if (MG.host) { MG.host.pickFolder($('#folder')); return; }
     if (!M.canPickFolder) { toast(M.TOUCH ? 'On phones, use Share to save into Files or your editing app.' : 'This browser saves everything to your Downloads folder. Chrome and Edge let you choose one.'); return; }
     try { toast(`Downloads will be saved to “${await M.chooseFolder()}”`); } catch (e) { if (e.name !== 'AbortError') toast('That folder could not be used: ' + e.message); }
   }
@@ -232,6 +233,7 @@
   /** Hands a finished file to another app. */
   const share = (list, title) => navigator.share({ files: list.map((f) => new File([f.blob], f.name, { type: 'audio/wav' })), title });
   const files = (t) => [
+    ...(MG.host ? [...MG.host.songActions(t), 'Save as a file'] : []),
     { label: 'WAV', hint: 'Your mix, ready for any editor', icon: 'download', act: () => download(t, 'wav') },
     { label: 'Studio WAV', hint: '24-bit, 48 kHz', icon: 'video', act: () => download(t, 'studio') },
     { label: 'Each instrument on its own', hint: (now.is(t.id) ? now.mix : M.lib.mixOf(t.id)).fx.length ? 'Up to 5 WAV files, and one with the effects' : 'Up to 5 WAV files', icon: 'create', act: () => download(t, 'stems') },
@@ -255,7 +257,7 @@
     { label: 'Rename…', icon: 'rename', act: () => rename(t) },
     { label: /^https?:/.test(location.protocol) ? 'Copy link to this track' : 'Copy track code', icon: 'link', act: () => copyCode(t) },
     ...(o.more || []),
-    ...(o.files === false ? [] : ['Download', ...files(t)]),
+    ...(o.files === false ? [] : MG.host ? files(t) : ['Download', ...files(t)]),
   ], { label: t.name, end: true });
 
   // ------------------------------------------------------------------ a waveform to scrub: recorded parts brighter, played parts in the track's colour
@@ -382,7 +384,7 @@
     const t = now.track, dlg = b.closest('dialog');
     ({
       play: () => { player.unlock(); player.toggle(); }, prev: () => now.step(-1), next: () => now.step(1), loop: cycleLoop, mute, queue: () => upNext(b),
-      heart: () => heart(t), edit: () => { if (dlg) dlg.close(); edit(t); }, files: () => menu(b, files(t), { label: 'Download', end: true }), more: () => trackMenu(b, t, { files: false }), full: () => (narrow() ? fullPlayer() : edit(t)),
+      heart: () => heart(t), edit: () => { if (dlg) dlg.close(); edit(t); }, files: () => menu(b, files(t), { label: MG.host ? 'Add to timeline' : 'Download', end: true }), more: () => trackMenu(b, t, { files: false }), full: () => (narrow() ? fullPlayer() : edit(t)),
       folder: pickFolder, about, keys: shortcuts, newcol: () => newCollection(),
     }[b.dataset.do] || (() => {}))();
     e.stopPropagation();

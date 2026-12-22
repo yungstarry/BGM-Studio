@@ -32,8 +32,8 @@
   }
 
   /** Expected loudness of every tenth of a second, read from the score. How loud a note of each group comes out (dB) was measured
-      on 48 finished recordings, for scores and for band music; the result is within about 1 dB of the real thing. */
-  const HEARD = { 3: [-21, -24.4, -31.3, -26.7, -27.1], 4: [-22.4, -22.9, -29.6, -22.8, -29] }, TRUST = 80, BIAS = { 3: 0, 4: -0.4 };
+      on 44 finished recordings, for scores and for band music; the result is within about 1 dB of the real thing. */
+  const HEARD = { 3: [-21.6, -23.4, -28.5, -24.5, -26.6], 4: [-22.1, -23.1, -27.8, -21.1, -29] }, TRUST = 80, BIAS = { 3: 0.1, 4: 0.1 };
   function outline(song) {
     const n = Math.max(4, Math.floor(song.duration * 10)), p = new Float64Array(n).fill(1e-9), lv = HEARD[song.engine].map((x) => Math.pow(10, x / 10));
     for (const e of song.events) {
@@ -91,11 +91,16 @@
     return out;
   }
   /** Two songs share a lane when nothing about it differs: then the recording can be reused as it is. */
-  const laneKey = (song, part) => JSON.stringify([song.events.filter((e) => e.part === part), song.duration, song.beatSec, song.hall, song.events.some((e) => e.part === part && (e.inst === 'tex' || e.inst === 'sigp')) ? song.sig : 0, song.pal && song.pal.felt, song.mix, song.tone, song.sweep, song.wet, song.lofi, song.drive, song.style.concept, part === 'drums' || !song.pump ? 0 : [song.pump, song.kickTimes]]);
+  const laneKey = (song, part) => JSON.stringify([song.events.filter((e) => e.part === part), song.duration, song.beatSec, song.hall, part === 'drums' ? song.seed : 0, song.events.some((e) => e.part === part && (e.inst === 'tex' || e.inst === 'sigp')) ? song.sig : 0, song.pal && song.pal.felt, song.mix, song.tone, song.sweep, song.wet, song.lofi, song.drive, song.style.concept, part === 'drums' || !song.pump ? 0 : [song.pump, song.kickTimes]]);
+
+  /** Stretches [from, to] that touch become one. */
+  const join = (list) => { const out = []; for (const [a, b] of list.sort((p, q) => p[0] - q[0])) { const l = out[out.length - 1]; if (l && a <= l[1]) l[1] = Math.max(l[1], b); else out.push([a, b]); } return out; };
 
   class Tape {
     constructor(song) {
       this.song = song;
+      this.whole = song.whole || song; // a song with some of its instruments turned off knows the one it was made from
+      this.base = null; // then it is played with the mastering of the whole song, so that nothing else gets louder
       this.duration = song.duration;
       this.length = Math.ceil(song.duration * SR);
       this.lanes = STEMS.map((part) => { const silent = !song.events.some((e) => e.part === part); return { part, silent, todo: silent ? [] : [[0, this.length]], pieces: [], busy: false }; });
@@ -108,6 +113,7 @@
       this.speed = 0; // seconds of music recorded per second
       this.ears = new Set();
       this.shape = outline(song);
+      this.less = song.whole ? K.loud(this.shape) - K.loud(outline(song.whole)) : 0; // how much softer it is meant to be, in dB
       this.power = new Float64Array(this.shape.length).fill(-1); // measured loudness, where it is known
       this.rough = this.sketch();
       this.tips = new Float32Array(Math.ceil(song.duration * FINE)).fill(-1); // the waveform, where it is known: the loudest point
@@ -118,13 +124,14 @@
     emit(what) { [...this.ears].forEach((fn) => fn(what, this)); }
     get done() { return !!this.curve; }
 
-    /** Take over the lanes that are the same in another version of this song. */
+    /** Take over the lanes that are the same in another version of this song, as far as they are recorded. */
     adopt(other) {
-      if (!other || !other.lanes || other.duration !== this.duration) return this;
+      if (!other || other === this || !other.lanes || other.duration !== this.duration) return this;
+      if (this.song.whole && !this.base && other.whole === this.whole) this.base = other.song.whole ? other.base : other.curve;
       this.lanes.forEach((lane, i) => {
         const old = other.lanes[i];
-        if (lane.silent || !old.pieces.length || old.todo.length || old.busy || laneKey(this.song, lane.part) !== laneKey(other.song, lane.part)) return;
-        lane.todo = []; lane.pieces = old.pieces; lane.echoes = old.echoes;
+        if (lane.silent || lane.busy || lane.pieces.length || !old.pieces.length || laneKey(this.song, lane.part) !== laneKey(other.song, lane.part)) return;
+        lane.todo = join(old.todo.concat(old.busy ? [old.now] : []).map((x) => x.slice())); lane.pieces = old.pieces.slice(); lane.echoes = old.echoes = old.echoes || new Map();
         for (const p of old.pieces) { const b = this.sound(p); for (let c = 0; c < 2; c++) { const x = b.getChannelData(c), s = this.sum[c]; for (let i = 0; i < x.length; i++) s[p.a + i] += x[i]; } }
       });
       return this;
@@ -155,7 +162,7 @@
     async work(lane) {
       if (lane.busy || !this.running || !lane.todo.length) return;
       const [a, b] = this.next(lane), alive = () => this.running;
-      lane.busy = true; lane.began = 0; lane.size = (b - a) / SR + Math.min(a / SR, 3.5); // later pieces are recorded with a run-in
+      lane.busy = true; lane.now = [a, b]; lane.began = 0; lane.size = (b - a) / SR + Math.min(a / SR, 3.5); // later pieces are recorded with a run-in
       let x = null, broke = false;
       try {
         await MG.audio.prepare(this.song, a / SR, b / SR);
@@ -166,8 +173,7 @@
       lane.busy = false;
       if (x) { lane.rate = lane.size / Math.max(0.001, (performance.now() - lane.began) / 1000); this.keep(lane, a, b, x); }
       else { // interrupted: put the piece back
-        lane.todo.push([a, b]); lane.todo.sort((p, q) => p[0] - q[0]);
-        for (let i = 0; i + 1 < lane.todo.length; ) if (lane.todo[i][1] === lane.todo[i + 1][0]) lane.todo.splice(i, 2, [lane.todo[i][0], lane.todo[i + 1][1]]); else i++;
+        lane.todo = join(lane.todo.concat([[a, b]]));
       }
       if (broke) this.emit('error'); else if (!this.error) this.emit('piece'); // five lanes can fail at once: one message
       if (!this.running) return;
@@ -217,11 +223,11 @@
       }
       return TOUCH ? Object.assign({ a, b: a + n }, pack(buf)) : { a, b: a + n, buf };
     }
-    /** The playable sound of a piece (phones keep pieces packed to half their size). */
+    /** The playable sound of a piece (phones keep all of them packed, computers those of songs that aren't playing). */
     sound(p) {
       if (p.buf) return p.buf;
       const b = new AudioBuffer({ numberOfChannels: 2, length: p.pcm[0].length, sampleRate: SR });
-      for (let c = 0; c < 2; c++) { const s = p.pcm[c], d = b.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] = s[i] * p.k; }
+      for (let c = 0; c < 2; c++) { const s = p.pcm[c], d = b.getChannelData(c); if (p.low) { const l = p.low[c]; for (let i = 0; i < d.length; i++) d[i] = ((s[i] << 8) | l[i]) * p.k; } else for (let i = 0; i < d.length; i++) d[i] = s[i] * p.k; }
       return b;
     }
 
@@ -281,13 +287,13 @@
       let a = prior, b = prior;
       for (let i = 0; i < n; i++) if (this.power[i] >= 0) { a += this.power[i]; b += this.shape[i]; }
       for (let i = 0; i < n; i++) est[i] = this.power[i] >= 0 ? this.power[i] : (this.shape[i] * a) / b;
-      const g = K.level(est, 0.1, p.level), up = K.db(clamp(p.target + BIAS[this.song.engine] - K.loud(est.map((x, i) => x * g[i] * g[i])), -30, 24)), out = new Float32Array(n + 2);
+      const g = K.level(est, 0.1, p.level), up = K.db(clamp(p.target + this.less + BIAS[this.song.engine] - K.loud(est.map((x, i) => x * g[i] * g[i])), -30, 24)), out = new Float32Array(n + 2);
       for (let i = 0; i < out.length; i++) { const left = this.duration - i / 10; out[i] = g[Math.min(n - 1, i)] * up * (left < p.fade ? Math.pow(Math.sin((clamp(left / p.fade, 0, 1) * Math.PI) / 2), 1.5) : 1); }
       return out;
     }
     /** Mastering gain between two moments, as a curve to play. */
     gains(from, to) {
-      const [c, rate] = this.curve ? [this.curve, SR / K.HOP] : [this.rough, 10], n = Math.max(2, Math.ceil((to - from) * rate) + 1), out = new Float32Array(n);
+      const fine = this.curve || this.base, [c, rate] = fine ? [fine, SR / K.HOP] : [this.rough, 10], n = Math.max(2, Math.ceil((to - from) * rate) + 1), out = new Float32Array(n);
       for (let i = 0; i < n; i++) { const p = Math.min(c.length - 1.001, (from + ((to - from) * i) / (n - 1)) * rate), k = Math.floor(p); out[i] = c[k] + (c[k + 1] - c[k]) * (p - k); }
       return out;
     }
@@ -296,12 +302,13 @@
       if (this.done || this.ending) return;
       this.ending = true;
       const [L, R] = this.sum;
-      this.curve = await MG.audio.curve(L, R, this.song);
+      this.curve = this.base || await MG.audio.curve(L, R, this.song, this.less);
       for (let i = 0; i < this.tips.length; i++) if (this.tips[i] < 0) this.trace(i, i + 1);
       this.sum = null; this.running = false; this.ending = false;
       this.song.made = this.song.zones = null; // no longer needed: frees their memory
       MG.audio.release(this.song);
       this.emit('done');
+      if (this.duration > LONG) setTimeout(() => slim(this), 1500);
     }
     /** Resolves when the whole song is recorded. */
     complete(onProgress) {
@@ -333,30 +340,49 @@
           if (echoes[i][h]) add(echoes[i][h], (x, d, at) => { for (let k = at, z = Math.min(at + x.length, to + rate * 12, end); k < z; k++) d[k] += x[k - at] * g * (k < to ? 1 : kept(k)); });
         });
       });
-      const x = await MG.audio.finish(L, R, this.song, this.curve, { stem: only != null, changed: only == null && this.lanes.some((l, i) => !l.silent && ((levels && levels[i] !== 1) || off(i).length)) });
+      const x = await MG.audio.finish(L, R, this.song, this.curve, { stem: only != null, changed: only == null && (!!this.song.whole || this.lanes.some((l, i) => !l.silent && ((levels && levels[i] !== 1) || off(i).length))) });
       return { length: this.length, sampleRate: SR, numberOfChannels: 2, duration: this.length / SR, getChannelData: (c) => (c ? x.R : x.L) };
     }
   }
-  /** 16-bit storage, scaled to the loudest sample of the piece. */
-  function pack(buf) {
+  /** 16-bit storage, scaled to the loudest sample of the piece. fine: 24 bits, which loses nothing a studio file could hold. */
+  function pack(buf, fine) {
     let pk = 1e-6;
     const ch = [0, 1].map((c) => buf.getChannelData(c));
     for (const d of ch) for (let i = 0; i < d.length; i++) { const v = Math.abs(d[i]); if (v > pk) pk = v; }
+    if (fine) {
+      const n = buf.length, pcm = [new Int16Array(n), new Int16Array(n)], low = [new Uint8Array(n), new Uint8Array(n)], g = 8388607 / pk;
+      ch.forEach((d, c) => { const h = pcm[c], l = low[c]; for (let i = 0; i < n; i++) { const v = Math.round(d[i] * g); h[i] = v >> 8; l[i] = v & 255; } });
+      return { k: pk / 8388607, pcm, low };
+    }
     return { k: pk / 32767, pcm: ch.map((d) => { const o = new Int16Array(d.length), g = 32767 / pk; for (let i = 0; i < d.length; i++) o[i] = Math.round(d[i] * g); return o; }) };
   }
 
+  /** Packs the finished pieces of a song nobody is listening to right now. It plays and saves the same as before. */
+  async function slim(tape, wait = 3000) { // (not in the seconds when another song is about to start)
+    if (tape.slimming) return; tape.slimming = true;
+    await new Promise((r) => setTimeout(r, wait));
+    for (const [i, lane] of tape.lanes.entries()) for (const p of [...lane.pieces, ...[...(lane.echoes || new Map()).values()].map((e) => e.piece).filter(Boolean)]) if (p.buf && (tape === current || !current || !current.lanes[i].pieces.includes(p))) { // (versions of a song share the lanes that are the same)
+      Object.assign(p, pack(p.buf, !TOUCH)); p.buf = null; await new Promise((r) => setTimeout(r, 15)); }
+    tape.slimming = false;
+  }
+
   // Recently recorded tracks stay in memory, so going back to one, or switching between versions, is instant.
-  const shelf = new Map(), ROOM = TOUCH ? 100 : 260; // seconds
+  const shelf = new Map(), ROOM = TOUCH ? 100 : 200, LONG = 150; // seconds; a song longer than LONG is packed even while it plays
+  let current = null; // the one being listened to
   let spare = null; // {id, tape}: the start of a track that someone may be about to play
   MG.tape = {
     get(id, song) {
       let t = shelf.get(id);
       if (!t && spare && spare.id === id) { t = spare.tape; spare = null; }
-      if (!t) t = new Tape(song());
+      if (!t) { // the same song with other instruments on may be there already: most of it can be used again
+        t = new Tape(song());
+        const own = (k) => k.split('~')[0] === id.split('~')[0], kin = [...shelf].filter(([k]) => own(k)).map((x) => x[1]).reverse();
+        for (const x of kin.filter((x) => x === current).concat(kin.filter((x) => x !== current))) t.adopt(x);
+      }
       t.id = id;
       shelf.delete(id); shelf.set(id, t);
       let total = 0;
-      for (const [k, x] of [...shelf].reverse()) { total += x.duration; if (total > ROOM && k !== id && !x.holds) { x.rest(); shelf.delete(k); } }
+      for (const [k, x] of [...shelf].reverse()) { total += x.duration; if (k === id) continue; if (total > ROOM && !x.holds && x !== current) { x.rest(); shelf.delete(k); } else if (x !== current) slim(x); }
       return t;
     },
     has: (id) => shelf.has(id) || (!!spare && spare.id === id),
@@ -369,7 +395,14 @@
       tape.aim(0);
     },
     /** Only the track being listened to keeps recording. */
-    only(tape) { for (const t of shelf.values()) if (t !== tape) t.rest(); if (spare) spare.tape.rest(); },
+    only(tape) { current = tape; for (const t of shelf.values()) if (t !== tape) { t.rest(); slim(t); } if (spare) spare.tape.rest(); },
+    /** Nobody has listened for a while: keeps songs packed, and few of the notes they were made of. deep: only the song that is open stays. */
+    rest(deep) {
+      const all = [];
+      for (const [k, t] of [...shelf]) if (deep && t !== current && !t.holds) { t.rest(); shelf.delete(k); } else if (!t.running) all.push(slim(t, 0));
+      if (deep && spare) { spare.tape.rest(); spare = null; }
+      Promise.all(all).then(() => MG.audio.rest(deep));
+    },
     make: (song) => new Tape(song),
     picture, shut, LEAD, EASE,
   };

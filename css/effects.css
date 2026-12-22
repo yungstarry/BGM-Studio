@@ -38,7 +38,7 @@
 .st-p { position: absolute; inset: 0; width: 100%; height: 100%; } .fxp-m:has(.st-p) .st-w { font-size: min(17px, calc(220px / var(--n))); font-weight: 760; letter-spacing: 0; }
 .st-l { position: absolute; inset: -14% -8%; width: 116%; height: 128%; overflow: visible; } .st-l path { fill: none; stroke: var(--fxl); stroke-width: 3.5px; stroke-linecap: round; stroke-dasharray: 1; } .st-h { position: absolute; inset: 12% -4% 8%; background: #b8691c; transform: scaleX(0); transform-origin: left; }
 .fxp-key { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 14px; }
-.fxp-f { display: flex; gap: 8px; padding-block: 12px; border-top: 1px solid var(--line); flex: none; } .fxp-f .main { flex: 1; min-width: 0; height: 40px; } .fxp-f .main span { overflow: hidden; text-overflow: ellipsis; } .fxp-f .btn:not(.main) { height: 40px; width: 44px; padding: 0; } .fxp-f .btn:not(.main) .i { margin: 0; }
+.fxp-f .btn:not(.main) span { display: none; } .fxp-f { display: flex; gap: 8px; padding-block: 12px; border-top: 1px solid var(--line); flex: none; } .fxp-f .main { flex: 1; min-width: 0; height: 40px; } .fxp-f .main span { overflow: hidden; text-overflow: ellipsis; } .fxp-f .btn:not(.main) { height: 40px; width: 44px; padding: 0; } .fxp-f .btn:not(.main) .i { margin: 0; }
 
 /* ------------------------------------------------------------------ on a song: the Effects tab */
 .fx-map { position: relative; height: clamp(300px, 100cqh - 281px - var(--wave), 420px); cursor: text; touch-action: pan-y; background: var(--lines, none), repeating-linear-gradient(#17171900 0 calc(var(--lane, 75px) - 1px), var(--line) calc(var(--lane, 75px) - 1px) var(--lane, 75px)); }

@@ -23,7 +23,7 @@ Works on laptop, tablet and phone, and keeps working offline once loaded.
 - **Add your video** to watch it in sync with the music. The video never leaves your device
 - **Turn it into:** change a song you like into fast-paced, chill, epic or any of the 196 styles with one click. It keeps its tune, chords, key, name and length. It is also in the **⋯** menu of every track (key `T`)
 - **Energy:** the second tab under the waveform shows how strong the music is, a few seconds at a time. Drag a bar up and more instruments join in there and play harder, push it down and they leave. Draw across several, or start from a ready-made curve such as *Build to the end*, *Calm middle* or *Under a voice*
-- **Effects:** the third tab puts sound effects on the song. Drag them to where they should land (they snap to sections, beats, the big moment and the cuts of your video), or press **Add them for me**. They are tuned to the song, and the music steps back for a moment under a heavy hit. **New version** there keeps the song as it is and goes on with other effects, the same ones, or none
+- **Effects:** the third tab puts sound effects on the song. Drag them to where they should land (they snap to sections, beats and the big moment), or press **Add them for me**. They are tuned to the song, and the music steps back for a moment under a heavy hit. **New version** there keeps the song as it is and goes on with other effects, the same ones, or none
 - *Calmer, Bigger, Slower, Faster, Darker, Brighter, Another style, New tune:* each one makes a new version, and you can switch between all versions to compare
 
 **Effects: sound effects on their own**
@@ -47,6 +47,28 @@ Works on laptop, tablet and phone, and keeps working offline once loaded.
 A refresh brings you back to the same page, filters, scroll position and track. The browser waits for a click before it plays sound again.
 
 Press `?` for the keyboard shortcuts.
+
+## Inside DaVinci Resolve
+
+BGM Studio also runs as an extension of **DaVinci Resolve Studio** (Windows or Mac; the free version can't run extensions).
+It is the same app in its own window, plus what only makes sense next to a timeline:
+
+- **Add to timeline:** a song goes to the playhead, the start or the in point, on an audio track called *BGM*. Each instrument can also get its own track
+- **From start to finish:** one press makes the song exactly as long as your edit, with the same tune and chords, and puts it there from the first frame to the last. *From in to out* does the same for a part of it. Songs can be up to 5:00
+- **Fit to it:** or do that in Create first: a song as long as the whole timeline, or as the part between your in and out points, to the frame
+- **Markers:** choose one, and the big moment of the song lands on it
+- **Swap:** a new song takes the place of one that is already there, at the same spot and with the same trims. Volume changes and fades you made on the old clip are not carried over
+- **Effects** land with their key moment on the playhead, or on every marker at once. A riser starts early enough to peak there
+- In Create, the cuts of your edit show up in the Effects tab, and effects snap to them
+- **Undo** in the message takes a sound off again. Your own clips are never moved or covered
+
+**Install it on this computer:** run `node tools/build_resolve.js --install`, restart Resolve, then open **Workspace → Workflow Integrations → BGM Studio**.
+The extension is linked to this project folder, so every change to the website is in it the next time you open it.
+
+**Give it to somebody else:** run `node tools/build_resolve.js`. It makes `dist/BGM Studio`, a folder that holds everything and explains how to install it.
+That copy doesn't update by itself.
+
+Sounds are saved in `Music/BGM Studio`, in a folder per project. You can choose another place at the bottom left.
 
 ## Is the music really copyright-free?
 
@@ -146,8 +168,13 @@ A track starts playing while the rest of it is still being recorded, so it usual
 | `js/describe.js` | Turns a description into settings |
 | `js/picture.js`, `js/blueprint.js` | Read a song's sections, times, loudness and lanes off a screenshot, and the dialog that shows and corrects them |
 | `sw.js` | Offline support |
+| **DaVinci Resolve extension** (the website never loads these) | |
+| `resolve/main.js`, `resolve/app.js`, `resolve/preload.js` | The window, the saved files, and the few things the page may ask for |
+| `resolve/bridge.js`, `resolve/current.lua` | Reads the timeline and puts sounds on it |
+| `resolve/page.js`, `resolve/page.css` | What the extension adds to the page. It does so through `MG.host`, which the shared code asks for and which doesn't exist on the website |
 | **Tools** (not needed to use the app) | |
 | `tools/build_catalog.js` | Writes `js/catalog.js`: run `node tools/build_catalog.js` after changing a composer |
+| `tools/build_resolve.js` | Builds and installs the DaVinci Resolve extension |
 | `tools/build_fx.js`, `tools/build_fx_looks.js` | Build the recordings for the sound effects (need Node and ffmpeg), and `js/fx-looks.js`: run the second one after changing an effect |
 | `tools/build_cine.py`, `tools/build_band.py`, `tools/sources.py` | Build the `samples/` packs from the original libraries (need Python, numpy and ffmpeg) |
 

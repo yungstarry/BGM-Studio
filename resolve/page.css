@@ -1,0 +1,10 @@
+/* Only for the DaVinci Resolve extension: the timeline panel in Create. */
+.rz { background: var(--surf); border-radius: 10px; padding: 12px 13px 13px; }
+.rz-n { margin: 2px 0 10px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .rz-n small { margin-left: 8px; color: var(--faint); font-weight: 450; font-size: 12.5px; }
+.rz-f { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+.rz-f button { display: grid; gap: 1px; padding: 7px 10px 8px; border-radius: 7px; background: var(--raise); text-align: left; } .rz-f b { font-weight: 580; font-size: 13.5px; } .rz-f small { color: var(--dim); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rz-f button:hover:not(:disabled), .rz-m button:hover { background: var(--line2); } .rz-f button:disabled { opacity: .45; }
+.rz-f [aria-pressed=true], .rz-m [aria-pressed=true] { background: var(--text) !important; color: var(--bg); } .rz-f [aria-pressed=true] small { color: inherit; opacity: .7; }
+.rz .hint { margin: 10px 0 0; } .rz-m { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; max-height: 104px; overflow-y: auto; }
+.rz-m button { display: flex; align-items: center; gap: 6px; max-width: 100%; height: 28px; padding: 0 9px; border-radius: 7px; background: var(--raise); font-size: 12.5px; font-weight: 540; } .rz-m i { flex: none; width: 8px; height: 8px; border-radius: 50%; } .rz-m span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 130px; }
+.side-f [aria-pressed=true] { color: var(--text); }

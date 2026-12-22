@@ -17,7 +17,14 @@
     extras: { c_vln: 5.8, pluck: -3.7, rise: 8.3, seq: -1.4, sigp: 1.9, tex: 1.2 },
     melody: { c_bsn: 7.7, c_clar: 5.9, c_flute: 8.1, c_harm: 6.5, c_horn: 5.3, c_marimba: -0.7, c_piano: -0.9, c_sax: 5.4, c_solo: 4.1, c_tpt: 4.5, c_vc: 8, c_vibes: 4.5, c_vln: 8, c_xylo: 1, chip: 11.8, cow: 12.7, dlead: -2, g_acc: 10.9, g_dg: 7.6, g_eg: -0.8, g_glock: 3.1, g_hang: 2.7, g_jg: -1.2, g_kal: 3.1, g_oca: 7.5, g_rho: 4.9, g_steel: 3.5, org: 14.4, pluck: 0.2, rave: 1, sigp: 3.8, slead: 7.3, ssaw: 13, vox: -1.7 },
   };
-  const BAND_TRIM = { drums: 0, bass: 0, chords: 0, melody: 0, extras: 0 };
+  /* The tone of the finished song. It was set by measuring songs of every kind against the average of 772 number one singles
+     (Pestana et al., AES 135, 2013): from there a little warmer and calmer, because this music sits under a voice or a picture.
+     The last filter, how open the top is, depends on the kind of music (TONE in band-compose.js). */
+  const TONE = {
+    3: [['highpass', 27, null, 0.7], ['lowshelf', 48, -3.5], ['peaking', 190, 1.4, 0.6], ['highshelf', 8500, 2]],
+    4: [['highpass', 27, null, 0.7], ['lowshelf', 52, -5], ['peaking', 190, 0.8, 0.6]],
+  };
+  const BAND_TRIM = { drums: 0, bass: 0, chords: -1.4, melody: 0.8, extras: 0 }; // the chords fill the middle, the tune stays 2 dB in front
   const db = (x) => Math.pow(10, x / 20);
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
@@ -25,66 +32,66 @@
   // solo: one player (never blend two recordings of it), lead: start early so slow bows speak on the beat
   const EXTRA_UP = { 2: 2, 6: 3, 7: 1.5, 8: 2.5, 12: 1.5, 16: 3, 17: 3, 20: 1.5, 23: 4 }; // dB, orchestral concepts whose background got lost
   const INST = {
-    c_vln: { pack: 'c_vln', g: -5, pan: -0.34, pan2: 0.22, room: 0.3, hall: 0.42, hp: 170, eq: [['peaking', 2600, -2.5, 0.9], ['highshelf', 9000, 1.5]], rel: 0.45, lead: 0.05 },
-    c_vla: { pack: 'c_vla', g: -6, pan: 0.2, room: 0.3, hall: 0.42, hp: 120, eq: [['peaking', 420, -1.5, 1]], rel: 0.45, lead: 0.05 },
-    c_vc: { pack: 'c_vc', g: -4.5, pan: 0.36, room: 0.28, hall: 0.36, hp: 60, eq: [['peaking', 280, -2, 1], ['peaking', 2000, 1, 0.8]], rel: 0.42, lead: 0.045 },
+    c_vln: { pack: 'c_vln', g: -5, pan: -0.34, pan2: 0.22, room: 0.3, hall: 0.42, hp: 170, eq: [['peaking', 2600, -2.5, 0.9], ['highshelf', 5000, -3]], rel: 0.45, lead: 0.05 },
+    c_vla: { pack: 'c_vla', g: -6, pan: 0.2, room: 0.3, hall: 0.42, hp: 120, eq: [], rel: 0.45, lead: 0.05 },
+    c_vc: { pack: 'c_vc', g: -4.5, pan: 0.36, room: 0.28, hall: 0.36, hp: 60, eq: [['peaking', 280, -1, 1]], rel: 0.42, lead: 0.045 },
     c_cb: { pack: 'c_cb', g: -5, pan: 0.28, room: 0.18, hall: 0.16, hp: 34, eq: [['peaking', 220, -2.5, 0.9]], rel: 0.32, lead: 0.03 },
     c_trem: { pack: 'c_trem', g: -8, pan: -0.15, pan2: 0.3, room: 0.3, hall: 0.45, hp: 170, eq: [['highshelf', 7000, -1]], rel: 0.4, lead: 0.03 },
-    c_solo: { pack: 'c_solovln', g: -5, pan: -0.06, room: 0.3, hall: 0.46, echo: 0.05, hp: 180, eq: [['peaking', 3000, -3.5, 1], ['highshelf', 8000, -1]], rel: 0.28, solo: true, lead: 0.035 },
+    c_solo: { pack: 'c_solovln', g: -5, pan: -0.06, room: 0.3, hall: 0.46, echo: 0.05, hp: 180, eq: [['peaking', 3000, -3.5, 1], ['highshelf', 5000, -4]], rel: 0.28, solo: true, lead: 0.035 },
     c_flute: { pack: 'c_flute', g: -7, pan: 0.08, room: 0.3, hall: 0.45, echo: 0.07, hp: 220, eq: [['highshelf', 8000, -1]], rel: 0.22, solo: true, lead: 0.03 },
     c_oboe: { pack: 'c_oboe', g: -8, pan: 0.12, room: 0.3, hall: 0.42, echo: 0.05, hp: 220, eq: [['peaking', 1400, -2, 1]], rel: 0.2, solo: true, lead: 0.025 },
     c_clar: { pack: 'c_clar', g: -6.5, pan: -0.12, room: 0.3, hall: 0.42, echo: 0.04, hp: 130, eq: [], rel: 0.24, solo: true, lead: 0.03 },
-    c_horn: { pack: 'c_horn', g: -5.5, pan: -0.26, pan2: -0.4, room: 0.34, hall: 0.55, hp: 80, eq: [['peaking', 380, -1.5, 1]], rel: 0.32, solo: true, lead: 0.03 },
+    c_horn: { pack: 'c_horn', g: -5.5, pan: -0.26, pan2: -0.4, room: 0.34, hall: 0.55, hp: 80, eq: [], rel: 0.32, solo: true, lead: 0.03 },
     c_low: { pack: 'c_low', g: -6.5, pan: 0.3, room: 0.3, hall: 0.42, hp: 38, eq: [['peaking', 250, -2, 1]], rel: 0.3, solo: true, lead: 0.03 },
-    c_spic: { pack: 'c_spic', g: -7, pan: 0.05, room: 0.34, hall: 0.24, hp: 70, eq: [['peaking', 3200, 1.5, 0.8]], hit: true },
+    c_spic: { pack: 'c_spic', g: -7, pan: 0.05, room: 0.34, hall: 0.24, hp: 70, eq: [], hit: true },
     c_pizz: { pack: 'c_pizz', g: -5, pan: 0.05, room: 0.32, hall: 0.34, hp: 60, eq: [], hit: true },
-    c_piano: { pack: 'c_piano', g: -3.5, pan: 0, room: 0.12, hall: 0.26, echo: 0.03, hp: 38, eq: [['peaking', 300, -2, 0.8], ['highshelf', 7000, 1]], hit: true, piano: true },
+    c_piano: { pack: 'c_piano', g: -3.5, pan: 0, room: 0.12, hall: 0.26, echo: 0.03, hp: 38, eq: [], hit: true, piano: true },
     c_chime: { pack: 'c_chime', g: -10, pan: 0.2, room: 0.15, hall: 0.6, echo: 0.2, hp: 250, eq: [], hit: true },
     c_bells: { pack: 'c_bells', g: -11, pan: -0.3, room: 0.2, hall: 0.6, hp: 150, eq: [], hit: true },
-    harp: { pack: 'c_harp', g: -7, pan: -0.36, room: 0.25, hall: 0.42, echo: 0.05, hp: 70, eq: [['peaking', 2500, 1.5, 0.8]], hit: true },
-    guitar: { pack: 'g_ag', hit: true, g: -7, pan: 0.05, room: 0.25, hall: 0.26, echo: 0.04, hp: 80, eq: [['peaking', 240, -2.5, 1], ['highshelf', 6000, 1.5]], rel: 0.5 },
-    sigp: { g: -11.5, pan: -0.18, room: 0.1, hall: 0.6, echo: 0.3, hp: 200, eq: [['highshelf', 4500, -4]] },
-    tex: { g: -12.5, pan: 0, room: 0, hall: 0.45, echo: 0.05, hp: 190, eq: [['peaking', 700, -1.5, 0.7]] },
+    harp: { pack: 'c_harp', g: -7, pan: -0.36, room: 0.25, hall: 0.42, echo: 0.05, hp: 70, eq: [], hit: true },
+    guitar: { pack: 'g_ag', hit: true, g: -7, pan: 0.05, room: 0.25, hall: 0.26, echo: 0.04, hp: 80, eq: [['peaking', 240, -1, 1]], rel: 0.5 },
+    sigp: { g: -13, pan: -0.18, room: 0.1, hall: 0.6, echo: 0.3, hp: 200, eq: [['highshelf', 4500, -4]] },
+    tex: { g: -14, pan: 0, room: 0, hall: 0.45, echo: 0.05, hp: 190, eq: [['peaking', 700, -1.5, 0.7]] },
     revpiano: { g: -9, pan: 0, room: 0.1, hall: 0.6, hp: 160, eq: [] },
     c_sub: { g: -13, pan: 0, room: 0, hall: 0, hp: 26, eq: [] },
     // ---- solo winds, keys, plucked and tuned percussion
-    c_tpt: { pack: 'c_tpt', g: -8, pan: 0.16, room: 0.34, hall: 0.48, echo: 0.04, hp: 140, eq: [['peaking', 2600, -2, 0.9]], rel: 0.24, solo: true, lead: 0.02 },
+    c_tpt: { pack: 'c_tpt', g: -8, pan: 0.16, room: 0.34, hall: 0.48, echo: 0.04, hp: 140, eq: [['peaking', 2600, -3.5, 0.9], ['highshelf', 6000, -2]], rel: 0.24, solo: true, lead: 0.02 },
     c_bsn: { pack: 'c_bsn', g: -7, pan: 0.18, room: 0.3, hall: 0.36, hp: 60, eq: [['peaking', 500, -1.5, 1]], rel: 0.2, solo: true, lead: 0.025 },
     c_sax: { pack: 'c_sax', g: -7, pan: -0.05, room: 0.34, hall: 0.34, echo: 0.08, hp: 90, eq: [['peaking', 1200, -1.5, 1], ['highshelf', 6000, -1]], rel: 0.24, solo: true, lead: 0.03 },
     c_harm: { pack: 'c_harm', g: -8, pan: 0.06, room: 0.25, hall: 0.46, echo: 0.12, hp: 220, eq: [['peaking', 2400, -3, 0.9]], rel: 0.2, solo: true, lead: 0.02 },
     c_organ: { pack: 'c_organ', g: -10, pan: 0, room: 0.12, hall: 0.6, hp: 40, eq: [['peaking', 320, -2, 0.9], ['highshelf', 5000, -2]], rel: 0.4 },
-    c_harp: { pack: 'c_harp', g: -7, pan: -0.36, room: 0.25, hall: 0.42, echo: 0.05, hp: 60, eq: [['peaking', 2500, 1.5, 0.8]], hit: true },
+    c_harp: { pack: 'c_harp', g: -7, pan: -0.36, room: 0.25, hall: 0.42, echo: 0.05, hp: 60, eq: [], hit: true },
     c_zither: { pack: 'c_zither', g: -7.5, pan: 0.14, room: 0.25, hall: 0.36, echo: 0.08, hp: 90, eq: [], hit: true },
     c_hpsi: { pack: 'c_hpsi', g: -11, pan: -0.14, room: 0.3, hall: 0.26, hp: 90, eq: [['highshelf', 6000, -2]], hit: true },
     c_vibes: { pack: 'c_vibes', g: -7, pan: 0.22, room: 0.2, hall: 0.4, echo: 0.06, hp: 120, eq: [], hit: true },
     c_marimba: { pack: 'c_marimba', g: -5.5, pan: -0.22, pan2: 0.3, room: 0.3, hall: 0.28, hp: 80, eq: [], hit: true },
     c_xylo: { pack: 'c_xylo', g: -11, pan: 0.2, room: 0.3, hall: 0.26, hp: 250, eq: [['highshelf', 7000, -2]], hit: true },
-    c_stac: { pack: 'c_stac', g: -8, pan: 0.05, room: 0.4, hall: 0.36, hp: 60, eq: [['peaking', 300, -1.5, 1]], hit: true },
+    c_stac: { pack: 'c_stac', g: -8, pan: 0.05, room: 0.4, hall: 0.36, hp: 60, eq: [['highshelf', 4000, -2]], hit: true },
     upright: { pack: 'g_up', hit: true, g: -4, pan: 0.04, room: 0.16, hall: 0.05, hp: 36, eq: [['peaking', 220, -2, 1]], rel: 0.12 },
     seq: { g: -13, pan: -0.24, pan2: 0.34, room: 0.05, hall: 0.16, echo: 0.22, hp: 110, eq: [] },
     sbass: { g: -11, pan: 0, room: 0, hall: 0.02, hp: 30, eq: [['peaking', 260, -2, 1]], rel: 0.1 },
     braam: { g: -8.5, pan: 0, room: 0.2, hall: 0.4, hp: 32, eq: [['peaking', 320, -2, 0.8]] },
-    pad: { g: -15, pan: 0, room: 0, hall: 0.36, hp: 130, eq: [['peaking', 420, -2, 0.8]], rel: 0.9 },
-    choir: { g: -10.5, pan: 0.04, room: 0.2, hall: 0.6, hp: 150, eq: [['peaking', 3000, -1.5, 1]], rel: 0.5 },
+    pad: { g: -13.5, pan: 0, room: 0, hall: 0.36, hp: 130, eq: [], rel: 0.9 },
+    choir: { g: -10.5, pan: 0.04, room: 0.2, hall: 0.6, hp: 150, eq: [['peaking', 3000, -2.5, 1]], rel: 0.5 },
     drone: { g: -11, pan: 0, room: 0, hall: 0.3, hp: 30, eq: [['peaking', 250, -2, 0.8]], rel: 1.4 },
-    slead: { g: -7, pan: 0.03, room: 0.05, hall: 0.4, echo: 0.24, hp: 160, eq: [], rel: 0.35 },
+    slead: { g: -7, pan: 0.03, room: 0.05, hall: 0.4, echo: 0.24, hp: 160, eq: [['highshelf', 5000, -3]], rel: 0.35 },
     sperc: { g: -9.5, pan: 0, room: 0.06, hall: 0.06, hp: 28, eq: [] },
-    perc2: { g: -7, pan: 0.1, room: 0.3, hall: 0.22, hp: 50, eq: [] },
+    perc2: { g: -7, pan: 0.1, room: 0.3, hall: 0.22, hp: 50, eq: [['highshelf', 7000, -2]] },
     // ---- band instruments
     g_ebass: { pack: 'g_ebass', g: -6, pan: 0, room: 0.03, hall: 0, hp: 32, eq: [['peaking', 240, -2, 1], ['peaking', 900, 1.5, 0.8]], hit: true },
     g_up: { pack: 'g_up', g: -5, pan: 0, room: 0.12, hall: 0.03, hp: 36, eq: [['peaking', 220, -2, 1]], hit: true },
-    g_ag: { pack: 'g_ag', g: -7, pan: -0.28, pan2: 0.34, room: 0.16, hall: 0.12, hp: 95, eq: [['peaking', 230, -3, 1], ['highshelf', 6000, 2]], hit: true },
-    g_eg: { pack: 'g_eg', g: -7, pan: 0.32, pan2: -0.32, room: 0.14, hall: 0.16, echo: 0.08, hp: 110, eq: [['peaking', 2200, 1, 0.8]], hit: true },
-    g_jg: { pack: 'g_jg', g: -7, pan: 0.22, room: 0.18, hall: 0.1, hp: 90, eq: [], hit: true },
-    g_dg: { pack: 'g_dg', g: -9, pan: -0.72, pan2: 0.72, room: 0.14, hall: 0.05, hp: 85, eq: [['peaking', 400, -2, 1], ['highshelf', 7000, -2]], hit: true },
-    g_nyl: { pack: 'g_nyl', g: -7, pan: -0.2, pan2: 0.25, room: 0.18, hall: 0.14, hp: 80, eq: [['highshelf', 5000, 2]], hit: true },
+    g_ag: { pack: 'g_ag', g: -7, pan: -0.28, pan2: 0.34, room: 0.16, hall: 0.12, hp: 95, eq: [['peaking', 230, -1.5, 1]], hit: true },
+    g_eg: { pack: 'g_eg', g: -7, pan: 0.32, pan2: -0.32, room: 0.14, hall: 0.16, echo: 0.08, hp: 110, eq: [['peaking', 2200, -1, 0.8]], hit: true },
+    g_jg: { pack: 'g_jg', g: -7, pan: 0.22, room: 0.18, hall: 0.1, hp: 90, eq: [['peaking', 2600, -2, 0.8]], hit: true },
+    g_dg: { pack: 'g_dg', g: -9, pan: -0.72, pan2: 0.72, room: 0.14, hall: 0.05, hp: 85, eq: [['peaking', 400, -1, 1], ['highshelf', 4500, -3.5]], hit: true },
+    g_nyl: { pack: 'g_nyl', g: -7, pan: -0.2, pan2: 0.25, room: 0.18, hall: 0.14, hp: 80, eq: [], hit: true },
     g_uke: { pack: 'g_uke', g: -7, pan: -0.26, pan2: 0.3, room: 0.16, hall: 0.08, hp: 180, eq: [], hit: true },
     g_hang: { pack: 'g_hang', g: -7, pan: 0.12, room: 0.2, hall: 0.35, echo: 0.06, hp: 90, eq: [], hit: true },
     g_steel: { pack: 'g_steel', g: -8, pan: 0.12, room: 0.2, hall: 0.2, echo: 0.06, hp: 150, eq: [['peaking', 1800, -2, 0.8]], hit: true },
     g_oca: { pack: 'g_oca', g: -8, pan: 0.05, room: 0.2, hall: 0.24, echo: 0.1, hp: 250, eq: [], rel: 0.18, solo: true },
-    g_acc: { pack: 'g_acc', g: -9, pan: -0.12, room: 0.22, hall: 0.14, hp: 140, eq: [['peaking', 2400, -2, 0.8]], rel: 0.12, solo: true },
-    g_rho: { pack: 'g_rho', g: -6, pan: -0.08, room: 0.08, hall: 0.1, echo: 0.04, hp: 70, eq: [['peaking', 300, -2, 0.8]], hit: true },
-    g_glock: { pack: 'g_glock', g: -13, pan: 0.18, room: 0.15, hall: 0.25, echo: 0.08, hp: 400, eq: [['highshelf', 8000, -2]], hit: true },
+    g_acc: { pack: 'g_acc', g: -9, pan: -0.12, room: 0.22, hall: 0.14, hp: 140, eq: [['peaking', 2400, -2, 0.8], ['highshelf', 4000, -3]], rel: 0.12, solo: true },
+    g_rho: { pack: 'g_rho', g: -6, pan: -0.08, room: 0.08, hall: 0.1, echo: 0.04, hp: 70, eq: [], hit: true },
+    g_glock: { pack: 'g_glock', g: -14, pan: 0.18, room: 0.15, hall: 0.25, echo: 0.08, hp: 400, eq: [['highshelf', 5000, -5]], hit: true },
     g_kal: { pack: 'g_kal', g: -8, pan: 0.16, room: 0.15, hall: 0.22, echo: 0.1, hp: 150, eq: [], hit: true },
     rbass: { g: -9, pan: 0, room: 0, hall: 0, hp: 28, eq: [], rel: 0.07 },
     fmb: { g: -11, pan: 0, room: 0, hall: 0, hp: 30, eq: [], rel: 0.06 },
@@ -93,26 +100,26 @@
     reese: { g: -11, pan: 0, room: 0, hall: 0, hp: 30, eq: [['peaking', 300, -2, 1]], rel: 0.1 },
     dbass: { g: -11, pan: 0, room: 0.02, hall: 0, hp: 30, eq: [['peaking', 280, -2, 1]], rel: 0.05 },
     acid: { g: -12, pan: 0, room: 0.05, hall: 0.04, echo: 0.06, hp: 34, eq: [['peaking', 320, -1.5, 1]], rel: 0.05 },
-    dlead: { g: -13, pan: 0.03, room: 0.08, hall: 0.26, echo: 0.18, hp: 180, eq: [['peaking', 2600, -1.5, 0.9]], rel: 0.12 },
-    rave: { g: -13, pan: 0, room: 0.1, hall: 0.2, echo: 0.1, hp: 150, eq: [], rel: 0.1 },
-    ssaw: { g: -13, pan: 0, room: 0.05, hall: 0.2, echo: 0.05, hp: 150, eq: [['peaking', 500, -2, 0.8]], rel: 0.2 },
+    dlead: { g: -13, pan: 0.03, room: 0.08, hall: 0.26, echo: 0.18, hp: 180, eq: [['peaking', 2600, -1.5, 0.9], ['highshelf', 5000, -3]], rel: 0.12 },
+    rave: { g: -13, pan: 0, room: 0.1, hall: 0.2, echo: 0.1, hp: 150, eq: [['highshelf', 5000, -2]], rel: 0.1 },
+    ssaw: { g: -13, pan: 0, room: 0.05, hall: 0.2, echo: 0.05, hp: 150, eq: [['highshelf', 5000, -2]], rel: 0.2 },
     org: { g: -13, pan: 0.18, room: 0.16, hall: 0.12, hp: 120, eq: [], rel: 0.06 },
     splk: { g: -12, pan: 0, room: 0.05, hall: 0.18, echo: 0.1, hp: 150, eq: [], rel: 0.14 },
     pluck: { g: -11, pan: 0.05, room: 0.05, hall: 0.2, echo: 0.2, hp: 180, eq: [], rel: 0.16 },
     fme: { g: -11, pan: 0, room: 0.05, hall: 0.2, echo: 0.04, hp: 90, eq: [], rel: 0.3 },
     chip: { g: -17, pan: 0, room: 0.04, hall: 0.04, echo: 0.12, hp: 150, eq: [['highshelf', 7000, -3]], rel: 0.04 },
     vox: { g: -9, pan: 0.04, room: 0.08, hall: 0.3, echo: 0.2, hp: 200, eq: [], rel: 0.16 },
-    cow: { g: -12, pan: 0, room: 0.08, hall: 0.12, echo: 0.1, hp: 250, eq: [], rel: 0.05 },
+    cow: { g: -12, pan: 0, room: 0.08, hall: 0.12, echo: 0.1, hp: 250, eq: [['highshelf', 4000, -3]], rel: 0.05 },
     vinyl: { g: -26, pan: 0, room: 0, hall: 0, hp: 300, eq: [] },
     rise: { g: -20, pan: 0, room: 0, hall: 0.2, hp: 200, eq: [] },
     // drum kit microphones
-    dkick: { g: -5, pan: 0, room: 0, hall: 0, hp: 30, eq: [['peaking', 300, -3, 1], ['peaking', 3500, 2, 0.9]] },
-    dsnare: { g: -7, pan: 0, room: 0.2, hall: 0.07, hp: 110, eq: [['peaking', 5000, 1.5, 0.8]] },
-    dhat: { g: -13, pan: 0.24, room: 0.06, hall: 0.02, hp: 350, eq: [] },
-    dperc: { g: -10, pan: -0.24, room: 0.18, hall: 0.05, hp: 90, eq: [] },
-    dcym: { g: -14, pan: -0.15, room: 0.05, hall: 0.12, hp: 250, eq: [['highshelf', 8000, -1]] },
+    dkick: { g: -5, pan: 0, room: 0, hall: 0, hp: 30, eq: [['peaking', 300, -2, 1]] },
+    dsnare: { g: -7, pan: 0, room: 0.2, hall: 0.07, hp: 110, eq: [['highshelf', 6000, -2]] },
+    dhat: { g: -13, pan: 0.24, room: 0.06, hall: 0.02, hp: 350, eq: [['highshelf', 7000, -1]] },
+    dperc: { g: -10, pan: -0.24, room: 0.18, hall: 0.05, hp: 90, eq: [['highshelf', 6000, -5]] },
+    dcym: { g: -15.5, pan: -0.15, room: 0.05, hall: 0.12, hp: 250, eq: [['highshelf', 5000, -4.5]] },
     perc: { g: -5, pan: 0, room: 0.3, hall: 0.34, hp: 28, eq: [['peaking', 320, -2.5, 0.8]] },
-    percHi: { g: -14, pan: 0.18, room: 0.15, hall: 0.3, hp: 250, eq: [['highshelf', 7000, -1.5]] },
+    percHi: { g: -15, pan: 0.18, room: 0.15, hall: 0.3, hp: 250, eq: [['highshelf', 5000, -4.5]] },
   };
   const PERC = { gran: ['c_perc', 1], granroll: ['c_perc', 0.6], tom: ['c_perc', 0.55], giant: ['c_perc', 0.6], gong: ['c_perc', 0.5], timp: ['c_timp', 0.7], timproll: ['c_timp', 0.5], swell2: ['c_perc', 1], swell4: ['c_perc', 1], swell8: ['c_perc', 1], cym: ['c_perc', 0.9] };
   for (const [id, lv] of Object.entries({ snr: 0.7, anvil: 0.34, brake: 0.34, darlo: 1, darhi: 0.7, darsl: 0.62, frame: 1, framem: 0.8, conga: 0.8, quinto: 0.7, shake: 0.4, wood: 0.42, wood2: 0.42, claves: 0.32, sleigh: 0.34, tamb: 0.42, whip: 0.45, clap: 0.6, ride: 0.42, bowcym: 0.4 })) PERC[id] = ['c_perc2', lv];
@@ -126,6 +133,7 @@
   const WIDE = { dsnare: ['s8', 's9', 'str', 'clp', 'snp', 'sdn'], sperc: ['ssnr', 'shat'] }; // stereo sounds that share a channel with mono ones
   const SCH = { k8: 'dkick', k8s: 'dkick', k9: 'dkick', khd: 'dkick', khs: 'dkick', sdn: 'dsnare', s8: 'dsnare', s9: 'dsnare', str: 'dsnare', clp: 'dsnare', snp: 'dsnare', rm: 'dsnare', tm9: 'dsnare', h8: 'dhat', h9: 'dhat', o9: 'dhat' };
   const SYN = MG.cineSynth;
+  const OWN = new Set(['gcrash', 'cym', 'gride', 'lride', 'shk', 'shake', 'tambs', 'tamb']);
   const HI = new Set(['swell2', 'swell4', 'swell8', 'cym']);
 
   // ------------------------------------------------------------------ choosing and loading recordings
@@ -178,12 +186,28 @@
   }
 
   const TOUCH = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-  const BUDGET = (TOUCH ? 110 : 420) * 1e6; // bytes of decoded audio kept between tracks
+  const BUDGET = (TOUCH ? 110 : 260) * 1e6, REST = (TOUCH ? 40 : 90) * 1e6; // bytes of decoded audio kept between tracks, and once nothing is being recorded
 
   /** Let the page breathe. (A message, not a timer: browsers slow timers down in background tabs.) */
   const yieldNow = () => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r(); }; c.port2.postMessage(0); });
 
-  const decoding = new Map(), inUse = new Set(); // songs being recorded right now: their sounds must stay loaded
+  const decoding = new Map(), inUse = new Set(), busy = new Map(); // songs being recorded right now, and how many pieces of them: their sounds must stay loaded
+  const sizeOf = (b) => b.buf.length * b.buf.numberOfChannels * 4, held = () => { let n = 0; for (const b of decoded.values()) n += sizeOf(b); return n; };
+  /** Lets go of the notes that were used longest ago, until no more than this many bytes are left. */
+  function trim(limit) {
+    let n = held(); if (n <= limit) return;
+    const mine = [...inUse, ...busy.keys()];
+    for (const [z, b] of [...decoded]) { if (n <= limit) break; if (mine.some((x) => x.zones && x.zones.has(z))) continue; decoded.delete(z); n -= sizeOf(b); }
+  }
+  const sweep = () => { if (MG.host && MG.host.sweep) MG.host.sweep(); }; // browsers clear up when they see fit; the extension may ask for it
+  let calm = 0;
+  /** The recording of a song is over, or paused: what was made only for it goes after a moment, unless it is needed again. */
+  function release(song) {
+    inUse.delete(song);
+    const over = () => { if (inUse.has(song)) return; if (busy.has(song)) { setTimeout(over, 2000); return; } song.made = song.zones = null; };
+    setTimeout(over, 8000);
+    clearTimeout(calm); calm = setTimeout(() => { if (!inUse.size && !busy.size) { trim(REST); sweep(); } }, 6000);
+  }
   const decode = (z) => {
     if (!decoding.has(z)) decoding.set(z, MG.decodeB64(z.d).then((buf) => { decoded.set(zkey(z), { buf, off: MG.onsetOf(buf) }); }).finally(() => decoding.delete(z)));
     return decoding.get(z);
@@ -202,7 +226,7 @@
     await Promise.all([...need].map(meta));
 
     const zones = (song.zones = song.zones || new Set()), fresh = new Set();
-    const want = (z) => { zones.add(z); if (!decoded.has(z)) fresh.add(z); };
+    const want = (z) => { zones.add(z); const b = decoded.get(z); if (b) { decoded.delete(z); decoded.set(z, b); } else fresh.add(z); };
     for (const ev of events) for (const [z] of zonesFor(ev)) want(z);
     const texSrc = new Map();
     for (const m of new Set(events.filter((e) => e.inst === 'tex').map((e) => e.m))) {
@@ -210,9 +234,7 @@
       texSrc.set(m, z); want(z);
     }
     inUse.add(song);
-    let bytes = 0;
-    for (const b of decoded.values()) bytes += b.buf.length * b.buf.numberOfChannels * 4;
-    if (bytes > BUDGET) for (const z of [...decoded.keys()]) if (![...inUse].some((x) => x.zones && x.zones.has(z))) decoded.delete(z);
+    trim(BUDGET);
     await Promise.all([...fresh].map(decode));
 
     // sounds that exist only in this track
@@ -367,16 +389,17 @@
         a[i] = x - v; b[i] = y + u; a[j] = x + v; b[j] = u - y;
       }
     }
-    /** The spectrum of up to B stereo samples from `at` on; null if they are silent. */
-    function block(L, R, at, g) {
+    /** The spectrum of up to B stereo samples from `at` on; null if they are silent. used: blocks nobody needs any more. */
+    function block(L, R, at, g, used) {
       const m = Math.min(B, L.length - at);
       let e = 0;
       for (let i = 0; i < m; i++) e += L[at + i] * L[at + i] + R[at + i] * R[at + i];
       if (!(e > 1e-9)) return null;
-      const a = new Float64Array(N), b = new Float64Array(N);
+      const t = (used && used.pop()) || [new Float64Array(N), new Float64Array(N)], [a, b] = t;
       for (let i = 0; i < m; i++) { a[i] = L[at + i] * g; b[i] = R[at + i] * g; }
+      a.fill(0, m); b.fill(0, m);
       fwd(a, b); part(a, b);
-      return [a, b];
+      return t;
     }
     const halls = new Map(); // the last few rooms, taken apart
     /** sends: [{x: [L, R], key, h: [hL, hR] (if this room is new), g}], added into out [L, R]. */
@@ -386,11 +409,15 @@
         let h = halls.get(s.key);
         if (!h) { h = []; for (let at = 0; at < s.h[0].length; at += B) h.push(block(s.h[0], s.h[1], at, s.g)); }
         halls.delete(s.key); halls.set(s.key, h);
-        while (halls.size > 4) halls.delete(halls.keys().next().value);
-        return { h, x: Array.from({ length: count }, (_, k) => block(s.x[0], s.x[1], k * B, 1)) };
+        while (halls.size > 3) halls.delete(halls.keys().next().value);
+        return { h, s, x: [], used: [] };
       });
       for (let k = 0; k < count; k++) {
         let any = false;
+        for (const w of work) { // a room only remembers so far back: older blocks are used again
+          const old = k - w.h.length; if (old >= 0 && w.x[old]) { w.used.push(w.x[old]); w.x[old] = null; }
+          w.x[k] = block(w.s.x[0], w.s.x[1], k * B, 1, w.used);
+        }
         for (const { h, x } of work) for (let p = Math.max(0, k - h.length + 1); p <= k; p++) {
           if (!x[p] || !h[k - p]) continue;
           if (!any) { any = true; ya.set(zero); yb.set(zero); }
@@ -412,7 +439,7 @@
   const reverbLocal = (j) => (reverbHere = reverbHere || reverbKernel(BLOCK))(j.sends, j.out);
   function hire() {
     try {
-      if (!workerUrl) workerUrl = URL.createObjectURL(new Blob([`const run=(${reverbKernel})(${BLOCK});onmessage=(e)=>{const o=run(e.data.sends,e.data.out);postMessage(o,[o[0].buffer,o[1].buffer]);}`], { type: 'text/javascript' }));
+      if (!workerUrl) workerUrl = URL.createObjectURL(new Blob([`const run=(${reverbKernel})(${BLOCK});onmessage=(e)=>{const o=run(e.data.sends,e.data.out);postMessage(o,[o[0].buffer,o[1].buffer]);if(self.gc)setTimeout(gc,0,{type:'minor'});}`], { type: 'text/javascript' }));
       const w = { worker: new Worker(workerUrl), job: null, rooms: [] };
       w.worker.onmessage = (e) => { const j = w.job; w.job = null; j.res(e.data); deal(); };
       w.worker.onerror = () => { const j = w.job; w.worker.terminate(); crew.splice(crew.indexOf(w), 1); if (j) j.res(reverbLocal(j)); deal(); };
@@ -431,10 +458,10 @@
       line.shift();
       if (!w) { j.res(reverbLocal(j)); continue; }
       w.job = j;
-      const sends = j.sends.map((q) => { const known = w.rooms.includes(q.key); w.rooms = w.rooms.filter((k) => k !== q.key).concat(q.key).slice(-4); return { x: q.x, key: q.key, g: q.g, h: known ? null : q.h }; });
+      const sends = j.sends.map((q) => { const known = w.rooms.includes(q.key); w.rooms = w.rooms.filter((k) => k !== q.key).concat(q.key).slice(-3); return { x: q.x, key: q.key, g: q.g, h: known ? null : q.h }; });
       w.worker.postMessage({ sends, out: j.out }); // copied, so if a worker fails the page itself can do the job
     }
-    if (!crew.some((w) => w.job)) off = setTimeout(() => crew.splice(0).forEach((w) => w.worker.terminate()), 30000); // give the memory back
+    if (!crew.some((w) => w.job)) off = setTimeout(() => crew.splice(0).forEach((w) => w.worker.terminate()), 2500); // each holds on to tens of megabytes, and is back in a blink
   }
   /** Adds the rooms to a dry recording. Resolves to null if nobody needs it any more (alive() turned false) before it began. */
   const reverb = (sends, out, alive) => new Promise((res) => { line.push({ sends, out, alive, res }); deal(); });
@@ -468,6 +495,10 @@
   /** Records one instrument group from sample `from` to `to`, plus the overlap. Everything that moves (vibrato, echoes, pumping)
       runs on the song's clock, so pieces recorded apart are the same as one long take. Returns [left, right]. */
   async function recordPiece(song, part, from, to, alive) {
+    busy.set(song, (busy.get(song) || 0) + 1);
+    try { return await record(song, part, from, to, alive); } finally { const n = busy.get(song) - 1; if (n) busy.set(song, n); else busy.delete(song); }
+  }
+  async function record(song, part, from, to, alive) {
     const total = song.duration, all = Math.ceil(total * SR), start = Math.max(0, Math.floor((from - runIn(song) * SR) / 128) * 128), stop = Math.min(all, to + JOIN), T0 = start / SR;
     const ctx = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(6, stop - start, SR);
     const events = song.events.filter((e) => (!part || e.part === part) && startOf(e) < stop / SR && endOf(e) > T0);
@@ -503,9 +534,9 @@
         f.frequency.exponentialRampToValueAtTime(f1, t1 - T0); f.frequency.exponentialRampToValueAtTime(SR / 2, t1 - T0 + 0.01);
         node.connect(f); node = f;
       }
-      const hp = N.filt('highpass', 27, null, 0.7), mud = N.filt('peaking', 260, -1.2, 0.7), air = N.filt('highshelf', 6000, 3.5), sp = ctx.createChannelSplitter(2);
-      if (song.tone) { const f = N.filt('highshelf', song.tone[0], song.tone[1]); node.connect(f); node = f; }
-      node.connect(hp); hp.connect(mud); mud.connect(air); air.connect(sp); sp.connect(merge, 0, ch); sp.connect(merge, 1, ch + 1);
+      const sp = ctx.createChannelSplitter(2);
+      for (const f of TONE[song.engine === 4 ? 4 : 3].concat([['highshelf'].concat(song.tone || [2000, 2])])) { const b = N.filt(...f); node.connect(b); node = b; }
+      node.connect(sp); sp.connect(merge, 0, ch); sp.connect(merge, 1, ch + 1);
     };
     const bus = N.gain(0.5);
     bus.channelCount = 2; bus.channelCountMode = 'explicit';
@@ -544,19 +575,21 @@
     /** The extra a note uses up while it slides into place. */
     const slid = (t, gl) => { const r = Math.pow(2, gl / 12); let x = 0; for (let q = (Math.ceil((t * SR) / STEP) * STEP) / SR; q < Math.min(T0, t + 0.09); q += STEP / SR) x += ((Math.pow(r, 1 - (q - t) / 0.09) - 1) * STEP) / SR; return x; };
     const drumLv = (ev) => (band && BAND_LV.drums[ev.inst] ? db(BAND_LV.drums[ev.inst]) : 1);
+    /** Nearly every song has a cymbal and many a shaker: each gets one of its own size, or they would all share the same one. */
+    const size = (id) => { if (!OWN.has(id)) return 1; const x = Math.sin(song.seed * 12.9898 + id.length * 7.13 + id.charCodeAt(1) * 3.7) * 43758.5453; return Math.pow(2, ((x - Math.floor(x)) * 5 - 3.4) / 12); };
     const chans = new Map();
     function chan(part, name, second) {
       const key = part + name + (second ? 2 : '');
       if (chans.has(key)) return chans.get(key);
       const s = INST[name];
-      const trim = band ? (BAND_TRIM[part] || 0) + ((part !== 'drums' && BAND_LV[part][name]) || 0) + ((song.mix && song.mix[part]) || 0) : (name === 'guitar' ? 2 : name === 'choir' && part === 'melody' ? 4 : 0) + (part === 'chords' ? -2 : part === 'melody' ? 1 : part === 'extras' ? 2.5 + (EXTRA_UP[song.style.concept] || 0) : 0) + ((song.mix && song.mix[part]) || 0);
+      const trim = band ? (BAND_TRIM[part] || 0) + ((part !== 'drums' && BAND_LV[part][name]) || 0) + ((song.mix && song.mix[part]) || 0) : (name === 'guitar' ? 2 : name === 'choir' && part === 'melody' ? 4 : 0) + (part === 'chords' ? -3 : part === 'melody' ? 1.7 : part === 'extras' ? 2.5 + (EXTRA_UP[song.style.concept] || 0) : 0) + ((song.mix && song.mix[part]) || 0);
       const input = N.gain(db(s.g + trim));
       if (WIDE[name] && song.events.some((e) => WIDE[name].includes(e.inst))) { input.channelCount = 2; input.channelCountMode = 'explicit'; } // or else a mono sound gets softer whenever no stereo one is near
       let node = input;
       const chain = (x) => { node.connect(x); node = x; };
       chain(N.filt('highpass', s.hp, null, 0.6));
       for (const [type, f, gain, q] of s.eq) chain(N.filt(type, f, gain, q));
-      if (part === 'chords') { chain(N.filt('peaking', 340, -1.8, 0.8)); chain(N.filt('peaking', 2400, -2.5, 0.7)); } // space for the tune and the bass
+      if (part === 'chords') chain(N.filt('peaking', 2400, -2.5, 0.7)); // space for the tune
       if (band && song.drive && (part === 'drums' || part === 'bass')) { const k = 0.6 + 0.55 * song.drive, w = ctx.createWaveShaper(); w.curve = curve(k); w.oversample = '2x'; chain(N.gain(2)); chain(w); chain(N.gain(0.5 / (1 + 0.16 * song.drive))); }
       if (s.piano && song.pal.felt) { chain(N.filt('lowpass', part === 'melody' ? 2600 : 1700, null, 0.4)); chain(N.gain(1.35)); }
       if (name === 'tex') {
@@ -631,7 +664,7 @@
       if (pr) {
         const [[z] = []] = zonesFor(ev);
         if (!z) return;
-        const { buf, off } = decoded.get(z), rate = ev.m && z.n ? Math.pow(2, (ev.m - z.n) / 12) : 1 + (rnd(ev, 3) - 0.5) * 0.03;
+        const { buf, off } = decoded.get(z), rate = ev.m && z.n ? Math.pow(2, (ev.m - z.n) / 12) : (1 + (rnd(ev, 3) - 0.5) * 0.03) * size(ev.inst);
         const t = ev.land ? ev.t - (z.pk || 0) / rate : ev.t;
         const pan = N.pan(ev.inst === 'tom' ? (rnd(ev, 7) - 0.5) * 0.7 : ev.inst === 'timp' || ev.inst === 'timproll' ? 0.18 : 0);
         pan.connect(chan(ev.part, pr[3] || (band && BANDCH[ev.inst]) || (HI.has(ev.inst) ? 'percHi' : pr[0] === 'c_perc2' ? 'perc2' : 'perc')));
@@ -776,7 +809,7 @@
     return { db, clamp, CEIL, HOP, weigh, loud, level, curve, finish };
   }
   const K = masterKernel();
-  let helper = null, jobs = 0;
+  let helper = null, jobs = 0, idle = 0;
   const waiting = new Map();
   /** Runs a mastering job in the worker (the sound is handed over, not copied); falls back to the page itself. */
   function master(op, L, R, o) {
@@ -784,7 +817,7 @@
     if (!helper) {
       try {
         const w = new Worker(URL.createObjectURL(new Blob([`const K=(${masterKernel})();onmessage=(e)=>{const{id,op,L,R,sr,o}=e.data;const c=op==='curve'?K.curve(L,R,sr,o):(K.finish(L,R,sr,o),null);postMessage({id,L,R,c},[L.buffer,R.buffer]);}`], { type: 'text/javascript' })));
-        w.onmessage = (e) => { waiting.get(e.data.id)(e.data); waiting.delete(e.data.id); };
+        w.onmessage = (e) => { waiting.get(e.data.id)(e.data); waiting.delete(e.data.id); clearTimeout(idle); idle = setTimeout(() => { if (!waiting.size && helper && helper.w === w) { w.terminate(); helper = null; } }, 4000); };
         helper = { w };
       } catch (e) { helper = { none: true }; }
     }
@@ -796,9 +829,11 @@
 
   MG.audio = {
     SR, JOIN, kernel: K, kernelCode: masterKernel, plan, prepare, recordPiece, echo: runIn,
-    /** The recording of this song is over: its sounds may be unloaded when memory gets tight. */
-    release: (song) => inUse.delete(song),
-    curve: (L, R, song) => master('curve', L, R, plan(song)).then((x) => x.c),
+    release, held,
+    /** Nobody is listening: keeps few notes, or none at all. */
+    rest(all) { trim(all ? 0 : REST); sweep(); },
+    /** less: dB the song is meant to stay below its usual loudness, because some instruments are off. */
+    curve: (L, R, song, less = 0) => { const p = plan(song); return master('curve', L, R, Object.assign(p, { target: p.target + less })).then((x) => x.c); },
     finish: (L, R, song, curve, more) => master('finish', L, R, Object.assign(plan(song), { curve }, more)),
   };
 })();

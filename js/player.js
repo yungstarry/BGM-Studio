@@ -1,7 +1,8 @@
 /* The player: plays a tape through Web Audio while it is still being recorded, with a live volume for each instrument group.
    If playback catches up with the recording it waits, then carries on. A new version of a track takes over at the same
    spot without a gap: the old one keeps playing until the new one is ready.
-   Where a box is turned off, a gate closes its lane for that section, and what was sounding before it rings out. */
+   Where a box is turned off, a gate closes its lane for that section, and what was sounding before it rings out.
+   Sound effects run beside the song: they aren't mastered with it, but the music steps back for a moment under a heavy one. */
 (function () {
   'use strict';
   const MG = window.MG, { SR, JOIN } = MG.audio, { shut, LEAD, EASE } = MG.tape, PARTS = MG.STEMS.length;
@@ -19,6 +20,8 @@
       this.loop = null;     // {start, end} in seconds
       this.levels = [1, 1, 1, 1, 1];
       this.holes = MG.STEMS.map(() => []); // where the boxes of each lane are turned off, in seconds
+      this.fx = [];         // sound effects: {id, at, sec, gain, loop, x (the finished sound, or null while it is being made)}
+      this.room = null;     // how far the music steps back for them (fx-song.js)
       this.volume = 0.8;
       this.hot = new Map(); // pieces unpacked for the moment about to be played
       this.ears = {};
@@ -53,13 +56,14 @@
     get waiting() { return this.want && (!this.run || this.run.tape !== this.tape); }
 
     /** Load a tape. keep: carry on from the same spot; what plays now goes on until the new recording is ready.
-        idle: don't start recording before play is pressed. holes: where boxes are turned off. */
+        idle: don't start recording before play is pressed. holes: where boxes are turned off. fx, room: as for setFx. */
     load(tape, levels, opts = {}) {
       const at = opts.at != null ? opts.at : opts.keep ? this.position() : 0;
       if (this.tape && this.off) this.off();
       this.tape = tape;
       this.levels = levels.slice();
       this.holes = opts.holes || MG.STEMS.map(() => []);
+      this.fx = opts.fx || []; this.room = opts.room || null; this.since = performance.now();
       this.off = tape.on((what) => { if (what === 'error') { this.want = false; this.halt(); this.emit('error'); this.emit('state'); } else this.tick(); this.emit('tape'); });
       if (!opts.keep || !this.run) { this.halt(); this.offset = Math.min(at, tape.duration - 0.1); }
       if (!opts.keep) this.loop = null; else if (this.loop && this.loop.end > tape.duration) this.loop = null;
@@ -82,7 +86,7 @@
       if (!this.tape) return;
       this.unlock();
       if (this.want) return;
-      this.want = true;
+      this.want = true; this.since = performance.now();
       if (this.offset >= this.duration - 0.05) this.offset = 0;
       if (this.loop && (this.offset < this.loop.start || this.offset >= this.loop.end)) this.offset = this.loop.start;
       this.tape.aim(this.offset);
@@ -101,7 +105,7 @@
       if (!this.tape) return;
       this.offset = Math.max(0, Math.min(this.duration - 0.05, t));
       if (this.loop && (this.offset < this.loop.start || this.offset >= this.loop.end)) this.loop = null;
-      this.halt();
+      this.halt(); this.since = performance.now();
       this.tape.aim(this.offset);
       this.emit('state');
       this.tick();
@@ -138,6 +142,53 @@
       });
       this.fill();
     }
+    /** The sound effects of the song, or another list of them. What goes on unchanged isn't interrupted. */
+    setFx(list, room) {
+      this.fx = list; this.room = room;
+      const r = this.run;
+      if (!r || r.tape !== this.tape) return;
+      const now = this.ctx.currentTime, still = new Map(list.map((f) => [f.id, f]));
+      for (const [k, e] of [...r.fxs]) {
+        const f = still.get(e.f.id);
+        if (f) { if (f.gain !== e.f.gain) e.level.gain.setTargetAtTime(f.gain, now, 0.02); e.f = f; continue; }
+        e.level.gain.setTargetAtTime(0, now, 0.012); try { e.src.stop(now + 0.1); } catch (x) { /* over already */ }
+        r.fxs.delete(k);
+      }
+      r.fx = list; r.room = room;
+      r.duck.gain.cancelScheduledValues(now); r.duckTo = now + 0.06;
+      r.duck.gain.setTargetAtTime(this.roomAt(r, now + 0.06), now, 0.012);
+      this.fill();
+    }
+    /** How far the music steps back at a moment of the clock. */
+    roomAt(r, when) { const s = [...r.segs].reverse().find((q) => when >= q.at) || r.segs[0], p = r.room && s ? (s.from + when - s.at) * 100 : 0, k = Math.floor(p); return r.room && k < r.room.length - 1 ? r.room[k] + (r.room[k + 1] - r.room[k]) * (p - k) : 1; }
+    /** Hands the effects that are due to the browser, each once for every time the song passes it. */
+    effects(r, now) {
+      for (const s of r.segs) for (const f of r.fx) {
+        if (!f.x || !f.gain) continue;
+        const key = s.n + '/' + f.id, e = MG.fxSong.ease(f, r.tape.duration), from = Math.max(s.from, f.at), to = Math.min(s.to, e.end), start = s.at + from - s.from;
+        if (to - from < 0.02 || start > now + AHEAD || start + to - from < now || r.fxs.has(key)) continue;
+        const ctx = this.ctx, late = Math.max(0, Math.ceil((ctx.currentTime + 0.004 - start) * SR) / SR), a = start + late, z = start + to - from; // made too late: join in where it would be by now
+        if (z - a < 0.03) continue;
+        const src = ctx.createBufferSource(), env = ctx.createGain(), level = ctx.createGain(), into = from + late - f.at, soft = Math.max(e.in - into, into > 0.005 ? 0.008 : 0);
+        src.buffer = f.x.buf; src.loop = f.loop; level.gain.value = f.gain;
+        if (soft > 0) { env.gain.setValueAtTime(0, a); env.gain.linearRampToValueAtTime(1, a + Math.min(soft, (z - a) / 3)); }
+        const out = s.to < e.end - 0.01 ? 0.01 : e.out; if (out) { const o = Math.max(a + soft, z - out); env.gain.setValueAtTime(1, Math.min(o, z - 0.005)); env.gain.linearRampToValueAtTime(0, z); }
+        src.connect(env); env.connect(level); level.connect(r.fade);
+        src.start(a, f.loop ? into % f.x.sec : into); src.stop(z + 0.02);
+        src.onended = () => { r.sources.delete(src); level.disconnect(); };
+        r.sources.add(src); r.fxs.set(key, { f, src, level });
+      }
+      if (!r.room) return;
+      while (r.duckTo < now + 2.5) { // the same way as the mastering curve below
+        const s = r.segs.find((q) => r.duckTo < q.at + q.to - q.from - 1e-4); if (!s) break;
+        const over = s.at + s.to - s.from, a = Math.min(over, Math.max(r.duckTo, s.at, this.ctx.currentTime + 0.004)), b = Math.min(a + 1, over);
+        r.duckTo = b; if (b - a < 0.02) continue;
+        const long = b - a - 0.004, n = Math.max(2, Math.ceil(long * 400)), c = new Float32Array(n); for (let i = 0; i < n; i++) { const p = (s.from + a - s.at + (long * i) / (n - 1)) * 100, k = Math.floor(p); c[i] = k < r.room.length - 1 ? r.room[k] + (r.room[k + 1] - r.room[k]) * (p - k) : 1; }
+        try { r.duck.gain.setValueCurveAtTime(c, a, long); } catch (x) { /* the music stays as it is for a second */ }
+      }
+    }
+    /** The first effect is finished, or it takes so long that the song shouldn't wait for it. */
+    fxReady(t) { return performance.now() - this.since > 2500 || !this.fx.some((f) => !f.x && f.gain && f.at < t + 0.5 && f.at + f.sec > t); }
     /** The gate of a lane during one stretch of playback, from a moment on. */
     gate(s, i, since = 0) {
       const r = this.run, H = r.holes[i], g = r.gates[i].gain, at = Math.max(s.at, since), x = s.from + at - s.at;
@@ -168,12 +219,12 @@
       this.prime(t);
       const ctx = this.ctx, tape = this.tape, when = Math.ceil((ctx.currentTime + LAG) * SR) / SR;
       this.halt(when);
-      const auto = ctx.createGain(), fade = ctx.createGain();
+      const auto = ctx.createGain(), duck = ctx.createGain(), fade = ctx.createGain();
       auto.gain.value = 0; fade.gain.setValueAtTime(0, when); fade.gain.linearRampToValueAtTime(1, when + 0.006);
-      auto.connect(fade); fade.connect(this.input);
+      auto.connect(duck); duck.connect(fade); fade.connect(this.input);
       const lanes = this.levels.map((v, i) => { const g = ctx.createGain(); g.gain.value = v; g.connect(auto); g.connect(this.taps[i]); return g; }), holes = this.holes.slice();
       const gates = lanes.map((l, i) => { const g = ctx.createGain(); g.gain.value = shut(holes[i], t) ? 0 : 1; g.connect(l); return g; });
-      this.run = { tape, auto, fade, lanes, gates, holes, echoes: new Map(), sources: new Set(), segs: [], count: 0, gainTo: when, gain: null };
+      this.run = { tape, auto, duck, fade, lanes, gates, holes, echoes: new Map(), fx: this.fx, fxs: new Map(), room: this.room, duckTo: when, sources: new Set(), segs: [], count: 0, gainTo: when, gain: null };
       this.offset = t;
       this.extend(t, when);
       this.fill();
@@ -207,6 +258,7 @@
         }
       });
       this.echoes(r, now);
+      this.effects(r, now);
       // the mastering curve, a second at a time; a better estimate is eased in, never jumped to
       for (;;) {
         const s = r.segs.find((q) => r.gainTo < q.at + q.to - q.from - 1e-4);
@@ -253,7 +305,7 @@
       if (!this.want || !this.tape) return;
       const r = this.run, tape = this.tape;
       if (!r) { // waiting for the recording
-        if (tape.ready(this.offset) - this.offset >= this.need(tape, this.offset) - 0.02) this.begin(this.offset); else { tape.aim(this.offset); this.watch(); }
+        if (tape.ready(this.offset) - this.offset >= this.need(tape, this.offset) - 0.02 && this.fxReady(this.offset)) this.begin(this.offset); else { tape.aim(this.offset); this.watch(); }
         return;
       }
       if (r.tape !== tape) { // a new version is taking over

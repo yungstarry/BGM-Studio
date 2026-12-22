@@ -795,7 +795,7 @@
   const plan = (song) => ({ target: song.engine === 4 ? -14 : -16, level: song.engine === 4 ? 0.5 : 1, fade: song.fadeOut || Math.min(1.8, song.tail * 0.5) });
 
   MG.audio = {
-    SR, JOIN, kernel: K, plan, prepare, recordPiece, echo: runIn,
+    SR, JOIN, kernel: K, kernelCode: masterKernel, plan, prepare, recordPiece, echo: runIn,
     /** The recording of this song is over: its sounds may be unloaded when memory gets tight. */
     release: (song) => inUse.delete(song),
     curve: (L, R, song) => master('curve', L, R, plan(song)).then((x) => x.c),

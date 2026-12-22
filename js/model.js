@@ -52,20 +52,21 @@
   }
 
   // ------------------------------------------------------------------ the mixer: every track has its own
-  // cut: the sections in which a group is turned off, {part: [numbers of the sections]}
-  const newMix = (off) => ({ levels: Object.fromEntries(PARTS.map((p) => [p, 100])), muted: Object.fromEntries(PARTS.map((p) => [p, !!off && off.includes(p)])), solo: null, cut: {} });
+  // cut: the sections in which a group is turned off, {part: [numbers of the sections]}; fx: the sound effects laid over it (fx-song.js)
+  const newMix = (off) => ({ levels: Object.fromEntries(PARTS.map((p) => [p, 100])), muted: Object.fromEntries(PARTS.map((p) => [p, !!off && off.includes(p)])), solo: null, cut: {}, fx: [] });
   function cleanMix(m) {
     const d = newMix();
     if (!m) return d;
     PARTS.forEach((p) => { if (m.levels && Number.isFinite(+m.levels[p])) d.levels[p] = clamp(+m.levels[p], 0, 120); if (m.muted) d.muted[p] = !!m.muted[p]; });
     d.solo = PARTS.includes(m.solo) ? m.solo : null;
     if (m.cut) PARTS.forEach((p) => { const l = Array.isArray(m.cut[p]) ? [...new Set(m.cut[p])].filter((i) => Number.isInteger(i) && i >= 0 && i < 100).sort((a, b) => a - b) : []; if (l.length) d.cut[p] = l; });
+    d.fx = MG.fxSong.clean(m.fx);
     return d;
   }
   const audible = (mix, p) => (mix.solo ? mix.solo === p : !mix.muted[p]);
   const gain = (mix, p) => (audible(mix, p) ? Math.pow(mix.levels[p] / 100, 2) : 0); // audio taper: 50% = -12 dB, 120% = +3 dB
   const gains = (mix) => PARTS.map((p) => gain(mix, p));
-  const plainMix = (mix) => !mix.solo && PARTS.every((p) => mix.levels[p] === 100 && !mix.muted[p] && !mix.cut[p]);
+  const plainMix = (mix) => !mix.solo && !(mix.fx && mix.fx.length) && PARTS.every((p) => mix.levels[p] === 100 && !mix.muted[p] && !mix.cut[p]);
   /** When each group is silent because some of its boxes are turned off: a list of [from, to] in seconds for every group. */
   const holes = (mix, x) => PARTS.map((p) => {
     const out = [];
@@ -76,9 +77,11 @@
     }
     return out;
   });
-  /** The boxes that were turned off, found again in another version of the song: its second verse stays its second verse. */
-  function moveCut(mix, from, to) {
+  /** The boxes that were turned off and the sound effects, found again in another version of the song: its second verse stays its second
+      verse. still: the effects stay at the same second instead, because they belong to a video. */
+  function moveCut(mix, from, to, still) {
     const m = cleanMix(mix), names = (x) => { const n = {}; return x.sections.map((s) => { const k = MG.FORM.NAMES[s.tag] || s.type; n[k] = (n[k] || 0) + 1; return k + n[k]; }); };
+    m.fx = MG.fxSong.move(m.fx, from, to, still);
     if (from === to || !Object.keys(m.cut).length) return m;
     const a = names(from), b = names(to);
     for (const p of Object.keys(m.cut)) { const l = m.cut[p].map((i) => b.indexOf(a[i])).filter((i) => i >= 0); if (l.length) m.cut[p] = l.sort((x, y) => x - y); else delete m.cut[p]; }
@@ -118,6 +121,8 @@
       intro: h.intro != null && Number.isFinite(+h.intro) && h.intro >= 0 ? Math.min(20, Math.round(h.intro)) : null, lift: !!h.lift,
       form, shape: form ? null : SHAPE_IDS.includes(h.shape) ? h.shape : old ? MG.FORM.first({ style, flavor, seed }) : null, start: START_IDS.includes(h.start) ? h.start : null, lead: LEAD_IDS.includes(h.lead) ? h.lead : null,
       hit: h.hit >= 3 && h.hit < last + 0.1 ? Math.min(last, Math.round(h.hit * 10) / 10) : null,
+      theme: !old && MG.THEME.read(h.theme) ? h.theme : null, // the tune and chords of the song this one was turned from
+      curve: MG.FORM.writeCurve(MG.FORM.readCurve(h.curve) || []), // where somebody made it stronger or weaker (forms.js)
       reseed: Object.keys(reseed).length ? reseed : null,
     };
   }
@@ -142,11 +147,14 @@
     if (s.hit != null) c += '-d' + Math.round(s.hit * 10);
     if (s.start) c += '-s' + START_IDS.indexOf(s.start);
     if (s.form) c += '-p' + s.form;
+    if (s.theme) c += '-w' + s.theme;
+    if (s.curve) c += '-c' + s.curve;
     if (mix && Object.keys(mix.cut).length) c += '-q' + cutText(mix.cut);
+    if (mix && mix.fx && mix.fx.length) c += '-j' + MG.fxSong.code(mix.fx);
     return c;
   }
   function parseCode(code) {
-    const m = /^v(\d+)-([a-z]+)-(\d{1,9})-(\d{2,3})-(\d{1,2})-(\d{2,3})-(\d{1,2})(?:-k(x|\d{1,2})([Mmxdylp]))?(?:-e([nfs]))?(?:-f(\d{1,2}))?(?:-i(\d{1,2}))?(-l)?(?:-r([0-9a-z]{5}))?(?:-h(\d{1,2}))?(?:-m(\d{1,2}))?(?:-t(24|25|30|50|60)_(\d{1,6}))?(?:-x((?:24|25|30|50|60)_\d{1,6}(?:\.(?:24|25|30|50|60)_\d{1,6})*))?(?:-d(\d{2,4}))?(?:-s(\d))?(?:-p([0-9a-z]{2}(?:[nJVvPIiCXBbOZ][0-9a-z]{4}[0-9a-v]){1,40}))?(?:-q([0-9a-f]{1,25}(?:\.[0-9a-f]{1,25}){4}))?$/.exec(String(code).trim().replace(/^.*#/, ''));
+    const m = /^v(\d+)-([a-z]+)-(\d{1,9})-(\d{2,3})-(\d{1,2})-(\d{2,3})-(\d{1,2})(?:-k(x|\d{1,2})([Mmxdylp]))?(?:-e([nfs]))?(?:-f(\d{1,2}))?(?:-i(\d{1,2}))?(-l)?(?:-r([0-9a-z]{5}))?(?:-h(\d{1,2}))?(?:-m(\d{1,2}))?(?:-t(24|25|30|50|60)_(\d{1,6}))?(?:-x((?:24|25|30|50|60)_\d{1,6}(?:\.(?:24|25|30|50|60)_\d{1,6})*))?(?:-d(\d{2,4}))?(?:-s(\d))?(?:-p([0-9a-z]{2}(?:[nJVvPIiCXBbOZ][0-9a-z]{4}[0-9a-v]){1,40}))?(?:-w([0-9a-z_]{38,902}))?(?:-c((?:[0-9a-z]{3}){1,90}))?(?:-q([0-9a-f]{1,25}(?:\.[0-9a-f]{1,25}){4}))?(?:-j((?:[0-9a-z]{17}){1,40}))?$/.exec(String(code).trim().replace(/^.*#/, ''));
     if (!m || !MG.STYLES[m[2]]) return null;
     const reseed = {};
     if (m[14]) PARTS.forEach((p, i) => { reseed[p] = B36.indexOf(m[14][i]); });
@@ -155,16 +163,16 @@
         engine: +m[1], style: m[2], seed: +m[3], bpm: +m[4], energy: +m[5], duration: m[17] ? +m[18] / +m[17] : +m[6], frameRate: m[17] ? +m[17] : 30, reseed,
         extensionChain: m[19] ? m[19].split('.').map((x) => { const [f, n] = x.split('_').map(Number); return { duration: n / f, frameRate: f }; }) : [],
         key: m[8] && m[8] !== 'x' ? +m[8] : null, scale: CH_SCALE[m[9]], ending: { n: 'natural', f: 'fade', s: 'stinger' }[m[10]], flavor: m[11] ? +m[11] : 0,
-        intro: m[12] != null ? +m[12] : null, lift: !!m[13], shape: SHAPE_IDS[m[15]], lead: LEAD_IDS[m[16]], hit: m[20] ? +m[20] / 10 : null, start: START_IDS[m[21]], form: m[22],
+        intro: m[12] != null ? +m[12] : null, lift: !!m[13], shape: SHAPE_IDS[m[15]], lead: LEAD_IDS[m[16]], hit: m[20] ? +m[20] / 10 : null, start: START_IDS[m[21]], form: m[22], theme: m[23], curve: m[24],
       }),
-      mix: cleanMix(Object.assign(mixFromMask(+m[7]), { cut: cutFrom(m[23]) })),
+      mix: cleanMix(Object.assign(mixFromMask(+m[7]), { cut: cutFrom(m[25]), fx: MG.fxSong.parse(m[26]) })),
     };
   }
 
   // ------------------------------------------------------------------ songs
   const write = (s, over) => MG.compose(Object.assign({
     engine: s.engine, style: s.style, flavor: s.flavor, seed: s.seed, bpm: s.bpm, energy: s.energy, duration: s.duration, key: s.key, scale: s.scale, ending: s.ending === 'auto' ? undefined : s.ending,
-    intro: s.intro == null ? undefined : s.intro, lift: s.lift, reseed: s.reseed, shape: s.shape || undefined, form: s.form || undefined, start: s.start || undefined, lead: s.lead || undefined, hit: s.hit == null ? undefined : s.hit, parts: {},
+    intro: s.intro == null ? undefined : s.intro, lift: s.lift, reseed: s.reseed, shape: s.shape || undefined, form: s.form || undefined, start: s.start || undefined, lead: s.lead || undefined, hit: s.hit == null ? undefined : s.hit, theme: s.theme || undefined, curve: s.curve || undefined, parts: {},
   }, over));
   /** Carries a song on past its ending: all of it but the closing bars stays as it is, then the same tune goes on in new
       sections, taken from a longer version of the piece at the point where exactly the missing time is left. */
@@ -173,7 +181,7 @@
     const after = keep[keep.length - 1].type, taste = { B: { C: 0, A: 0.4, outro: 1.2, B: 2 }, A: { B: 0, C: 0.5, A: 1, outro: 1.5 }, C: { B: 0, A: 0.2, C: 2, outro: 2 }, intro: { A: 0, B: 0.5, C: 1, outro: 3 } }[after] || {};
     let best = null;
     const attempt = (d) => {
-      const B = write(s, { duration: clamp(d, MIN, MAX), key: A.keyPc, intro: undefined, hit: undefined });
+      const B = write(s, { duration: clamp(d, MIN, MAX), key: A.keyPc, intro: undefined, hit: undefined, curve: undefined });
       B.sections.forEach((x, j) => {
         if (!j) return;
         const f = want / (B.duration - x.time), cost = Math.abs(Math.log(f)) * 30 + (taste[x.type] != null ? taste[x.type] : 1);
@@ -183,11 +191,13 @@
     for (let k = -3; k <= 3; k++) attempt(total + k * 2 * A.barSec);
     for (let k = 0; k < 3 && best && Math.abs(best.f - 1) > 0.002; k++) attempt(best.B.duration + want - (best.B.duration - best.B.sections[best.j].time));
     if (!best) return write(s, { duration: total });
-    const { B, j, f } = best, from = B.sections[j].time, at = (t) => cut + (t - from) * f, moved = (o) => Object.assign({}, o, { t: at(o.t) }, o.d ? { d: o.d * f } : null);
+    const { j, f } = best, from = best.B.sections[j].time, curve = MG.FORM.moveCurve(s.curve, s.duration, best.B.duration, (t) => from + (t - cut) / f);
+    const B = curve ? write(s, { duration: best.B.duration, key: A.keyPc, intro: undefined, hit: undefined, curve }) : best.B, at = (t) => cut + (t - from) * f, moved = (o) => Object.assign({}, o, { t: at(o.t) }, o.d ? { d: o.d * f } : null);
     const sections = keep.concat(B.sections.slice(j).map((x) => Object.assign({}, x, { time: at(x.time) }))).map((x, i) => Object.assign({}, x, { index: i, isPeak: x.isPeak && (i >= keep.length || s.hit != null) }));
     return Object.assign({}, A, {
       settings: Object.assign({}, A.settings, { duration: total }), duration: total, endT: at(B.endT), tail: B.tail * f, fadeOut: B.fadeOut, sections, made: null, zones: null,
       events: A.events.filter((e) => e.t < cut - 0.012 && !(e.land && e.t + (e.d || 0) > cut + 0.1)).concat(B.events.filter((e) => e.t >= from - 0.012).map(moved)).sort((x, y) => x.t - y.t),
+      power: A.power.filter((p) => p.t < cut - 0.012).concat(B.power.filter((p) => p.t >= from - 0.012).map((p) => Object.assign({}, p, { t: at(p.t) }))),
       kickTimes: (A.kickTimes || []).filter((t) => t < cut - 0.012).concat((B.kickTimes || []).filter((t) => t >= from - 0.012).map(at)),
       lift: B.lift ? Object.assign({}, B.lift, { t: at(B.lift.t) }) : null,
     });
@@ -200,7 +210,7 @@
     if (!x) {
       const chain = s.extensionChain;
       if (!chain.length) x = write(s);
-      else { x = write(s, { duration: chain[0].duration, lift: false }); chain.slice(1).concat([s]).forEach((step, i) => { x = carryOn(x, i === chain.length - 1 ? s : Object.assign({}, s, { lift: false }), step.duration); }); }
+      else { x = write(s, { duration: chain[0].duration, lift: false, curve: MG.FORM.moveCurve(s.curve, s.duration, chain[0].duration, (t) => t) || undefined }); chain.slice(1).concat([s]).forEach((step, i) => { x = carryOn(x, i === chain.length - 1 ? s : Object.assign({}, s, { lift: false }), step.duration); }); }
     }
     songs.delete(id); songs.set(id, x);
     if (songs.size > 30) songs.delete(songs.keys().next().value);
@@ -225,7 +235,36 @@
   /** A track from its settings alone: it is composed to find out its name, key and shape. */
   function track(settings, more) {
     const s = norm(settings), x = song(s);
-    return dress(Object.assign({ settings: s, name: x.name, keyName: x.keyName, minor: !!x.minor, bpm: Math.round(x.bpm), shape: x.shape, start: x.start, cuts: cutsOf(x), inst: C.describe(x).inst, wf: C.scoreWave(x, 80), motif: MG.cover.motifOf(x), peak: peakOf(x) }, more));
+    return dress(Object.assign({ settings: s, name: x.name, keyName: x.keyName, minor: !!x.minor, bpm: Math.round(x.bpm), shape: x.shape, start: x.start, cuts: cutsOf(x), inst: C.describe(x).inst, wf: C.scoreWave(x, 80), motif: MG.cover.motifOf(s.curve ? song(norm(Object.assign({}, s, { curve: null }))) : x), // (a song keeps its cover when its energy is changed)
+       peak: peakOf(x) }, more));
+  }
+  /** Would the track play this very tune (the text of a theme) without borrowing it? */
+  const own = (s, change, tune) => MG.THEME.pack(song(norm(Object.assign({}, s, change, { theme: null }))).theme()) === tune;
+  /** What has to change to turn a track into another style: its tune, its chords, its key, its name and its length stay. */
+  function turned(s, style, flavor) {
+    const h = song(s).theme(), v = MG.THEME.turn(h, style, flavor), o = { engine: NOW, style, flavor, theme: v.theme, bpm: v.bpm, energy: energyOf(style, flavor), lead: null, scale: null, reseed: null, extensionChain: [] };
+    if (s.engine < NOW) o.shape = null;
+    if (h.style === style && h.flavor === flavor) { const home = Object.assign({}, o, { theme: null, bpm: Math.round(h.bpm) }); if (own(s, home, v.theme.slice(2))) return redrawn(s, home); } // back where it came from
+    if (s.form) { // a speed near it at which the given sections fall on whole bars
+      const [lo, hi] = MG.flavored(style, flavor).bpm; let best = Infinity;
+      for (let b = Math.max(lo, Math.ceil(v.bpm * 0.93)); b <= Math.min(hi, v.bpm * 1.07); b++) { const c = MG.FORM.fit(s.form, s.duration, b) + Math.abs(Math.log2(b / v.bpm)) * 6; if (c < best) { best = c; o.bpm = b; } }
+    }
+    return redrawn(s, o);
+  }
+  /** An energy curve is kept as steps away from what a song does by itself. Another style does something else by itself: where the curve was drawn, the music gets as strong there as it was. */
+  function redrawn(s, change) {
+    if (!s.curve) return change;
+    const was = song(s).power, x = song(norm(Object.assign({}, s, change, { curve: null }))), total = x.duration;
+    const list = x.power.map((p, i, all) => { const mid = (p.t + (all[i + 1] ? all[i + 1].t : x.endT)) / 2, q = was.reduce((a, b) => (b.t <= mid + 0.01 ? b : a), was[0]); return { a: p.t / total, d: p.fixed || q.fixed || Math.abs(q.now - q.own) < 0.25 ? 0 : q.now - p.own }; });
+    return Object.assign(change, { curve: MG.FORM.writeCurve(list) });
+  }
+  /** The styles of a category, best match first, for turning this track into one of them. */
+  const turnsTo = (s, style) => MG.THEME.order(song(s).theme(), style, s.seed);
+  /** What has to change so that a track moves to another scale and stays the same song. Without a scale it goes back to its own. */
+  function scaled(s, scale) {
+    const r = s.reseed || {}, x = song(s);
+    if (!scale) return s.theme && own(s, { scale: null }, s.theme.slice(2)) ? { scale: null, theme: null } : { scale: null };
+    return s.theme && !r.melody && !r.chords ? { scale } : { scale, theme: '1' + x.meter + MG.THEME.pack(x.theme()), reseed: Object.assign({}, r, { melody: 0, chords: 0 }) };
   }
   /** The same track at another length (null: its own). */
   const fits = new Map();
@@ -361,14 +400,15 @@
   const fileBase = (t) => `${t.name} - ${t.use.split(' /')[0]} ${t.bpm}bpm ${minutes(t.settings.duration)} #${t.settings.seed}`;
   /** Finished audio files of a track. kind: 'wav', 'studio', 'stems' or 'cuts'. say(0..1) reports progress. */
   async function filesOf(t, kind, mix, say = () => {}) {
-    const level = gains(mix);
+    const level = gains(mix), fx = (mix.fx && mix.fx.length && MG.fxSong) || null;
     if (kind === 'cuts') {
       const out = [], lens = [15, 30, 60];
       for (const [i, len] of lens.entries()) {
         const c = fitted(t, len);
         const x = song(c.settings), tp = MG.tape.make(x);
         await tp.complete((p) => say((i + p) / lens.length));
-        out.push({ name: safeName(`${t.name} - ${minutes(len)} cut #${t.settings.seed}`) + '.wav', blob: MG.encodeWav(await tp.print(level, null, holes(moveCut(mix, song(t.settings), x), x))) });
+        const m = moveCut(mix, song(t.settings), x), sound = await tp.print(level, null, holes(m, x));
+        out.push({ name: safeName(`${t.name} - ${minutes(len)} cut #${t.settings.seed}`) + '.wav', blob: MG.encodeWav(fx && m.fx.length ? await fx.lay(sound, m.fx, x) : sound) });
       }
       return out;
     }
@@ -377,10 +417,11 @@
     if (kind === 'stems') {
       const out = [];
       for (const [i, lane] of tp.lanes.entries()) if (!lane.silent) { out.push({ name: safeName(`${fileBase(t)} - ${LANES[PARTS[i]]}`) + '.wav', blob: MG.encodeWav(await tp.print(null, i, gone)) }); say(0.95 + 0.01 * i); }
+      if (fx) out.push({ name: safeName(`${fileBase(t)} - Effects`) + '.wav', blob: MG.encodeWav(await fx.lay(null, mix.fx, tp.song)) });
       return out;
     }
-    const off = PARTS.filter((p, i) => !audible(mix, p) && !tp.lanes[i].silent), edited = PARTS.some((p, i) => audible(mix, p) && !tp.lanes[i].silent && gone[i].length), sound = await tp.print(level, null, gone);
-    return [{ name: safeName(fileBase(t) + (off.length ? ' (no ' + off.join(', ') + ')' : '') + (edited ? ' (edited)' : '') + (kind === 'studio' ? ' 24-bit 48k' : '')) + '.wav', blob: await (kind === 'studio' ? MG.encodeStudioWav(sound) : MG.encodeWav(sound)) }];
+    const off = PARTS.filter((p, i) => !audible(mix, p) && !tp.lanes[i].silent), edited = PARTS.some((p, i) => audible(mix, p) && !tp.lanes[i].silent && gone[i].length), plain = await tp.print(level, null, gone), sound = fx ? await fx.lay(plain, mix.fx, tp.song) : plain;
+    return [{ name: safeName(fileBase(t) + (off.length ? ' (no ' + off.join(', ') + ')' : '') + (edited ? ' (edited)' : '') + (fx ? ' (with effects)' : '') + (kind === 'studio' ? ' 24-bit 48k' : '')) + '.wav', blob: await (kind === 'studio' ? MG.encodeStudioWav(sound) : MG.encodeWav(sound)) }];
   }
 
   // ------------------------------------------------------------------ new tracks
@@ -412,7 +453,7 @@
     PARTS, LANES, TOUCH, MIN, MAX, FRAME_RATES, SHAPE_IDS, LEAD_IDS, START_IDS, NOW, gaps, clamp, int, any, randSeed, store, soon, flush, on, emit,
     fmt, fmtFrames, fmtLen, fmtTenths, parseTime, ago, whole, fitLength, fpsOf, lastHit, cleanChain,
     newMix, cleanMix, audible, gain, gains, plainMix, holes, moveCut,
-    norm, codeOf, parseCode, song, draft, tape, track, fitted, slim, revive, tagsOf, peakOf, catalogue, lib,
+    norm, codeOf, parseCode, song, draft, tape, track, turned, turnsTo, scaled, fitted, slim, revive, tagsOf, peakOf, catalogue, lib,
     dbGet, dbPut, canPickFolder, chooseFolder, folderName, saveFiles, filesOf, safeName,
     nextFlavor, pickBpm, fitBpm, energyOf,
   };

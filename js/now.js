@@ -5,7 +5,7 @@
   const MG = window.MG, M = MG.model, player = new MG.Player();
   const KEY = 'bgm.now.v1', QUEUE = 'bgm.queue.v1';
   const ears = {}, on = (ev, fn) => { (ears[ev] = ears[ev] || []).push(fn); }, emit = (ev) => (ears[ev] || []).forEach((fn) => fn());
-  let track = null, mix = M.newMix(), queue = [], loop = 'off', counted = '', quiet = 0;
+  let track = null, mix = M.newMix(), queue = [], loop = 'off', counted = '', quiet = 0, round = 0, rest = false;
 
   player.volume = M.int(localStorage.getItem('bgm.volume'), 0, 100, 80) / 100;
 
@@ -18,10 +18,18 @@
     if (o.queue) { queue = o.queue.slice(0, 200); M.soon('queue', () => M.store.set(QUEUE, near().map(M.slim)), 600); }
     const tape = M.tape(t.settings);
     if (fresh && o.keep && before) tape.adopt(before);
-    player.load(tape, M.gains(mix), { keep: o.keep, at: o.at, idle: o.idle, holes: M.holes(mix, tape.song) });
+    player.load(tape, M.gains(mix), { keep: o.keep, at: o.at, idle: o.idle, holes: M.holes(mix, tape.song), fx: MG.fxSong.clips(mix.fx, tape.song) });
+    rest = !!o.idle; effects();
     if (!o.keep) setLoop(loop === 'track' ? 'track' : 'off'); else if (loop === 'section' && !player.loop) loop = 'off'; else if (loop === 'track') setLoop('track');
     if (o.play !== false && !player.playing) player.play();
     emit('track'); remember();
+  }
+  /** Gives the player the sound effects of the track and has the missing ones made. After a refresh that waits until play is pressed. */
+  function effects() {
+    const tape = player.tape; if (!tape) return;
+    const list = MG.fxSong.clips(mix.fx, tape.song), mine = ++round, put = () => { if (mine === round && player.tape === tape) { player.setFx(list, MG.fxSong.duck(list, tape.duration)); emit('fx'); } };
+    put();
+    if (!rest) for (const f of list) if (!f.x) MG.desk.get(f.spec).then((x) => { f.set(x); put(); }, (e) => console.error(e));
   }
   const near = () => { const i = Math.max(0, place()); return queue.slice(Math.max(0, i - 15), i + 45); };
   const place = () => (track ? queue.findIndex((t) => t.id === track.id) : -1);
@@ -42,9 +50,11 @@
     emit('loop'); remember();
   }
   function setMix(next) {
+    const was = JSON.stringify(mix.fx);
     mix = M.cleanMix(next);
     M.gains(mix).forEach((g, i) => player.setLevel(i, g));
     if (player.tape) player.setHoles(M.holes(mix, player.tape.song));
+    if (JSON.stringify(mix.fx) !== was) { rest = false; effects(); }
     if (track) M.lib.setMix(track, mix);
     emit('mix'); remember();
   }
@@ -68,7 +78,7 @@
   function clear() { player.unload(); track = null; queue = []; M.store.drop(KEY); M.store.drop(QUEUE); emit('track'); }
 
   // ------------------------------------------------------------------ playing on
-  player.on('play', () => { if (track && counted !== track.id) { counted = track.id; M.lib.played(track, mix); } });
+  player.on('play', () => { if (rest) { rest = false; effects(); } if (track && counted !== track.id) { counted = track.id; M.lib.played(track, mix); } });
   player.on('ended', () => { counted = ''; if (loop === 'off') step(1); });
   player.on('state', () => { emit('state'); remember(); });
   player.on('error', () => emit('error'));

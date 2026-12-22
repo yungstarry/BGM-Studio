@@ -343,6 +343,39 @@
     return Object.assign({ shape: null, start: out[0].type === 'intro' ? out[0].way : 'cold', list: dressUp(out, thin, sub), introBars: null }, time, hit ? { pre, post } : null);
   }
 
+  // ------------------------------------------------------------------ an energy curve drawn over a song (settings.curve)
+  // Three characters for each stretch: where it starts (two, in 1/1000 of the length), and how much stronger or weaker it is than the
+  // song made it itself (one: h = as it is, every letter half a step on the scale from 0 to 10). All in base 36.
+  const CURVE = /^(?:[0-9a-z]{3}){1,90}$/, AS_IS = 17;
+  /** [{a (0 to 1), d (steps, up to 9 either way)}] in playing order; null if nothing is changed. */
+  function readCurve(text) {
+    if (typeof text !== 'string' || !CURVE.test(text)) return null;
+    const out = [];
+    for (let i = 0; i < text.length; i += 3) { const a = Math.min(1, parseInt(text.slice(i, i + 2), 36) / 1000), d = (parseInt(text[i + 2], 36) - AS_IS) / 2; if (!out.length || a > out[out.length - 1].a) out.push({ a, d }); else out[out.length - 1].d = d; }
+    return out.some((x) => x.d) ? out : null;
+  }
+  /** The same list as text, neighbours that are alike in one; null if nothing is changed. */
+  function writeCurve(list) {
+    let t = '', last = 0, n = 0;
+    for (const x of list) { const d = clamp(Math.round(x.d * 2), -AS_IS, 18); if (d === last || n >= 90) continue; t += b36(x.a * 1000, 2) + (d + AS_IS).toString(36); last = d; n++; }
+    return t || null;
+  }
+  const atCurve = (list, p) => { let d = 0; for (const x of list || []) { if (x.a > p + 1e-6) break; d = x.d; } return d; };
+  /** What a curve means for every bar of a song. start(b): when bar b begins, in seconds. */
+  function barsOfCurve(text, bars, start, total) {
+    const list = readCurve(text); if (!list) return null;
+    const out = [...Array(bars).keys()].map((b) => atCurve(list, (start(b) + (start(b + 1) - start(b)) * 0.5) / total));
+    return out.some(Boolean) ? out : null;
+  }
+  /** The curve of a song for a stretch of it, or for another length. to(seconds): where a moment of the song is in the new one. */
+  function moveCurve(text, was, now, to, till = Infinity) {
+    const list = readCurve(text); if (!list) return null;
+    const out = [];
+    for (const x of (list[0].a > 0 ? [{ a: 0, d: 0 }] : []).concat(list)) { const t = to(x.a * was) / now; if (t >= 1) break; if (t <= 0) out.length = 0; out.push({ a: Math.max(0, t), d: x.d }); }
+    if (till < now) { const a = till / now; for (let i = out.length - 1; i >= 0 && out[i].a >= a; i--) out.pop(); out.push({ a, d: 0 }); }
+    return writeCurve(out);
+  }
+
   /** The form of one song.
       o: {settings, r (its own random stream), kind (a name from KINDS), shapes, starts (lists that replace the kind's), arcs (the style's own),
           bars, barSec, beats (per bar), wantTail, introI, drums (false: nothing to open with a beat)}
@@ -446,5 +479,5 @@
     return `<svg class="shape-ic" viewBox="0 0 40 18" aria-hidden="true"><path d="${d}"/></svg>`;
   };
 
-  MG.FORM = { SHAPES, STARTS, ARCS, SONGS, NAMES, KINDS, GIVEN, GROUPS, pack, unpack, dies, fit, plan, first, fillOut };
+  MG.FORM = { SHAPES, STARTS, ARCS, SONGS, NAMES, KINDS, GIVEN, GROUPS, pack, unpack, dies, fit, plan, first, fillOut, CURVE, readCurve, writeCurve, barsOfCurve, moveCurve };
 })();

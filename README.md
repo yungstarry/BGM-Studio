@@ -1,6 +1,6 @@
 # BGM Studio
 
-Original background music for videos, written and recorded in your browser. No account, no credits, no limits.
+Original background music and sound effects for videos, written and recorded in your browser. No account, no credits, no limits.
 Works on laptop, tablet and phone, and keeps working offline once loaded.
 
 ## What you can do
@@ -21,7 +21,19 @@ Works on laptop, tablet and phone, and keeps working offline once loaded.
 - Below it is the score: drums, bass, chords, melody and extras, note by note. Turn a part off, hear it alone, change its level, or get a new take of just that part. The small button on each box turns that part off in just that section
 - **Big moment:** drag the flag, and the chorus, drop or climax starts at that exact time
 - **Add your video** to watch it in sync with the music. The video never leaves your device
-- *Calmer, Bigger, Slower, Faster, Darker, Brighter, Another style:* each one makes a new version, and you can switch between all versions to compare
+- **Turn it into:** change a song you like into fast-paced, chill, epic or any of the 196 styles with one click. It keeps its tune, chords, key, name and length. It is also in the **⋯** menu of every track (key `T`)
+- **Energy:** the second tab under the waveform shows how strong the music is, a few seconds at a time. Drag a bar up and more instruments join in there and play harder, push it down and they leave. Draw across several, or start from a ready-made curve such as *Build to the end*, *Calm middle* or *Under a voice*
+- **Effects:** the third tab puts sound effects on the song. Drag them to where they should land (they snap to sections, beats, the big moment and the cuts of your video), or press **Add them for me**. They are tuned to the song, and the music steps back for a moment under a heavy hit. **New version** there keeps the song as it is and goes on with other effects, the same ones, or none
+- *Calmer, Bigger, Slower, Faster, Darker, Brighter, Another style, New tune:* each one makes a new version, and you can switch between all versions to compare
+
+**Effects: sound effects on their own**
+- 253 effects in 18 groups: booms, sub bass, whooshes, words, zooms, risers, metal, granular, drops, trailer hits, glitches, UI pops and clicks, everyday sounds, comedy, games, horror, nature and rooms
+- **Words:** 34 sounds for text that moves on screen: from the left, right, above or below, from anywhere, letter by letter, typed, stamped, underlined, torn off and more. A small preview shows a word moving in time with the sound, and you can type your own word
+- **Zooms:** punchy ones and slow ones, with the same kind of preview
+- **New version** makes the same effect again, differently. Shape it with Bass, Punch, Tone, Pitch, Grit, Space and Length
+- The orange core in every picture is the bass. **Hear it on a phone speaker** tells you what is left of it on a small speaker
+- Every version you try is listed under *Tried*. **Clear** empties that list
+- Save the versions you like, download them as WAV or 24-bit / 48 kHz WAV, or add them to your song
 
 **Library: keep it**
 - Everything with a heart, everything you downloaded, and the last 100 tracks you played
@@ -29,7 +41,7 @@ Works on laptop, tablet and phone, and keeps working offline once loaded.
 - The library is stored in this browser only. Use **⋯ → Back up my library** to save it as a file and restore it on another device
 
 **Download**
-- WAV, a 24-bit / 48 kHz WAV for video editors, each instrument on its own, or 0:15, 0:30 and 1:00 versions that each have an ending
+- WAV, a 24-bit / 48 kHz WAV for video editors, each instrument (and the effects) on its own, or 0:15, 0:30 and 1:00 versions that each have an ending
 - Chrome and Edge on a computer can save straight into a folder you choose. On phones, **Share** sends the file to your editing app
 
 A refresh brings you back to the same page, filters, scroll position and track. The browser waits for a click before it plays sound again.
@@ -40,7 +52,7 @@ Press `?` for the keyboard shortcuts.
 
 The music is composed on your device by music rules plus chance: no loops or parts of anyone else's songs, and no AI
 trained on other people's music. The instruments are recordings of single notes and drum hits from free sample libraries,
-almost all **CC0 / public domain**. (The Rhodes piano recordings are CC BY, and their author states that music made with them
+almost all **CC0 / public domain**. The sound effects are made on your device too, from synthesis and from CC0 recordings. (The Rhodes piano recordings are CC BY, and their author states that music made with them
 is free to use.) See [samples/CREDITS.md](samples/CREDITS.md) for every source. YouTube's Content ID matches uploads against
 registered music, and your tracks aren't registered anywhere, so there is nothing to match.
 
@@ -110,6 +122,7 @@ A track starts playing while the rest of it is still being recorded, so it usual
 | `js/forms.js` | How songs are built: their sections, how they open, when the chorus arrives, what plays where |
 | `js/band-data.js`, `js/band-compose.js` | The band: grooves, progressions and recipes; form, drums, bass, chords, hooks, arranging |
 | `js/cine-compose.js`, `js/cine-layers.js` | The orchestra: form, harmony, theme and variations, strings, percussion, song shapes, browsing tags |
+| `js/theme.js` | Carries the tune and chords of a song over into another style |
 | `js/names.js`, `js/covers.js` | Track names, and cover art drawn from each track's own notes |
 | **Sound** | |
 | `js/sampler.js`, `samples/*.js` | The recorded instruments (MP3 inside JavaScript, so they load even from disk). Each pack loads only when a track needs it |
@@ -117,17 +130,25 @@ A track starts playing while the rest of it is still being recorded, so it usual
 | `js/cine-render.js` | Records the parts: placement, room and hall, sidechain pump, tape effects, loudness (-16 LUFS for scores, -14 for band music) |
 | `js/tape.js`, `js/player.js` | Record a track in pieces while it plays, and keep its five parts in sync |
 | `js/audio-out.js` | WAV files |
+| **Sound effects** | |
+| `js/fx-synth.js`, `js/fx-kinds.js`, `js/fx-more.js` | The workshop (oscillators, noise, filters, saturation, rooms) and the recipe of each effect. `fx-more.js` has the words, zooms, metal and granular ones |
+| `js/fx-desk.js` | Makes effects in the background and keeps the last ones ready |
+| `js/fx-song.js` | Effects on a song: tuning, placing, mixing, moving along when the song changes, suggestions |
+| `js/fx-looks.js` | The picture and length of the first version of every effect (written by a tool) |
 | **Pages** | |
 | `js/model.js` | Tracks, versions, the library, settings and downloads. Everything that survives a refresh is stored here |
 | `js/shell.js`, `js/now.js`, `js/rows.js` | Pages and addresses, menus, dialogs and shortcuts; what is playing and the queue; track rows |
 | `js/discover.js`, `js/catalog.js` | The Discover page and its catalogue |
 | `js/studio.js`, `js/timeline.js`, `js/video.js` | The Create page: the brief, the score with its mixer, your video in sync |
+| `js/energy.js`, `js/fx-panel.js` | The Energy and Effects tabs of the Create page |
+| `js/effects.js`, `js/fx-stage.js` | The Effects page, and its small screen on which words and zooms move |
 | `js/library.js` | The Library page |
 | `js/describe.js` | Turns a description into settings |
 | `js/picture.js`, `js/blueprint.js` | Read a song's sections, times, loudness and lanes off a screenshot, and the dialog that shows and corrects them |
 | `sw.js` | Offline support |
 | **Tools** (not needed to use the app) | |
 | `tools/build_catalog.js` | Writes `js/catalog.js`: run `node tools/build_catalog.js` after changing a composer |
+| `tools/build_fx.js`, `tools/build_fx_looks.js` | Build the recordings for the sound effects (need Node and ffmpeg), and `js/fx-looks.js`: run the second one after changing an effect |
 | `tools/build_cine.py`, `tools/build_band.py`, `tools/sources.py` | Build the `samples/` packs from the original libraries (need Python, numpy and ffmpeg) |
 
 If you add a file, list it in `sw.js` so it is there offline.

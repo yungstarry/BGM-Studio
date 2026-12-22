@@ -1,13 +1,14 @@
 /* Offline support. The app itself is fetched fresh whenever there is a connection, so updates arrive on the next
    refresh, and comes from the cache when there isn't. The recorded instruments are big and never change, so once one
    has been downloaded it is kept in a cache of its own, which app updates leave alone. */
-const APP = 'bgm-studio-v12', SOUNDS = 'bgm-sounds-v1';
+const APP = 'bgm-studio-v13', SOUNDS = 'bgm-sounds-v1';
 const FILES = [
   './',
   'index.html',
   'manifest.webmanifest',
   'css/fonts.css',
   'css/style.css',
+  'css/effects.css',
   'js/core.js',
   'js/band-data.js',
   'js/styles.js',
@@ -18,8 +19,15 @@ const FILES = [
   'js/cine-compose.js',
   'js/band-compose.js',
   'js/names.js',
+  'js/theme.js',
   'js/cine-synth.js',
   'js/cine-render.js',
+  'js/fx-synth.js',
+  'js/fx-kinds.js',
+  'js/fx-more.js',
+  'js/fx-looks.js',
+  'js/fx-desk.js',
+  'js/fx-song.js',
   'js/tape.js',
   'js/player.js',
   'js/icons.js',
@@ -32,6 +40,10 @@ const FILES = [
   'js/rows.js',
   'js/discover.js',
   'js/library.js',
+  'js/energy.js',
+  'js/fx-stage.js',
+  'js/effects.js',
+  'js/fx-panel.js',
   'js/timeline.js',
   'js/video.js',
   'js/picture.js',

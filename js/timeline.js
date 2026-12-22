@@ -1,7 +1,8 @@
 /* The score as an interface. On top the waveform of the whole track, cut into its named sections; below it every note on
    five lanes, in boxes that show where each group plays, with the big moment and a mixer. Each box can be turned off by itself.
    The waveform is drawn from the score at first and from the recording as soon as there is one. Everything lights up once
-   it is recorded, takes full colour when played, and notes flash while they sound. */
+   it is recorded, takes full colour when played, and notes flash while they sound. Below the waveform there is one of
+   these at a time: the lanes (Mix), the energy of the song (energy.js) or its sound effects (fx-panel.js). */
 (function () {
   'use strict';
   const MG = window.MG, M = MG.model, now = MG.now, player = now.player, ui = MG.ui, { esc, $, $$ } = ui, { icon } = MG, PARTS = M.PARTS;
@@ -51,22 +52,37 @@
     return [...n].sort((a, b) => b[1] - a[1]).slice(0, 3).map((x) => x[0]);
   }
 
-  /** o: onHit(seconds, done), onTake(part), onMix(mix), onPlay(), onSeek(seconds), onLoop(section|null) */
+  const MODES = { mix: 'Mix', energy: 'Energy', fx: 'Effects' }, MODE = 'bgm.mode.v1';
+  /** o: onHit(seconds, done), onTake(part), onMix(mix), onPlay(), onSeek(seconds), onLoop(section|null), onCurve(text|null, done|null), onFx(list, label), onFxNew(list, label): on a new version */
   function timeline(box, o) {
-    let song = null, t = null, mix = null, secs = [], lanes = [], width = 0, tall = 0, drag = null, ghost = -1, shown = '', trying = false;
+    let song = null, t = null, mix = null, secs = [], lanes = [], width = 0, tall = 0, drag = null, ghost = -1, shown = '', trying = false, mode = M.store.get(MODE, 'mix');
+    if (!MODES[mode]) mode = 'mix';
     box.innerHTML = `<div class="tl-corner"><button class="playb" data-t="play" aria-label="Play"></button><div class="tl-clock"><b>0:00</b><span></span></div><button class="ib" data-t="vol" aria-label="Volume" title="Volume (M mutes)" aria-haspopup="true"></button><button class="ib" data-t="loop" aria-label="Loop"></button></div>
       <div class="tl-ruler" role="slider" tabindex="0" aria-label="Position in the track"><div class="ticks"></div><div class="wave"><div class="secs"></div><canvas></canvas></div></div>
+      <div class="tl-tabs seg" role="tablist" aria-label="What to change">${Object.entries(MODES).map(([k, l]) => `<button role="tab" data-mode="${k}">${l}</button>`).join('')}</div>
       <div class="tl-film" hidden><div class="lane-h"><b>Your video</b></div><div class="film"></div></div>
       ${PARTS.map((p) => `<div class="lane-h" data-p="${p}" style="--c:${COLOR[p]}"><div class="ln"><b>${M.LANES[p]}</b><span></span></div><div class="lb"><button class="ib" data-t="mute"></button><button class="ib" data-t="solo" aria-label="Hear only ${M.LANES[p].toLowerCase()}" title="Hear only this">${icon('solo')}</button><button class="ib" data-t="take" aria-label="${TAKES[p]}" title="${TAKES[p]}: play this part differently">${icon('take')}</button></div><label class="lv"><input type="range" min="0" max="120" step="5" aria-label="${M.LANES[p]} level"><i></i></label></div><div class="lane" data-p="${p}" style="--c:${COLOR[p]}"><canvas></canvas><div class="bxs" role="group" aria-label="${M.LANES[p]}, section by section"></div></div>`).join('')}
+      ${Object.keys(MODES).slice(1).map((k) => `<div class="tl-side ${k}-side" hidden></div><div class="tl-main ${k}-main" hidden></div>`).join('')}
       <div class="tl-over"><i class="head"></i><i class="ghost"></i><div class="hit" role="slider" tabindex="0" aria-label="Big moment"><span>${icon('flag')}<b></b></span></div></div>`;
     const ruler = $('.tl-ruler', box), over = $('.tl-over', box), head = $('.head', box), ghostEl = $('.ghost', box), hit = $('.hit', box), film = $('.tl-film', box), waveBox = $('.wave', box);
     const wv = { cv: $('.wave canvas', box), rest: document.createElement('canvas'), lit: document.createElement('canvas'), mark: null };
     const X = (s) => (s / song.duration) * width, S = (x) => M.clamp(x / width, 0, 1) * song.duration;
     const live = () => t && now.is(t.id);
+    const about = { X, S, live, get song() { return song; }, get track() { return t; }, get secs() { return secs; }, get width() { return width; }, get mix() { return mix; }, peakTime: () => peakTime(), snap: (s, px) => (o.snap ? o.snap(s, px) : s), onCurve: (c, done) => o.onCurve(c, done), onFx: (l, label) => o.onFx(l, label), onFxNew: (l, label) => o.onFxNew(l, label) };
+    const panels = Object.fromEntries([['energy', MG.energyPanel], ['fx', MG.fxPanel]].map(([k, make]) => [k, make(Object.assign(Object.create(about), { side: $(`.${k}-side`, box), main: $(`.${k}-main`, box) }))]));
+    function setMode(m) {
+      if (panels[mode] && panels[mode].hide && m !== mode) panels[mode].hide();
+      mode = m; box.dataset.mode = m; M.store.set(MODE, m);
+      $$('.tl-tabs button', box).forEach((b) => { const on = b.dataset.mode === m; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
+      $$('.lane-h[data-p], .lane', box).forEach((e) => { e.hidden = m !== 'mix'; });
+      for (const k of Object.keys(panels)) { $(`.${k}-side`, box).hidden = $(`.${k}-main`, box).hidden = k !== m; }
+      if (song) { layout(); if (panels[m]) panels[m].show(); }
+      ui.poke();
+    }
 
     // ---------------------------------------------------------------- drawing the notes
     function layout() {
-      const r = $('.lane', box).getBoundingClientRect(), b = box.getBoundingClientRect();
+      const r = waveBox.getBoundingClientRect(), b = box.getBoundingClientRect();
       width = r.width; over.style.left = r.left - b.left + 'px'; over.style.width = r.width + 'px'; over.style.top = ruler.getBoundingClientRect().top - b.top + 'px';
       wv.mark = null;
       if (song && width) lanes.forEach(paint);
@@ -132,7 +148,7 @@
         if (p < W) g.drawImage(wv.rest, p, 0, W - p, H, p, 0, W - p, H);
         if (p > 0) g.drawImage(wv.lit, 0, 0, p, H, 0, 0, p, H);
       }
-      lanes.forEach((l, k) => {
+      if (mode === 'mix') lanes.forEach((l, k) => {
         const g = l.cv.getContext('2d'), W = l.cv.width, H = l.cv.height, px = (s) => (s / song.duration) * W, p = Math.round(px(pos)), pic = l.pic;
         if (!W || !pic) return;
         g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H);
@@ -178,6 +194,7 @@
       ruler.setAttribute('aria-valuemax', Math.round(dur));
       if (!drag || !drag.hit) placeHit();
       if (!draft) controls();
+      if (panels[mode]) panels[mode].show(draft);
       box.classList.toggle('draft', !!draft);
       ui.poke();
     }
@@ -249,7 +266,8 @@
     const remix = () => { controls(); lanes.forEach(paint); wv.mark = null; ui.poke(); };
     const setMix = (fn) => { const m = M.cleanMix(mix); fn(m); mix = m; remix(); o.onMix(m); };
     box.addEventListener('click', (e) => {
-      const b = e.target.closest('[data-t], [data-s], [data-l], [data-b]'); if (!b || !song) return;
+      const b = e.target.closest('[data-t], [data-s], [data-l], [data-b], [data-mode]'); if (!b || !song || b === box) return;
+      if (b.dataset.mode) { setMode(b.dataset.mode); return; }
       if (b.dataset.b) { flipBox(lanes.find((l) => l.row.contains(b)), +b.dataset.b); return; }
       const lh = b.closest('.lane-h'), p = lh && lh.dataset.p, d = b.dataset;
       if (d.t === 'play') o.onPlay(); else if (d.t === 'vol') ui.volume(b); else if (d.t === 'loop') { if (live()) now.setLoop(now.loop === 'off' ? 'track' : 'off'); } else if (d.t === 'mute') setMix((m) => { m.muted[p] = !m.muted[p]; if (m.solo) m.solo = null; }); else if (d.t === 'solo') setMix((m) => { m.solo = m.solo === p ? null : p; }); else if (d.t === 'take') o.onTake(p, TAKES[p]);
@@ -261,7 +279,7 @@
     box.addEventListener('pointerdown', (e) => {
       if (!song || e.button) return;
       if (e.target.closest('.hit')) { drag = { hit: true, moved: false, from: xOf(e), at: peakTime() }; hit.setPointerCapture(e.pointerId); hit.classList.add('drag'); e.preventDefault(); return; }
-      if (e.target.closest('.lane, .ticks, .film, .wave') && !e.target.closest('button')) { drag = { seek: true }; box.setPointerCapture(e.pointerId); ghost = M.clamp(xOf(e), 0, width); ui.poke(); }
+      if (e.target.closest('.lane, .ticks, .film, .wave, .fx-map') && !e.target.closest('button')) { drag = { seek: true }; box.setPointerCapture(e.pointerId); ghost = M.clamp(xOf(e), 0, width); ui.poke(); }
     });
     box.addEventListener('pointermove', (e) => {
       if (!song) return;
@@ -274,7 +292,7 @@
         drag.now = Math.round(s * 10) / 10; placeHit(drag.now); o.onHit(drag.now, false);
         return;
       }
-      const inside = (e.target.closest('.lane, .ticks, .film, .wave') && !e.target.closest('button')) || (drag && drag.seek);
+      const inside = (e.target.closest('.lane, .ticks, .film, .wave, .fx-map') && !e.target.closest('button')) || (drag && drag.seek);
       ghost = inside && (e.pointerType === 'mouse' || drag) ? M.clamp(x, 0, width) : -1;
       if (ghost >= 0) ghostEl.dataset.t = M.fmtTenths(S(ghost));
       if (drag && drag.seek && o.onScrub) o.onScrub(S(ghost));
@@ -297,13 +315,18 @@
       if (!side) for (let j = k + (e.key === 'ArrowDown' ? 1 : -1); lanes[j] && !to; j += e.key === 'ArrowDown' ? 1 : -1) to = $$('.bm', lanes[j].row).reduce((a, b) => (a && Math.abs(a.dataset.b - e.target.dataset.b) <= Math.abs(b.dataset.b - e.target.dataset.b) ? a : b), null);
       e.preventDefault(); e.stopPropagation(); if (to) reach(to);
     });
+    $('.tl-tabs', box).addEventListener('keydown', (e) => { // the arrow keys go from tab to tab
+      const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key], all = Object.keys(MODES); if (!d) return;
+      e.preventDefault(); e.stopPropagation(); setMode(all[(all.indexOf(mode) + d + all.length) % all.length]); $('.tl-tabs [aria-selected=true]', box).focus();
+    });
     const keys = (e, get, put, big) => { const d = { ArrowLeft: -1, ArrowRight: 1, ArrowDown: -1, ArrowUp: 1 }[e.key]; if (d && song) { e.preventDefault(); e.stopPropagation(); put(get() + d * (e.shiftKey ? big : big / 5)); } };
     ruler.addEventListener('keydown', (e) => keys(e, () => (live() ? player.position() : 0), (s) => o.onSeek(M.clamp(s, 0, song.duration - 0.1)), 10));
     hit.addEventListener('keydown', (e) => keys(e, peakTime, (s) => { s = Math.round(M.clamp(s, 3, M.lastHit(song.duration)) * 10) / 10; placeHit(s); o.onHit(s, true); }, 1));
     ['state', 'loop', 'track', 'volume'].forEach((ev) => now.on(ev, state));
-    new ResizeObserver(() => { const l = $('.lane', box), w = l.clientWidth, h = l.clientHeight; if (w && (Math.abs(w - width) > 0.5 || h !== tall)) { width = w; tall = h; layout(); if (song) show(song, t, mix); } }).observe(box);
+    setMode(mode);
+    new ResizeObserver(() => { const w = waveBox.clientWidth, h = mode === 'mix' ? $('.lane', box).clientHeight : waveBox.clientHeight; if (w && (Math.abs(w - width) > 0.5 || h !== tall)) { width = w; tall = h; layout(); if (song) show(song, t, mix); } }).observe(box);
     ui.painters.add(frame);
-    return { show, setMix(m) { mix = m; remix(); }, toggle(p) { setMix((m) => { m.muted[p] = !m.muted[p]; m.solo = null; }); }, film, sections: () => secs, peakTime, resetHit: placeHit, get song() { return song; } };
+    return { show, setMix(m) { mix = m; remix(); if (mode === 'fx' && song) panels.fx.show(); }, fx: panels.fx, toggle(p) { setMix((m) => { m.muted[p] = !m.muted[p]; m.solo = null; }); }, film, setMode, get mode() { return mode; }, sections: () => secs, peakTime, resetHit: placeHit, get song() { return song; } };
   }
   MG.timeline = timeline; MG.timeline.sectionsOf = sectionsOf; MG.timeline.leadOf = leadOf; MG.timeline.TAKES = TAKES;
 })();

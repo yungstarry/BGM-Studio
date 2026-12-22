@@ -20,9 +20,12 @@
     let t = 0;
     const off = () => { clearTimeout(t); el.classList.add('out'); setTimeout(() => el.remove(), 180); }, later = (ms) => { clearTimeout(t); t = setTimeout(off, ms); };
     if (o.act) $('button', el).addEventListener('click', () => { off(); o.act.fn(); });
-    if (!o.stay) later(o.act ? 6000 : 3200);
+    if (!o.stay) { later(o.act ? 6000 : 3200); el.addEventListener('click', off); el.dataset.brief = 1; }
     return { set(text, frac) { $('span', el).textContent = text; if (frac != null) el.style.setProperty('--p', frac); }, done(text) { $('span', el).textContent = text; el.style.removeProperty('--p'); later(3200); }, off };
   }
+
+  /** Takes away what has been said, so that it doesn't cover what comes next. Running downloads stay. */
+  toast.clear = () => $$('#toasts [data-brief]').forEach((x) => x.remove());
 
   // ------------------------------------------------------------------ popovers and menus (sheets from the bottom on phones)
   let pop = null;
@@ -193,8 +196,8 @@
   }
   const KINDS = { wav: 'WAV', studio: 'studio WAV', stems: 'instrument files', cuts: 'cut-downs' };
   const making = new Set();
-  /** Makes the files of a track and saves them, showing progress. share: hand them to another app instead. */
-  async function download(t, kind = 'wav', share) {
+  /** Makes the files of a track and saves them, showing progress. toApp: hand them to another app instead. */
+  async function download(t, kind = 'wav', toApp) {
     const key = t.id + kind;
     if (making.has(key)) return;
     const mix = now.is(t.id) ? now.mix : M.lib.mixOf(t.id);
@@ -203,7 +206,7 @@
     const m = toast(`Making the ${KINDS[kind]} of ${t.name}`, { stay: true });
     try {
       const files = await M.filesOf(t, kind, mix, (p) => m.set(`Making the ${KINDS[kind]} of ${t.name}`, p));
-      if (share) { await navigator.share({ files: files.map((f) => new File([f.blob], f.name, { type: 'audio/wav' })), title: t.name }); m.off(); } else { const where = await M.saveFiles(files); m.done(files.length > 1 ? `${files.length} files saved to ${where}` : `Saved to ${where}`); }
+      if (toApp) { await share(files, t.name); m.off(); } else { const where = await M.saveFiles(files); m.done(files.length > 1 ? `${files.length} files saved to ${where}` : `Saved to ${where}`); }
       M.lib.downloadedNow(t);
     } catch (e) {
       if (e.name === 'AbortError') m.off(); else { console.error(e); m.done(navigator.onLine === false ? 'You’re offline, and this track’s instruments aren’t on this device yet.' : 'That didn’t work. Check your connection and try again.'); }
@@ -226,16 +229,18 @@
     } catch (e) { if (e.name !== 'AbortError') console.error(e); m.done(`${n} of ${list.length} saved. Check your connection, then try again.`); } finally { making.delete('all'); }
   }
   const canShare = (() => { try { return M.TOUCH && !!navigator.canShare && navigator.canShare({ files: [new File([new Blob(['x'])], 'x.wav', { type: 'audio/wav' })] }); } catch (e) { return false; } })();
+  /** Hands a finished file to another app. */
+  const share = (list, title) => navigator.share({ files: list.map((f) => new File([f.blob], f.name, { type: 'audio/wav' })), title });
   const files = (t) => [
     { label: 'WAV', hint: 'Your mix, ready for any editor', icon: 'download', act: () => download(t, 'wav') },
     { label: 'Studio WAV', hint: '24-bit, 48 kHz', icon: 'video', act: () => download(t, 'studio') },
-    { label: 'Each instrument on its own', hint: 'Up to 5 WAV files', icon: 'create', act: () => download(t, 'stems') },
+    { label: 'Each instrument on its own', hint: (now.is(t.id) ? now.mix : M.lib.mixOf(t.id)).fx.length ? 'Up to 5 WAV files, and one with the effects' : 'Up to 5 WAV files', icon: 'create', act: () => download(t, 'stems') },
     { label: 'Short versions', hint: '0:15, 0:30 and 1:00, each with an ending', icon: 'scissors', act: () => download(t, 'cuts') },
     canShare && { label: 'Share…', hint: 'Send it to another app', icon: 'share', act: () => download(t, 'wav', true) },
   ];
   async function copyCode(t) {
     const code = M.codeOf(t.settings, now.is(t.id) ? now.mix : M.lib.mixOf(t.id)), url = /^https?:/.test(location.protocol) ? location.origin + location.pathname + '#' + code : code;
-    try { await navigator.clipboard.writeText(url); toast(url === code ? 'Track code copied' : 'Link copied. It opens this exact track on any device.'); } catch (e) { ask('Copy this track code', { value: url, ok: 'Done', max: 400 }); }
+    try { await navigator.clipboard.writeText(url); toast(url === code ? 'Track code copied' : 'Link copied. It opens this exact track on any device.'); } catch (e) { ask('Copy this track code', { value: url, ok: 'Done', max: 4000 }); }
   }
   const edit = (t) => { MG.studio.open(t); go('create'); };
   const similar = (t) => go('discover?like=' + encodeURIComponent(M.codeOf(t.settings)), { top: true });
@@ -243,6 +248,7 @@
   /** The full menu of a track. o.more: extra entries for one page. */
   const trackMenu = (anchor, t, o = {}) => menu(anchor, [
     here.page !== 'create' && { label: 'Edit in Create', icon: 'edit', act: () => edit(t) },
+    { label: 'Turn into…', hint: 'The same tune in another style', icon: 'turn', act: () => MG.studio.turn(t) },
     { label: M.lib.isSaved(t.id) ? 'Remove from library' : 'Save to library', icon: M.lib.isSaved(t.id) ? 'hearted' : 'heart', act: () => heart(t) },
     { label: 'Add to collection…', icon: 'collection', act: () => collect(t, anchor) },
     { label: 'Find similar tracks', icon: 'similar', act: () => similar(t) },
@@ -394,16 +400,17 @@
       <h3>Two rules to keep it that way</h3>
       <ul><li>Don’t register these tracks with a music distributor or Content ID. That is how other people’s videos get claimed.</li><li>Keep the track’s link in your notes. It recreates the track, so you can always show how you made it.</li></ul>`, { cls: 'about' });
   }
-  const KEYS = [['Space', 'Play or pause'], ['← →', 'Back or forward 5 seconds'], ['N', 'Next track'], ['P', 'Previous track'], ['L', 'Loop'], ['M', 'Mute'], ['S', 'Save to library'], ['E', 'Edit in Create'], ['/', 'Search'], ['C', 'Compose a new track'], ['1 to 5', 'Instruments on or off, in Create'], ['Ctrl Z', 'Undo the last change, in Create'], ['Ctrl V', 'Use a picture of a song you copied'], ['?', 'This list']];
+  const KEYS = [['Space', 'Play or pause'], ['← →', 'Back or forward 5 seconds'], ['N', 'Next track'], ['P', 'Previous track'], ['L', 'Loop'], ['M', 'Mute'], ['S', 'Save to library'], ['E', 'Edit in Create'], ['T', 'Turn it into another style'], ['/', 'Search'], ['C', 'Compose a new track'], ['1 to 5', 'Instruments on or off, in Create'], ['V', 'New version of a sound effect'], ['Ctrl Z', 'Undo the last change, in Create'], ['Ctrl V', 'Use a picture of a song you copied'], ['?', 'This list']];
   function shortcuts() { dialog(`<h2>Keyboard shortcuts</h2><dl class="keys">${KEYS.map(([k, v]) => `<dt>${k.split(' ').map((x) => (x === 'to' ? x : `<kbd>${esc(x)}</kbd>`)).join(' ')}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`, { cls: 'small' }); }
   addEventListener('keydown', (e) => {
-    if (e.defaultPrevented || e.target.closest('input, textarea, select, [contenteditable]') || (e.target.closest('dialog') && !e.target.closest('.full')) || pop) return;
+    const plain = e.target.matches('input[type=range]') ? !/^(Arrow|Page|Home|End)/.test(e.key) : e.target.matches('input[type=checkbox], input[type=radio]') && e.code !== 'Space' && !/^Arrow/.test(e.key); // a slider that was just moved takes no letters
+    if (e.defaultPrevented || (!plain && e.target.closest('input, textarea, select, [contenteditable]')) || (e.target.closest('dialog') && !e.target.closest('.full')) || pop) return;
     const k = e.key.toLowerCase(), t = now.track;
     if (e.code === 'Space' && e.target.closest('button, a, [role=slider]') && !e.target.closest('[data-do=play], .scrub') && e.target.matches(':focus-visible')) return; // someone is working with the keyboard: the button gets it
     if (pages[here.page].key && pages[here.page].key(e, k)) { e.preventDefault(); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'Space') { if (t) { e.preventDefault(); player.unlock(); player.toggle(); } return; }
-    const fn = { '/': () => { go('discover'); setTimeout(() => $('#q').focus(), 30); }, '?': shortcuts, c: () => { go('create'); MG.studio.compose(); }, m: mute }[k] || (t && { arrowleft: () => player.seek(player.position() - 5), arrowright: () => player.seek(player.position() + 5), n: () => now.step(1), p: () => now.step(-1), l: cycleLoop, s: () => heart(t), e: () => edit(t) }[k]);
+    const fn = { '/': () => { go('discover'); setTimeout(() => $('#q').focus(), 30); }, '?': shortcuts, c: () => { go('create'); MG.studio.compose(); }, m: mute }[k] || (t && { arrowleft: () => player.seek(player.position() - 5), arrowright: () => player.seek(player.position() + 5), n: () => now.step(1), p: () => now.step(-1), l: cycleLoop, s: () => heart(t), e: () => edit(t), t: () => MG.studio.turn(t) }[k]);
     if (fn) { e.preventDefault(); fn(); }
   });
 
@@ -413,7 +420,7 @@
     const fits = (text, w) => { pen.font = 'normal 640 10px Archivo, sans-serif'; pen.font = WIDTHS[w][0] + ' 640 10px Archivo, sans-serif'; return pen.measureText(text.toUpperCase()).width + text.length * 0.35 <= room ? { text, wide: WIDTHS[w][1] } : null; };
     return (extra && fits(name + extra, 0)) || fits(name, 0) || fits(name, 1) || (name === 'Instrumental' ? fits('Instr.', 0) || fits('Instr.', 1) || fits('Instr.', 2) : fits(name, 2)) || { text: '', wide: '' };
   }
-  MG.ui = { fitName, $, $$, esc, toast, popover, closePop, menu, dialog, confirm, ask, painters, poke, scrubber, go, narrow, heart, collect, newCollection, download, downloadAll, files, copyCode, edit, similar, rename, trackMenu, tone, playIcon, about, volume, get here() { return here; }, title };
+  MG.ui = { fitName, $, $$, esc, toast, popover, closePop, menu, dialog, confirm, ask, painters, poke, scrubber, go, narrow, heart, collect, newCollection, download, downloadAll, files, share, canShare, copyCode, edit, similar, rename, trackMenu, tone, playIcon, about, volume, get here() { return here; }, title };
   /** Called once every page has been set up. */
   MG.start = function (list) {
     Object.assign(pages, list);

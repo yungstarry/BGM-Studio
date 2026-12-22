@@ -13,12 +13,14 @@
     return h >>> 0;
   }
   function mulberry32(a) {
-    return function () {
+    const next = function () {
       a = (a + 0x6d2b79f5) | 0;
       let t = Math.imul(a ^ (a >>> 15), 1 | a);
       t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
+    next.where = () => a; next.go = (x) => { a = x; };
+    return next;
   }
   class RNG {
     constructor(seed, label) {
@@ -36,6 +38,19 @@
     }
   }
   MG.RNG = RNG;
+  MG.luck = { hashStr, mulberry32, RNG }; // for the background worker that makes sound effects
+  /** A song that is changed in one place stays the same everywhere else: it is written twice. The first time notes how far every
+      random stream was at each bar, the second time picks each bar up from there. */
+  MG.Marks = class {
+    constructor() { this.seen = new Map(); this.again = false; }
+    at(r, key) { if (!this.again) this.seen.set(key, r._r.where()); else if (this.seen.has(key)) r._r.go(this.seen.get(key)); }
+    /** One draw that belongs to a certain note. */
+    luck(r, key) { return this.keep(key, r.float()); }
+    /** A value that belongs to one place: as it was the first time. */
+    keep(key, x) { if (!this.again) this.seen.set(key, x); return this.seen.has(key) ? this.seen.get(key) : x; }
+    /** Something drawn once for the whole song, in the bar that needs it first: the same bar draws again, so what follows stays. */
+    once(key, b, draw) { const had = this.seen.get(key); if (!had) { const x = draw(); this.seen.set(key, { b, x }); return x; } if (this.again && had.b === b) draw(); return had.x; }
+  };
 
   // ---------- Music theory ----------
   const MODES = {

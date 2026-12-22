@@ -15,6 +15,7 @@
   <meta name="apple-mobile-web-app-title" content="BGM Studio">
   <link rel="stylesheet" href="css/fonts.css">
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/effects.css">
 </head>
 <body>
   <a class="skip" href="#main">Skip to the page</a>
@@ -27,6 +28,7 @@
     <nav aria-label="Pages">
       <a data-nav="discover" href="#/discover" aria-label="Discover" title="Discover"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg><span>Discover</span></a>
       <a data-nav="create" href="#/create" aria-label="Create" title="Create"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h7M8 12h9M13 17h7"/></svg><span>Create</span></a>
+      <a data-nav="effects" href="#/effects" aria-label="Effects" title="Effects"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5v3M7.5 5v14M11 8.5v7M14.5 10v4M18 11.2v1.6M21 11.7v.6"/></svg><span>Effects</span></a>
       <a data-nav="library" href="#/library/saved" aria-label="Library" title="Library"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5v15M9.5 4.5v15M14 5l5.5 14"/></svg><span>Library</span></a>
     </nav>
     <section class="side-cols" aria-label="Collections">
@@ -43,6 +45,7 @@
   <main id="main" tabindex="-1">
     <section class="page" id="p-discover" aria-label="Discover" hidden></section>
     <section class="page" id="p-create" aria-label="Create" hidden></section>
+    <section class="page" id="p-effects" aria-label="Effects" hidden></section>
     <section class="page" id="p-library" aria-label="Library" hidden></section>
   </main>
 
@@ -70,6 +73,7 @@
   <nav class="tabs" id="tabs" aria-label="Pages">
     <a data-nav="discover" href="#/discover"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg>Discover</a>
     <a data-nav="create" href="#/create"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h7M8 12h9M13 17h7"/></svg>Create</a>
+    <a data-nav="effects" href="#/effects"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5v3M7.5 5v14M11 8.5v7M14.5 10v4M18 11.2v1.6M21 11.7v.6"/></svg>Effects</a>
     <a data-nav="library" href="#/library/saved"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5v15M9.5 4.5v15M14 5l5.5 14"/></svg>Library</a>
   </nav>
 
@@ -83,12 +87,19 @@
   <script src="js/sampler.js"></script>
   <script src="js/audio-out.js"></script>
   <script src="js/forms.js"></script>
-<script src="js/cine-layers.js"></script>
+  <script src="js/cine-layers.js"></script>
   <script src="js/cine-compose.js"></script>
   <script src="js/band-compose.js"></script>
   <script src="js/names.js"></script>
+  <script src="js/theme.js"></script>
   <script src="js/cine-synth.js"></script>
   <script src="js/cine-render.js"></script>
+  <script src="js/fx-synth.js"></script>
+  <script src="js/fx-kinds.js"></script>
+  <script src="js/fx-more.js"></script>
+  <script src="js/fx-looks.js"></script>
+  <script src="js/fx-desk.js"></script>
+  <script src="js/fx-song.js"></script>
   <script src="js/tape.js"></script>
   <script src="js/player.js"></script>
   <!-- the interface -->
@@ -102,11 +113,15 @@
   <script src="js/rows.js"></script>
   <script src="js/discover.js"></script>
   <script src="js/library.js"></script>
+  <script src="js/energy.js"></script>
+  <script src="js/fx-stage.js"></script>
+  <script src="js/effects.js"></script>
+  <script src="js/fx-panel.js"></script>
   <script src="js/timeline.js"></script>
   <script src="js/video.js"></script>
   <script src="js/picture.js"></script>
   <script src="js/blueprint.js"></script>
   <script src="js/studio.js"></script>
-  <script>MG.start({ discover: MG.discover, create: MG.studio, library: MG.library });</script>
+  <script>MG.start({ discover: MG.discover, create: MG.studio, effects: MG.effects, library: MG.library });</script>
 </body>
 </html>

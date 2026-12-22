@@ -309,7 +309,9 @@
 
   /** The extra layers. K is the composer's toolbox for the song being written. */
   function layers(K) {
-    const { cx, R, segs, sections, segAt, Iat, add, D, tb, bpb, beats, bars, meter, dyn, leadOf, barSec, pal, keyPc, minor, sig, again } = K;
+    const { cx, R, segs, sections, segAt, Iat, add, D, tb, bpb, beats, bars, meter, dyn, leadOf, barSec, pal, keyPc, minor, sig, again, more, force, opens, closes, climbs, after, mark } = K;
+    /** The stretches of a section in which an energy curve stays level: first beat, last beat, strength. Without a curve it is all one. */
+    const stretches = (s) => { const out = []; for (let k = 0; k < s.bars; k++) { const b = (s.start + k) * bpb; if (!k || more(b) !== more(b - bpb)) out.push([b, 0, force(s, b)]); out[out.length - 1][1] = b + bpb; } return out; };
     const L = cx.L || {}, r0 = R('layers');
     // every layer decides from its own stream whether this track uses it
     const use = (k) => L[k] && R('use/' + k, k === 'pad' || k === 'tolls' ? 'extras' : '').chance(L[k].p == null ? 1 : L[k].p) ? L[k] : null;
@@ -332,6 +334,7 @@
           if (!c.on || (I < 0.3 && sub === 0.25 && i % 2)) continue;
           const pool = [], pcs = [g.triad[0], g.triad[2], g.triad[0], g.pcs[3] != null ? g.pcs[3] : g.triad[1], g.triad[1], g.triad[2]];
           let m = base + oct; for (const pc of pcs) { m = near(pc, m); pool.push(m); m++; }
+          mark(r, 'seq' + gain + '/' + i);
           add('chords', inst, b, b + sub * 0.95, Math.min(pool[c.c], 92), sq.g * gain * (0.42 + 0.5 * I) * c.a, { br: I < 0.35 ? 0 : I < 0.68 ? 1 : 2, dt: inst === 'seq' ? 0 : r.gauss() * 0.005, div: pan });
         }
       };
@@ -367,10 +370,12 @@
     const drWay = again.bass && drPart === 'bass' ? R('drone', 'bass').pick(['fifth', 'swells', 'both']) : ''; // other takes of a drone that is the bass
     if (dr) for (const s of sections) {
       const m = near(mod12(keyPc + s.shift), 33), g = dr.g * (s.type === 'B' ? 0.8 : 1);
-      if (drWay === 'swells' || drWay === 'both') for (let k = 0; k < s.bars; k += 4) add(drPart, 'drone', (s.start + k) * bpb, Math.min(endOf(s), (s.start + k + 4) * bpb), m, g * (0.55 + 0.45 * s.I), { atk: 1.2, over: 1.2 });
-      else add(drPart, 'drone', s.start * bpb, endOf(s), m, g * (0.55 + 0.45 * s.I), { atk: 2.2, over: 1.6 });
-      if (drWay === 'fifth' || drWay === 'both') add(drPart, 'drone', s.start * bpb, endOf(s), m + 7, g * 0.45 * (0.5 + 0.5 * s.I), { atk: 3.4, over: 1.6 });
-      if (s.I > 0.4) add(drPart, 'drone', s.start * bpb, endOf(s), m + 12, g * 0.6 * (0.5 + 0.5 * s.I), { atk: 3, over: 1.6 });
+      for (const [b0, b1, I] of stretches(s)) {
+        if (drWay === 'swells' || drWay === 'both') for (let b = b0; b < b1; b += 4 * bpb) add(drPart, 'drone', b, Math.min(b1, b + 4 * bpb), m, g * (0.55 + 0.45 * I), { atk: 1.2, over: 1.2 });
+        else add(drPart, 'drone', b0, b1, m, g * (0.55 + 0.45 * I), { atk: 2.2, over: 1.6 });
+        if (drWay === 'fifth' || drWay === 'both') add(drPart, 'drone', b0, b1, m + 7, g * 0.45 * (0.5 + 0.5 * I), { atk: 3.4, over: 1.6 });
+        if (I > 0.4) add(drPart, 'drone', b0, b1, m + 12, g * 0.6 * (0.5 + 0.5 * I), { atk: 3, over: 1.6 });
+      }
     }
 
     // ---------------- held chords: synth pad, organ or choir
@@ -409,7 +414,8 @@
     if (cx.bass === 'upright' || cx.bass === 'pizz') {
       const walk = cx.swing ? rB.pick(['walk', 'walk', 'two']) : 'two', inst = cx.bass === 'pizz' && rB.chance(0.5) ? 'c_pizz' : 'upright', lo = inst === 'c_pizz' ? 36 : 28;
       for (const g of segs) {
-        const s = g.sec, nx = segs[g.i + 1], I = Iat(g.b);
+        const s = g.sec, nx = after(g), I = Iat(g.b);
+        mark(rB, 'walk' + g.b);
         if (I < 0.14 || (s.type === 'intro' && I < 0.2)) continue;
         let m = near(g.root, lo + (g.i % 2 ? 2 : 0)); if (m > lo + 14) m -= 12;
         const busy = walk === 'walk' && I > 0.3 && s.type !== 'C' && meter === 4, step = busy ? 1 : meter === 4 ? 2 : meter === 6 ? 1.5 : 3;
@@ -435,7 +441,8 @@
       const pat = [0, 1].map(() => [0, ...r.pick([[roles.sync[0], roles.sync[2]], [roles.sync[1]], [roles.sync[1], roles.sync[3]], [roles.sync[0]]])]);
       for (let k = 0; k < bars; k++) {
         const b0 = k * bpb, I = Iat(b0), s = segAt(b0).sec;
-        if (I < st.th || (s.type !== 'B' && !(s.flat && (s.tag === 'I' || s.way === 'riff')))) continue;
+        mark(r, 'stab' + k);
+        if (I < st.th || (s.type !== 'B' && !(s.flat && (s.tag === 'I' || s.way === 'riff')) && !(more(b0) > 0 && I > 0.72))) continue;
         for (const q of pat[k % 2]) {
           const b = b0 + q * unit, g = segAt(b), v = st.g * (0.35 + 0.55 * I) * (q ? 0.86 : 1);
           [near(g.root, 41), near(g.root, 53), ...voiced(g, 64, 3)].forEach((m) => add('chords', 'c_stac', b, b + 0.4, m, v, { dt: r.gauss() * 0.005 }));
@@ -446,17 +453,19 @@
     // ---------------- the big low blast of film trailers
     const br = use('braam');
     if (br) for (const s of sections) {
-      if (s.I < br.th || s.type !== 'B') continue;
-      for (let k = 0; k < s.bars; k += 4) { const b = (s.start + k) * bpb, g = segAt(b); add('bass', 'braam', b, b + bpb * 1.6, near(g.root, 33), 0.62 * s.I * (k ? 0.8 : 1), {}); }
+      if (s.tag === 'Z') continue;
+      for (let k = 0; k < s.bars; k += 4) { const b = (s.start + k) * bpb, g = segAt(b), I = force(s, b); if (I < br.th || (s.type !== 'B' && !(more(b) > 0 && I > 0.75))) continue; add('bass', 'braam', b, b + bpb * 1.6, near(g.root, 33), 0.62 * I * (k ? 0.8 : 1), {}); }
+      for (const c of climbs) if (c.s === s && (c.b / bpb - s.start) % 4 && c.up >= 0.25 && force(s, c.b) >= Math.max(br.th, 0.7)) add('bass', 'braam', c.b, c.b + bpb * 1.6, near(segAt(c.b).root, 33), 0.62 * force(s, c.b), {});
     }
 
     // ---------------- rushing scales that lead into a big moment
     if (use('runs')) for (const s of sections) {
       const gap = sections[s.index - 1] && sections[s.index - 1].tag === 'Z' ? sections[s.index - 1] : null, p = sections[s.index - (gap ? 2 : 1)]; // before a pause they run up to the pause
-      if (!p || s.I < 0.55 || s.I < p.I + 0.05) continue;
+      mark(r0, 'run' + s.index); const sI = opens(s);
+      if (!p || sI < 0.55 || sI < closes(p) + 0.05) continue;
       const b1 = (gap || s).start * bpb, span = meter === 4 ? 2 : 1.5, sub = K.bpm > 112 ? 0.5 : 0.25, n = Math.round(span / sub), g = segAt(b1 - 0.1), notes = [];
       for (let m = near(segAt(b1).triad[r0.int(0, 2)], 79) - 1; notes.length < n; m--) if (g.scale.includes(mod12(m))) notes.unshift(m);
-      notes.forEach((m, i) => { const b = b1 - span + i * sub, v = 0.32 + 0.4 * s.I * (i / n); add('chords', 'c_spic', b, b + sub, m, v, { keep: true }); add('chords', 'c_spic', b, b + sub, m - 12, v * 0.8, { keep: true }); });
+      notes.forEach((m, i) => { const b = b1 - span + i * sub, v = 0.32 + 0.4 * sI * (i / n); add('chords', 'c_spic', b, b + sub, m, v, { keep: true }); add('chords', 'c_spic', b, b + sub, m - 12, v * 0.8, { keep: true }); });
     }
 
     // ---------------- horror: rubbing semitones, bowed metal, single low piano notes
@@ -464,15 +473,16 @@
     if (cl) {
       const r = R('cluster', 'chords');
       for (const s of sections) for (let k = 0; k < s.bars; k += 2) {
-        if (s.I < cl.th || r.chance(0.3)) continue;
-        const b = (s.start + k) * bpb, len = Math.min(2, s.bars - k) * bpb, g = segAt(b), m0 = near(g.pcs[r.int(0, 2)], r.pick([68, 74, 79]));
+        const b = (s.start + k) * bpb, I = force(s, b); mark(r, 'cluster' + b);
+        if (I < cl.th || r.chance(0.3)) continue;
+        const len = Math.min(2, s.bars - k) * bpb, g = segAt(b), m0 = near(g.pcs[r.int(0, 2)], r.pick([68, 74, 79]));
         [0, 1, r.pick([2, 6])].forEach((d, i) => add('chords', 'c_trem', b, b + len, m0 + d, cl.g * (0.35 + 0.6 * Iat(b)), { keep: true, atk: len * 0.2, over: 0.4, x: [[0, 0.5], [0.8, 1.15], [1, 0.4]], div: i % 2 }));
-        if (r.chance(0.35)) D('bowcym', b, 0.4 + 0.3 * s.I);
+        if (r.chance(0.35)) D('bowcym', b, 0.4 + 0.3 * I);
       }
     }
     if (use('lowpiano')) { const r = R('lowpiano', 'chords'); for (let k = 0; k < bars; k += r.pick([2, 4, 3])) { const b = k * bpb, g = segAt(b); [near(g.root, 24), near(g.root, 36)].forEach((m) => add('chords', 'c_piano', b, b + bpb * 1.5, m, 0.4 + 0.35 * Iat(b), { ring: 3 })); } }
     // slow bell strokes
-    if (use('tolls')) sections.forEach((s) => { if (s.type === 'outro' || s.I < 0.15) return; for (let k = 0; k < s.bars; k += 4) { const b = (s.start + k) * bpb; add('extras', 'c_bells', b, b + 4, near(segAt(b).root, 60), 0.3 + 0.3 * s.I, { ring: 4 }); } });
+    if (use('tolls')) sections.forEach((s) => { if (s.type === 'outro') return; for (let k = 0; k < s.bars; k += 4) { const b = (s.start + k) * bpb, I = force(s, b); if (I >= 0.15) add('extras', 'c_bells', b, b + 4, near(segAt(b).root, 60), 0.3 + 0.3 * I, { ring: 4 }); } });
 
     // ---------------- drum kit
     const kitName = R('kit').pick(cx.kit || ['none']);
@@ -485,9 +495,10 @@
     for (let k = 0; k < bars; k++) {
       const b0 = k * bpb, I = Iat(b0), s = segAt(b0 + 0.01).sec, inS = k - s.start, nx = sections[s.index + 1];
       if (s.type === 'outro' && inS >= s.bars - 1) continue;
-      const hush = inS === s.bars - 1 && nx && nx.I > s.I + 0.12 && pal.breath;
+      const hush = inS === s.bars - 1 && nx && opens(nx) > closes(s) + 0.12 && pal.breath;
       const turn = inS % 4 === 3; // every fourth bar answers the three before it
       for (const x of voices) {
+        mark(rK, 'kit' + k + '/' + voices.indexOf(x));
         if (I < x.th) continue;
         if (x.inst === 'heart') { const u = meter === 6 ? 1.5 : meter === 3 ? 3 : 2; for (let b = b0; b < b0 + bpb - 0.01; b += u) { if (turn && b > b0 + 0.01) break; D('skick', b, x.v * (0.35 + 0.5 * I)); D('skick', b + 0.3 / K.beatSec, x.v * (0.22 + 0.4 * I)); } continue; }
         const extra = x.pools[inS % 2].slice(0, Math.round(lerp(x.lo, x.hi, clamp((I - x.th) / (1 - x.th), 0, 1))));
@@ -510,7 +521,7 @@
   const LOWD = new Set(['gran', 'giant', 'tom', 'skick', 'frame', 'timp', 'darlo']), HIGHD = new Set(['shat', 'shake', 'tick', 'tamb', 'ride', 'cym', 'sleigh', 'bowcym']);
   /** Goes over the finished score: fewer chord instruments at a time, none in the melody's way, no rubbing notes. */
   function arrange(K) {
-    const { ev, line, tb, segAt, sections, cx, R, beats, accInst } = K, r = R('arrange');
+    const { ev, line, tb, segAt, sections, cx, R, beats, accInst, drawn, force, marks } = K, r = R('arrange');
     const end = tb(beats) - 0.02, mel = line.map((n) => ({ a: tb(n.b), z: tb(n.b + n.d), m: n.m }));
     const beatOf = (t) => { let lo = 0, hi = beats; for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (tb(m) <= t) lo = m; else hi = m; } return lo; };
     const groupOf = (e) => (e.inst === accInst ? 'acc' : GROUP[e.inst] || 'seq');
@@ -521,10 +532,18 @@
     const dead = new Set();
     sections.forEach((s, i) => {
       const a = i ? s.time - 0.06 : -1, z = i + 1 < sections.length ? sections[i + 1].time - 0.06 : end;
-      const here = ev.filter((e) => e.part === 'chords' && !e.keep && e.t >= a && e.t < z), n = {};
-      for (const e of here) n[groupOf(e)] = 1;
-      const max = s.I < 0.4 ? 2 : s.I < 0.78 ? 3 : 4, cast = new Set(order.filter((g) => n[g]).slice(0, max));
-      for (const e of here) if (!cast.has(groupOf(e))) dead.add(e);
+      const here = ev.filter((e) => e.part === 'chords' && !e.keep && e.t >= a && e.t < z);
+      const seats = (I) => (I < 0.4 ? 2 : I < 0.78 ? 3 : 4), of = (list) => { const n = {}; for (const e of list) n[groupOf(e)] = 1; return n; };
+      const mine = order.filter((g) => of(here)[g]).slice(0, seats(s.I)), cast = marks ? marks.keep('cast' + i, mine) : mine;
+      if (!drawn) { for (const e of here) if (!cast.includes(groupOf(e))) dead.add(e); return; }
+      // with an energy curve: bars that were left alone keep their players, stronger ones add some to them, weaker ones send some home
+      for (let k = 0, from = 0; k < s.bars; k++) {
+        const bar = s.start + k, d = drawn[bar]; if (k + 1 < s.bars && drawn[bar + 1] === d) continue;
+        const t0 = from ? tb((s.start + from) * K.bpb) - 0.06 : a, t1 = k + 1 < s.bars ? tb((bar + 1) * K.bpb) - 0.06 : z, now = here.filter((e) => e.t >= t0 && e.t < t1), n = of(now), max = seats(force(s, bar * K.bpb));
+        const who = !d ? cast : (d > 0 ? cast.concat(order.filter((g) => !cast.includes(g))) : order.filter((g) => cast.includes(g))).filter((g) => n[g]).slice(0, max);
+        for (const e of now) if (!who.includes(groupOf(e))) dead.add(e);
+        from = k + 1;
+      }
     });
     // 2. note by note, against the melody sounding at that moment
     for (const e of ev) {
@@ -545,7 +564,7 @@
       if (e.part !== 'chords') continue;
       e.v *= 1 - 0.14 * Math.min(1, share(() => true)); // a little softer whenever the tune is playing
       // the accompaniment answers the tune instead of striking with it
-      if (e.inst === accInst && e.d > 0 && over.some(([n]) => Math.abs(n.a - e.t) < 0.05)) { const b = beatOf(e.t + 0.02), q = b / K.bpb; if (Math.abs(q - Math.round(q)) > 0.04 && r.chance(0.5)) dead.add(e); }
+      if (e.inst === accInst && e.d > 0 && over.some(([n]) => Math.abs(n.a - e.t) < 0.05)) { const b = beatOf(e.t + 0.02), q = b / K.bpb; if (Math.abs(q - Math.round(q)) > 0.04 && (marks ? marks.luck(r, 'answers' + e.inst + e.t.toFixed(3) + e.m) < 0.5 : r.chance(0.5))) dead.add(e); }
     }
     // the texture sits under the tune, so it gives way sooner than the chords do
     // (the drone stays: the key note underneath is what makes darker scales sound dark)

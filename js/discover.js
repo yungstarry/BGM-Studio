@@ -121,6 +121,12 @@
 
   // ------------------------------------------------------------------ the list
   const chosen = () => KINDS.flatMap(([k]) => S[k].map((v) => [k, v]));
+  /** A search that means a sound effect, or that finds no music but is the name of one: the words for the Effects page. */
+  function heard(q, n) {
+    const asks = /\b(sfx|fx|(sound )?effects?)\b/i.test(q), bare = q.replace(/\b(sfx|fx|sound effects?|effects?)\b/gi, ' ').replace(/\s+/g, ' ').trim(), r = bare && MG.effects.find(bare); if (!r || !r.list.length) return asks && !bare ? 'boom' : '';
+    const name = MG.fx.KINDS[r.list[0]].name.toLowerCase().split(' '), one = bare.toLowerCase().split(' ').some((w) => w.length > 3 && name.some((x) => x === w || x + 's' === w));
+    return asks || (one && (!n || bare.split(' ').length === 1)) ? bare : '';
+  }
   function drawHead() {
     const picks = chosen(), d = asked && asked.d, like = asked && asked.like;
     $('.home', el).hidden = !isHome();
@@ -130,6 +136,7 @@
       $('.found h1', el).textContent = like ? `Similar to ${like.name}` : S.q || picks.length !== 1 ? count : picks[0][1];
       $('.found p', el).hidden = !like && !S.q && picks.length !== 1;
       $('.found p', el).textContent = like ? 'Closest first, in different styles' : S.q ? (said.length ? `Read as ${list(said)}. Best match first` : n ? 'Best match first' : 'Nothing by that name yet') : count;
+      const sound = S.q && !like && heard(S.q, n); $('.found .to-fx', el).hidden = !sound; if (sound) { $('.found .to-fx a', el).href = '#/effects?q=' + encodeURIComponent(sound); $('.found .to-fx a', el).textContent = `“${sound}” under Effects`; }
       $('.chips', el).innerHTML = (picks.length > 1 || S.q || like ? picks.map(([k, v]) => `<button data-k="${k}" data-v="${esc(v)}" title="Remove">${esc(v)}${icon('close')}</button>`).join('') + (picks.length > 1 ? '<button class="all" data-none>Clear all</button>' : '') : '');
       $('[data-new]', el).hidden = !S.q || !d || !(d.styles || d.said.length);
     }
@@ -249,7 +256,7 @@
         <section class="today"><div class="sec-h"><h2>Written today</h2><p>Six new tracks every day</p></div><div class="shelf"></div></section>
         <section class="browse"><div class="sec-h"><h2>Browse by</h2><div class="seg" role="tablist"></div></div><div class="tiles"></div></section>
       </div>
-      <div class="found" hidden><div><button class="back" data-back>${icon('left')}Discover</button><h1></h1><p></p></div><button class="btn main" data-new>${icon('create')}Compose one for this</button></div>
+      <div class="found" hidden><div><button class="back" data-back>${icon('left')}Discover</button><h1></h1><p></p><p class="to-fx" hidden>Looking for the sound itself? See <a href="#/effects"></a></p></div><button class="btn main" data-new>${icon('create')}Compose one for this</button></div>
       <div class="chips"></div>
       <div class="filters"><div class="left"></div><div class="right"><button class="fb fit" aria-haspopup="true"></button><button class="fb srt" aria-haspopup="true" aria-label="Sort"></button><button class="btn" data-more title="Write 6 new tracks that match">${icon('plus')}<span>6 new<i> tracks</i></span></button></div></div>
       <ol class="rows"></ol>

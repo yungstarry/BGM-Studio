@@ -136,6 +136,8 @@
   }
   const GTR = [40, 45, 50, 55, 59, 64], UKE = [60, 64, 67, 69];
 
+  /** How rich the chords of a family are. */
+  const colourOf = (fam) => { const all = fam.A.concat(fam.B).join(' ').split(/[ /]/), n = all.filter((c) => /[79]/.test(c.replace('add9', ''))).length / all.length; return fam.gen === '7' || n > 0.5 ? '7' : fam.gen === 'tri' || n < 0.12 && !fam.gen ? 'tri' : 'add'; };
   /** Chord colours for progressions the engine invents itself. */
   function dress(r, sym, how) {
     const minor = /^[b#]?[iv]+$/.test(sym);
@@ -206,12 +208,15 @@
     const SC = { major: 'ionian', minor: 'aeolian', dorian: 'dorian', mixolydian: 'mixolydian', lydian: 'lydian', phrygian: 'phrygian' };
     rA.pick(cx.arcs);
     let famId = rH.pick(cx.prog), keyPc = rA.int(0, 11);
-    const want = SC[settings.scale];
+    // the tune and the chords of another song, if this one was turned into this style (theme.js)
+    const th = settings.theme ? MG.THEME.view(settings.theme, { modes: cx.prog.map((p) => MG.BAND.PROGS[p].mode), want: SC[settings.scale], meters: [4], colour: colourOf(MG.BAND.PROGS[famId]), r: R('borrowed') }) : null;
+    const want = th ? th.mode : SC[settings.scale];
     if (want && MG.BAND.PROGS[famId].mode !== want) {
       const soft = /7|9/.test(MG.BAND.PROGS[famId].A[0]);
-      famId = cx.prog.find((p) => MG.BAND.PROGS[p].mode === want) || { ionian: soft ? 'dream' : 'pop', aeolian: soft ? 'min7' : 'popmin', dorian: 'dorian', mixolydian: soft ? 'funk' : 'rock', lydian: 'lydian', phrygian: 'phryg' }[want];
+      famId = cx.prog.find((p) => MG.BAND.PROGS[p].mode === want) || { ionian: soft ? 'dream' : 'pop', aeolian: soft ? 'min7' : 'popmin', dorian: 'dorian', mixolydian: soft ? 'funk' : 'rock', lydian: 'lydian', phrygian: 'phryg', harmonic: 'latin' }[want];
     }
-    const fam = MG.BAND.PROGS[famId], mode = fam.mode, minor = fam.minor;
+    const fam = MG.BAND.PROGS[famId], mode = th ? th.mode : fam.mode, minor = th ? th.minor : fam.minor;
+    if (th) keyPc = th.key;
     if (Number.isInteger(settings.key) && settings.key >= 0 && settings.key < 12) keyPc = settings.key;
     const scaleOf = (shift) => T.MODES[mode].map((i) => mod12(keyPc + shift + i));
     const ending = ['fade', 'stinger', 'natural'].includes(settings.ending) ? settings.ending : cx.stinger && E >= 6 && !MG.FORM.dies(settings) ? 'stinger' : 'natural';
@@ -252,9 +257,16 @@
     let lift = null;
     if (settings.lift && lastB > 0 && sections[lastB].start >= bars * 0.35) { for (let i = lastB; i < sections.length; i++) sections[i].shift = 2; lift = sections[lastB]; }
     const secOf = []; sections.forEach((s) => { for (let k = 0; k < s.bars; k++) secOf.push(s); });
-    const level = (b) => { const s = secOf[b], k = b - s.start; if (s.flat) return lerp(s.lv, s.lv1, s.bars > 1 ? k / (s.bars - 1) : 0) + (s.tag === 'V' && s.bars >= 8 && k >= s.bars / 2 ? 0.25 : 0); return s.lv + (s.bars >= 8 && k >= s.bars / 2 ? 0.28 : 0); };
+    const level0 = (b) => { const s = secOf[b], k = b - s.start; if (s.flat) return lerp(s.lv, s.lv1, s.bars > 1 ? k / (s.bars - 1) : 0) + (s.tag === 'V' && s.bars >= 8 && k >= s.bars / 2 ? 0.25 : 0); return s.lv + (s.bars >= 8 && k >= s.bars / 2 ? 0.28 : 0); };
+    // an energy curve somebody drew over the song (forms.js): for every bar how many steps, on a scale of 10, it is above or below
+    // what it would be; pauses and openings that are one big hit stay what they are
+    const fixed = (s) => s.tag === 'Z' || s.way === 'hit' || s.way === 'fill', STEP = 0.325, marks = settings.marks, mark = marks ? (r, key) => marks.at(r, key) : () => {}, kept = marks ? (key, x) => marks.keep(key, x) : (key, x) => x;
+    const drawn = MG.FORM.barsOfCurve(settings.curve, bars, (b) => tm(b * 16), settings.duration); if (drawn) drawn.forEach((d, b) => { if (fixed(secOf[b])) drawn[b] = 0; });
+    const more = drawn ? (b) => (drawn[b] || 0) * STEP : () => 0, level = drawn ? (b) => clamp(level0(b) + more(b), 0.45, 4.2) : level0;
+    /** Where the curve rises in the middle of a section, everybody arrives as if a new one began. */
+    const climbs = (b) => !!drawn && b > 0 && b < bars && secOf[b] === secOf[b - 1] && drawn[b] - drawn[b - 1] >= 1.5 && level(b) > 1.8;
     /** Is this part (drums, core = kick and snare, bass, chords, tune, extras) silent in bar k of section s? */
-    const off = (s, k, what) => {
+    const off0 = (s, k, what) => {
       if (!s.flat) return false;
       if (s.set) return s.out.has(what); // a given form says exactly who plays
       const later = s.bars < 2 || k >= s.bars / 2, v = s.sub % 4;
@@ -266,11 +278,17 @@
       if ((s.way === 'short' || s.way === 'slow') && (what === 'core' || what === 'bass')) return v % 2 ? !later : what === 'core';
       return s.out.has(what);
     };
+    // more energy brings back who was resting, less sends them away, the rhythm section first; instrumentals stay without the tune
+    const WAKES = { core: 2.2, bass: 1.9, drums: 1.7, chords: 1.5, extras: 1.5 }, SLEEPS = { core: 1.55, bass: 1.1, drums: 1, tune: 1.25 };
+    const off = !drawn ? off0 : (s, k, what) => { const d = drawn[s.start + k], is = off0(s, k, what); return !d ? is : d > 0 ? is && !(level(s.start + k) >= WAKES[what]) : is || level(s.start + k) < SLEEPS[what]; };
     /** The same, for the few touches that other songs keep: only a given form silences them. */
     const none = (s, what) => s.set && s.out.has(what);
 
     // ---------------- chords
-    const hr = rH.pick(cx.hr);
+    const sings = (s) => !off(s, 0, 'tune') && (s.tag !== 'P' || s.set), lent = th && !rs.chords ? th : null, tunes = {}; // what is borrowed: the chords, and the tune
+    if (th && !rs.melody) for (const id of ['A', 'B']) tunes[id] = MG.THEME.ease(th.hook[id], cx.kind, th.bars * barSec);
+    if (th) MG.THEME.follow(sections, sings, th.bars);
+    let hr = rH.pick(cx.hr); if (lent) hr = lent.slow ? 2 : 1;
     const tonicOf = () => (minor ? 'i' : 'I');
     const own = (len, start) => {
       if (!fam.gen || !rH.chance(0.45)) return null;
@@ -280,18 +298,26 @@
     const tonic = minor ? 'i' : 'I', pickP = (l) => rH.pick(l).split(' ');
     const progA = own(4, tonic) || pickP(fam.A), progB = rH.chance(0.2) ? progA : own(4, minor ? 'bVI' : mode === 'ionian' ? 'IV' : tonic) || pickP(fam.B), progC = pickP(fam.C);
     const turn = rH.chance(0.45) && fam.A !== undefined ? pickP(fam.B)[3] : null;
-    const chordAt = (b, st0) => {
-      const s = secOf[clamp(b, 0, bars - 1)], k = b - s.start, nx = sections[s.index + 1];
+    /** The chord in bar k of a section, at a 16th of that bar. */
+    const chordIn = (s, k, st0) => {
+      const nx = sections[s.index + 1];
       // openings use the chords of what follows, and one song in two has its instrumentals over the chorus
       const big = s.type === 'B' || (s.flat && (s.type === 'intro' ? s.way === 'hook' || (nx && nx.type === 'B') : (s.tag === 'I' || s.tag === 'i') && s.sub % 2 === 1));
-      const P = big ? progB : s.type === 'C' || s.tag === 'P' ? progC : progA, L = P.length * hr;
-      const q = (s.type === 'intro' && s.way !== 'hook') || s.tag === 'P' ? (((k - s.bars) % L) + L) % L : (k + (s.run || 0)) % L;
-      let c = P[Math.floor(q / hr)];
-      if (turn && s.type !== 'intro' && s.tag !== 'P' && !(nx && nx.run) && s.bars >= 8 && k === s.bars - 1 && hr === 1) c = turn;
-      const two = c.split('/'), sym = two.length > 1 ? two[(hr === 2 ? q % 2 : st0 >= 8) ? 1 : 0] : c;
+      let sym, split;
+      if (lent) {
+        const P = lent.sheet[big ? 'B' : s.type === 'C' || s.tag === 'P' ? 'C' : 'A'], two = P[MG.THEME.bar(k + s.from, P.length)];
+        split = two.length > 1; sym = two[split && st0 >= 8 ? 1 : 0].sym;
+      } else {
+        const P = big ? progB : s.type === 'C' || s.tag === 'P' ? progC : progA, L = P.length * hr;
+        const q = (s.type === 'intro' && s.way !== 'hook') || s.tag === 'P' ? (((k - s.bars) % L) + L) % L : (k + (s.run || 0)) % L;
+        let c = P[Math.floor(q / hr)];
+        if (turn && s.type !== 'intro' && s.tag !== 'P' && !(nx && nx.run) && s.bars >= 8 && k === s.bars - 1 && hr === 1) c = turn;
+        const two = c.split('/'); sym = two.length > 1 ? two[(hr === 2 ? q % 2 : st0 >= 8) ? 1 : 0] : c; split = two.length > 1 && hr === 1;
+      }
       const ch = T.parseChord(sym), root = mod12(keyPc + s.shift + ch.root), pcs = ch.tones.map((t) => mod12(root + t));
-      return { sym, root, pcs, triad: pcs.slice(0, 3), split: two.length > 1 && hr === 1, scale: T.chordScale(scaleOf(s.shift), pcs, mod12(keyPc + s.shift)), s };
+      return { sym, root, pcs, triad: pcs.slice(0, 3), split, scale: T.chordScale(scaleOf(s.shift), pcs, mod12(keyPc + s.shift)), s };
     };
+    const chordAt = (b, st0) => { const s = secOf[clamp(b, 0, bars - 1)]; return chordIn(s, b - s.start, st0); };
     /** The chord changes of one bar: [{s0, s1, chord}] */
     const cuts = (b) => { const a = chordAt(b, 0); return a.split ? [{ s0: 0, s1: 8, c: a }, { s0: 8, s1: 16, c: chordAt(b, 8) }] : [{ s0: 0, s1: 16, c: a }]; };
 
@@ -303,6 +329,10 @@
     const leads = cx.lead.filter((x) => WHO[x][0] !== pal.comp[0]), chosen = WHO[settings.lead] ? settings.lead : null;
     pal.A = chosen || rP.pick(leads.length ? leads : cx.lead);
     { const o = leads.filter((x) => x !== pal.A); pal.B = chosen || (rP.chance(0.55) || !o.length ? pal.A : rP.pick(o)); pal.A2 = o.length ? rP.pick(o) : pal.A; }
+    if (!chosen && (tunes.A || tunes.B)) { // a borrowed tune goes to an instrument that can play all of it
+      const r = R('singer'), fit = (tune, who, not) => { const all = MG.THEME.singers(tune, leads.length ? leads : cx.lead, (w) => WHO[w].slice(1, 3)), some = all.filter((w) => w !== not); return all.includes(who) ? who : r.pick(some.length ? some : all); };
+      pal.B = fit(tunes.B || tunes.A, pal.B); pal.A = fit(tunes.A || tunes.B, pal.A); pal.A2 = fit(tunes.A || tunes.B, pal.A2 === pal.A ? '' : pal.A2, pal.A);
+    }
     { const o = cx.ans.filter((x) => x !== pal.A && x !== pal.B); pal.ans = rP.pick(o.length ? o : ['bell']); }
     const verse = cx.verse === 'light' ? rP.pick(['none', 'sparse', 'sparse', 'half']) : 'full';
     const introWay = rP.pick(['chords', 'chords', 'beat', 'hook', 'bassline']);
@@ -319,7 +349,7 @@
 
     const rN = R('name'), words = MG.NAME_WORDS[settings.style], ev = [];
     const song = {
-      engine: 4, shape: arcName, start: form.start, settings, style: st, styleKey: settings.style, seed, name: rN.pick(words[0]) + ' ' + rN.pick(words[1]), flavorName: st.fname, flavorIndex: st.flavorIndex, introBars,
+      engine: 4, shape: arcName, start: form.start, settings, style: st, styleKey: settings.style, seed, name: th ? MG.nameOf(th.src.style, th.src.flavor, seed) : rN.pick(words[0]) + ' ' + rN.pick(words[1]), flavorName: st.fname, flavorIndex: st.flavorIndex, introBars,
       bpm, barSec, beatSec, stepSec, swing: amt, bars, tail, meter: 4, duration: settings.duration, endT: OFFSET + bars * barSec,
       keyPc, minor, mode, scalePcs: scaleOf(0), ending, sections, events: ev, kickTimes: [], inst: { drums: cx.drum[0] },
       fadeOut: ending === 'fade' ? Math.min(6, Math.max(2.5, settings.duration * 0.15)) : 0,
@@ -349,9 +379,11 @@
     // ---------------- how each section hands over to the next
     const handover = sections.map((s, i) => {
       const nx = sections[i + 1];
+      mark(rA, 'over' + i);
       if (!nx || s.way === 'hit' || s.way === 'fill' || s.tag === 'Z') return null;
       const from = s.flat ? s.lv1 : s.lv, up = nx.lv - from > 0.4;
       let way = up ? breakWay() : nx.lv < from - 0.6 ? 'fill' : 'small';
+      if (drawn) { const step = nx.lv - from + more(nx.start) - more(nx.start - 1); if (step > 0.4 !== up) way = step > 0.4 || step < -0.6 ? 'fill' : 'small'; }
       if (s.flat && up && way === 'none') way = 'fill';
       if (way === 'roll' && (s.bars < 2 || nx.type !== 'B')) way = 'fill';
       const len = way === 'stop' ? rA.pick([2, 4, 4, 8]) : 0;
@@ -375,7 +407,8 @@
     const CORE = new Set(['k', 's', 'c', 'r', 'cj', 'cs', 'sd', 'bd', 'tk']);
     const rollTo = rD.pick([2, 3, 4]), steady = (x) => 'hdox'.includes(x.role) && x.two[0].length > 3;
     for (let b = 0; b < bars; b++) {
-      const s = secOf[b], k = b - s.start, L = level(b), h = handover[s.index], lastBar = k === s.bars - 1, b0 = b * 16;
+      const s = secOf[b], k = b - s.start, L = level(b), h = handover[s.index], lastBar = k === s.bars - 1, b0 = b * 16, inner = climbs(b + 1);
+      mark(rD, 'drums' + b);
       if (s.type === 'outro' && lastBar && s.bars > 1 && ending !== 'fade') continue;
       if (s.way === 'hit') continue;
       if (s.way === 'fill') { // the drummer counts the band in
@@ -386,7 +419,7 @@
       }
       const introCut = s.flat ? off(s, k, 'core') && s.type === 'intro' : s.type === 'intro' && (introWay === 'chords' || introWay === 'hook') && s.bars > 1;
       const mute = off(s, k, 'drums'), noCore = off(s, k, 'core'), rise = s.tag === 'P' && s.bars > 1 && G.fill !== 'none' && G.fill !== 'light' && G.fill !== 'perc';
-      const fillFrom = lastBar && h ? (h.way === 'small' ? 14 : h.way === 'fill' ? (s.lv > 2.6 ? 8 : 12) : h.way === 'roll' ? 0 : 16) : k % 4 === 3 && rD.chance(0.35) && L > 1.8 ? 14 : 16;
+      const fillFrom = lastBar && h ? (h.way === 'small' ? 14 : h.way === 'fill' ? (s.lv > 2.6 ? 8 : 12) : h.way === 'roll' ? 0 : 16) : (k % 4 === 3 && rD.chance(0.35) && L > 1.8) || inner ? (inner ? 8 : 14) : 16;
       const stopAt = lastBar && h && h.way === 'stop' ? 16 - h.len : 16;
       // a drummer has two hands: only one thing keeps time, the loudest one this section reaches
       const keeper = G.hands ? rows.filter((x) => steady(x) && L >= x.th).sort((p, q) => q.th - p.th)[0] : null;
@@ -409,13 +442,13 @@
       if (rise) { const p = k / s.bars, gap = p < 0.5 ? 4 : lastBar && s.bars > 2 ? 1 : 2, who = G.fill === 'ac' ? (s.sub % 2 ? 't2' : 's') : 's'; for (let q = 0; q < stopAt; q += gap) D(who, b0 + q, 0.3 + 0.45 * ((k + q / 16) / s.bars) + (q % 4 ? 0 : 0.08)); if (p < 0.5 || G.fill === 'ac') [0, 4, 8, 12].forEach((q) => q < stopAt && !kicks[b].includes(q) && D('k', b0 + q, 0.8)); }
       if (G.rolls && !mute && L > 1.8 && stopAt === 16 && rD.chance(0.32 + 0.08 * L)) { const from = rD.pick([4, 6, 10, 12, 14, 14]), div = rD.pick([3, 4, 4, 6]), n = Math.min(from + 2, 16) - from; for (let i = 0; i < n * div / 2; i++) D('h', b0 + from + (i * 2) / div, 0.32 + 0.4 * (i / (n * div / 2))); }
       // fills
-      if (fillFrom < 16 && L > 1.25 && G.fill !== 'none' && (s.flat ? !rise && (lastBar || !(mute || noCore)) : !introCut)) {
-        const hard = 0.45 + 0.12 * L, big = fillFrom <= 8 && lastBar;
+      if (fillFrom < 16 && L > 1.25 && G.fill !== 'none' && (s.flat ? !rise && (lastBar || inner || !(mute || noCore)) : !introCut)) {
+        const hard = 0.45 + 0.12 * L, last = lastBar || inner, big = fillFrom <= 8 && last;
         if (h && h.way === 'roll' && lastBar) {
           for (let q = 0; q < 16; q += q < 8 ? 2 : 1) D(G.fill === 'build' || G.fill === 'el' ? 's' : 't1', b0 + q, 0.28 + 0.6 * (q / 16)); for (let q = 12; q < 16; q += 0.5) D('c', b0 + q, 0.3 + 0.5 * ((q - 12) / 4));
-        } else if (G.fill === 'light') { if (lastBar) [14, 15].forEach((q, i) => D(kit.s ? 's' : 'r', b0 + q, 0.26 + 0.12 * i)); }
+        } else if (G.fill === 'light') { if (last) [14, 15].forEach((q, i) => D(kit.s ? 's' : 'r', b0 + q, 0.26 + 0.12 * i)); }
         else if (G.fill === 'perc') { for (let q = Math.max(fillFrom, 10); q < 16; q++) if (rD.chance(0.75)) D(q % 3 === 0 ? 'cl' : q % 2 ? 'cg' : 'bh', b0 + q, hard * (0.7 + 0.05 * (q - 10))); }
-        else if (G.fill === 'trap') { if (lastBar) for (let q = 12; q < 16; q += 0.5) D('h', b0 + q, 0.3 + 0.1 * (q - 12)); if (big) D('s', b0 + 14, 0.7); }
+        else if (G.fill === 'trap') { if (last) for (let q = 12; q < 16; q += 0.5) D('h', b0 + q, 0.3 + 0.1 * (q - 12)); if (big) D('s', b0 + 14, 0.7); }
         else if (G.fill === 'clap') { for (const q of big ? [8, 10, 12, 13, 14, 15] : [14, 15]) D('c', b0 + q, hard * 0.9); }
         else if (G.fill === 'el' || G.fill === 'build') { for (const q of big ? rD.pick([[8, 11, 14, 15], [10, 12, 13, 14, 15], [8, 10, 12, 14, 15]]) : [14, 15]) D('s', b0 + q, hard * (0.7 + 0.02 * q)); }
         else { // a drummer going round the kit
@@ -424,7 +457,8 @@
         }
       }
       // cymbal on arrival
-      if (k === 0 && L > 2.3 && G.fill !== 'none' && G.fill !== 'light' && !mute && (s.flat ? !b || s.type === 'B' || s.lv > sections[s.index - 1].lv1 + 0.3 : b && s.lv > sections[s.index - 1].lv + 0.3)) { D('x', b0, 0.5 + 0.1 * L); if (!kicks[b].includes(0)) D('k', b0, 0.95); }
+      const rose = b ? more(b) - more(b - 1) : 0;
+      if ((k === 0 || climbs(b)) && L > 2.3 && G.fill !== 'none' && G.fill !== 'light' && !mute && (k ? true : s.flat ? !b || s.type === 'B' || s.lv + rose > sections[s.index - 1].lv1 + 0.3 : b && s.lv + rose > sections[s.index - 1].lv + 0.3)) { D('x', b0, 0.5 + 0.1 * L); if (!kicks[b].includes(0)) D('k', b0, 0.95); }
       kicks[b].sort((p, q) => p - q);
     }
 
@@ -444,11 +478,12 @@
     const mono = [];
     const B = (s, d, m, v, x) => mono.push(add('bass', bi, s, d, m, v, x));
     for (let b = 0; b < bars; b++) {
-      const s = secOf[b], k = b - s.start, L = level(b), b0 = b * 16;
+      const s = secOf[b], k = b - s.start, L = level(b), b0 = b * 16, woken = !!drawn && drawn[b] > 0 && L > 2.1;
+      mark(rB, 'bass' + b);
       if (s.flat ? s.way === 'hit' || off(s, k, 'bass') || (s.type === 'C' && L < 1.1 && line !== 'long') : s.type === 'intro' ? !(introWay === 'bassline' || L > 1.35) && s.bars > 1 : s.type === 'C' ? L < 1.1 && !['long'].includes(line) : false) continue;
       if (s.type === 'outro' && L < 0.8) continue;
       const cs = cuts(b), c = cs[0].c, nxt = chordAt(Math.min(b + 1, bars - 1), 0), root = bn(c.root), nroot = bn(nxt.root), base = 0.66 + 0.06 * Math.min(4, L);
-      const calm = s.type === 'C' || (s.type === 'intro' && !s.flat) || L < 1.75;
+      const calm = !woken && (s.type === 'C' || (s.type === 'intro' && !s.flat) || L < 1.75);
       const rootAt = (q) => bn((cs[1] && q >= 8 ? cs[1].c : c).root), fifth = (m) => (m + 7 <= low + 17 ? m + 7 : m - 5);
       const step = () => { const w = [nroot - 1, nroot + 1, nroot - 2, nroot + 2].filter((m) => c.scale.includes(mod12(m)) || nxt.scale.includes(mod12(m))); return w.length ? rB.pick(w) : fifth(root); };
       const turn = bend && k % bend.every === bend.every - 1; // a bar in which this take plays a pickup into the next
@@ -513,14 +548,14 @@
     const strumChord = (part, inst, b0, s, d, notes, down, v, x) => notes.forEach((m, i) => add(part, inst, b0 + s, d, m, v * (down ? 1 - 0.04 * i : 0.9) * (0.92 + 0.14 * rC.float()), Object.assign({ dt: (down ? i : notes.length - 1 - i) * (inst === 'g_uke' ? 0.007 : 0.01) + rC.gauss() * 0.002, ring: RING[inst] || 0.3 }, x || {})));
     /** One bar of one chord instrument. */
     function comp(who, b, L, g, first) {
-      const [inst, way] = who, b0 = b * 16, s = secOf[b], k = b - s.start, cs = cuts(b), quiet = s.flat ? L < 1.5 || s.type === 'C' || s.way === 'hook' : s.type === 'C' || s.type === 'intro' || L < 1.5, h = handover[s.index];
+      const [inst, way] = who, b0 = b * 16, s = secOf[b], k = b - s.start, cs = cuts(b), quiet = !(drawn && drawn[b] > 0 && L > 2.1) && (s.flat ? L < 1.5 || s.type === 'C' || s.way === 'hook' : s.type === 'C' || s.type === 'intro' || L < 1.5), h = handover[s.index];
       const stop = h && h.way === 'stop' && k === s.bars - 1 ? 16 - h.len : 16, ring = { ring: RING[inst] || 0.25 }, v0 = g * (0.6 + 0.09 * Math.min(4, L));
       const guitar = ['g_ag', 'g_eg', 'g_nyl', 'g_jg', 'g_dg'].includes(inst);
       const strings = (c, from, pos, span) => { const v = fretted(GTR, c.pcs.length > 3 && pos === 0 ? c.pcs : c.pcs.slice(0, 4), c.root, from, pos, span); return v.length >= 3 ? v : T.voiceChord(c.triad, 62, null, 3); };
       if (way === 'hold') {
         for (const q of cs) {
           if (q.s0 >= stop) continue;
-          if (q.s0 === 0 && k > 0 && hr === 2 && chordAt(b - 1, 8).sym === q.c.sym && (q.c.s === s)) { const last = ev.filter((e) => e.part === 'chords' && e.inst === inst && e.held && Math.abs(e.s + e.n - b0) < 0.6); if (last.length) { last.forEach((e) => { e.n += q.s1; e.d = tm(e.s + e.n) - tm(e.s); }); continue; } }
+          if (q.s0 === 0 && k > 0 && hr === 2 && chordAt(b - 1, 8).sym === q.c.sym && (q.c.s === s) && !(drawn && drawn[b] !== drawn[b - 1])) { const last = ev.filter((e) => e.part === 'chords' && e.inst === inst && e.held && Math.abs(e.s + e.n - b0) < 0.6); if (last.length) { last.forEach((e) => { e.n += q.s1; e.d = tm(e.s + e.n) - tm(e.s); }); continue; } }
           voicing(inst, q.c).forEach((m, i) => add('chords', inst, b0 + q.s0, Math.min(q.s1, stop) - q.s0, m, v0 * (inst === 'c_vln' ? 0.85 : 0.9), SUS.has(inst) ? { held: true, atk: inst === 'ssaw' ? 0.03 : quiet ? 0.35 : 0.14, over: inst === 'ssaw' ? 0.03 : 0.22, br: L > 2.7 ? 1 : 0, x: [[0, 0.85], [0.5, 1], [1, 0.9]], div: i % 2 } : Object.assign({ held: true, dt: i * 0.012 }, ring)));
         }
         return;
@@ -595,7 +630,7 @@
       }
       if (way === 'bubble') { [2, 3, 6, 7, 10, 11, 14, 15].forEach((q) => { if (q < stop) { const v = voicing(inst, cs[0].c); (q % 4 === 2 ? v.slice(0, 1).map((m) => m - 12) : v).forEach((m) => add('chords', inst, b0 + q, 0.9, m, v0 * 0.62, { atk: 0.005, over: 0 })); } }); return; }
       // everything else strikes whole chords in a rhythm
-      const bankP = COMP[way] || COMP.lazy, key = inst + way, P = patFor[key] || (patFor[key] = [rC.pick(bankP), rC.pick(bankP)].map((q) => q.split('|').map(pat)));
+      const bankP = COMP[way] || COMP.lazy, key = inst + way, draw = () => [rC.pick(bankP), rC.pick(bankP)].map((q) => q.split('|').map(pat)), P = marks ? marks.once('chords' + key, b, draw) : patFor[key] || (patFor[key] = draw());
       let hits = P[s.type === 'B' ? 1 : 0]; hits = hits[k % hits.length];
       if (quiet && !['skank', 'ska', 'off', 'charl', 'bossa', 'four'].includes(way)) hits = way === 'pulse' ? pat('x...x...x...x...') : pat('x...............');
       const short = { stab: 1.1, trop: 1.5, off: 1.2, skank: 0.8, ska: 0.8, funk: 1, pulse: 1.8, edm: 1.8, charl: 2.2 }[way];
@@ -614,6 +649,7 @@
     const muteFirst = rS.chance(0.3); // some songs save the main chord part of the second verse for its second half
     for (let b = 0; b < bars; b++) {
       const s = secOf[b], k = b - s.start, L = level(b);
+      mark(rC, 'chords' + b); if (marks) Object.assign(memory, kept('voices' + b, Object.assign({}, memory)));
       if (s.flat) {
         if (!compOn(b)) continue;
         // thin verses keep one chord instrument, instrumentals and choruses bring in the second
@@ -639,13 +675,16 @@
     };
     const usePenta = ['hip', 'afro', 'house', 'riff', 'edm'].includes(cx.feel) || rM.chance(0.35);
     const PENTA = minor ? [0, 3, 5, 7, 10] : [0, 2, 4, 7, 9];
-    function penta(c) { return usePenta && mode !== 'phrygian' ? [...new Set(PENTA.map((p) => mod12(keyPc + c.s.shift + p)).concat(c.triad))].filter((p) => c.scale.includes(p)) : c.scale; }
+    /** A note, moved as little as it takes to be one of these. */
+    const bent = (m, ok) => { if (!ok.includes(mod12(m))) for (const d of [1, -1, 2, -2, 3, -3]) if (ok.includes(mod12(m + d))) return m + d; return m; };
+    function penta(c) { return usePenta && mode !== 'phrygian' && !th ? [...new Set(PENTA.map((p) => mod12(keyPc + c.s.shift + p)).concat(c.triad))].filter((p) => c.scale.includes(p)) : c.scale; }
     /** Play notes on an instrument: legato and swells for blown and bowed ones, natural ringing for the rest. */
     function sing(who, notes, gain, o = {}) {
       const [inst, , , held] = WHO[who], part = o.part || 'melody';
       notes.forEach((n, i) => {
+        mark(rM, 'note' + part + inst + (o.div ? 'd' : '') + (o.far ? 'f' : '') + n.s);
         const nx = notes[i + 1], gap = nx ? nx.s - n.s : 8, m = n.m + (o.up || 0), len = held ? Math.min(gap * 0.97, n.end ? Math.min(n.d, 7) : n.d) : inst === 'vox' ? Math.min(gap, n.d, 5) : Math.min(gap, n.d);
-        const v = gain * (0.72 + (n.s % 16 === 0 ? 0.1 : n.s % 4 === 0 ? 0.05 : 0) + (n.top ? 0.1 : 0)) * (0.94 + 0.12 * rM.float());
+        const v = gain * (0.72 + (n.s % 16 === 0 ? 0.1 : n.s % 4 === 0 ? 0.05 : 0) + (n.top ? 0.1 : 0)) * (0.94 + 0.12 * rM.float()) * (n.soft ? 0.8 : 1);
         const x = { dt: (o.dt || 0) + rM.gauss() * (cx.feel === 'edm' || cx.feel === 'riff' ? 0.001 : 0.006) };
         if (held) { const long = len > 4; Object.assign(x, { atk: inst === 'ssaw' || inst === 'org' || inst === 'slead' ? 0.012 : 0.03, over: nx && gap <= n.d + 0.1 ? 0.05 : 0.02, leg: i > 0 && notes[i - 1].s + notes[i - 1].d >= n.s && !['ssaw', 'org'].includes(inst), br: 1, x: long ? [[0, 0.8], [0.35, 1], [1, 0.72]] : [[0, 0.95], [1, 0.85]] }); }
         else { x.ring = RING[inst] || 0.3; x.br = 2; }
@@ -655,39 +694,46 @@
         add(part, inst, n.s, Math.max(0.6, len), m, v, x);
       });
     }
-    const busyAt = new Uint8Array(total + 32);
+    const busyAt = new Uint8Array(total + 32), said = {}; // said: where verse and chorus first have their tune
+    // plucked and struck instruments repeat the long notes of a borrowed tune in the rhythm of the style
+    const strikes = th && ['rush', 'dance', 'groove', 'pop'].includes(cx.kind) ? R('strikes').pick([[0, 3, 6], [0, 6], [0, 3, 6, 10], [0, 4, 6], [0, 6, 8]]) : null;
     for (const s of sections) {
+      mark(rM, 'tune' + s.index);
       const full = s.type === 'B' || cx.verse === 'full' || verse === 'half';
       let who = s.type === 'B' ? pal.B : s.type === 'A' && s.occ % 2 ? pal.A2 : pal.A, dens = cx.dens * (s.type === 'B' ? 1 : cx.verse === 'full' ? 0.85 : 0.6);
       const hookIn = s.way === 'hook', chorus = s.type === 'B' || hookIn;
       if (s.flat && s.type !== 'outro') {
-        if ((s.tag === 'P' && !s.set) || (s.type === 'intro' && !hookIn) || off(s, 0, 'tune')) continue; // openings, build-ups and instrumentals leave the tune out
+        if ((s.tag === 'P' && !s.set) || (s.type === 'intro' && !hookIn) || off0(s, 0, 'tune')) continue; // openings, build-ups and instrumentals leave the tune out
         if (hookIn) { who = pal.B; dens = cx.dens; }
         else if (s.type === 'C') { dens = Math.min(0.42, cx.dens); who = pal.A2; }
         else if (s.type === 'A' && cx.verse !== 'full') dens = Math.min(dens, s.tag === 'v' || verse === 'none' ? 0.34 : 0.44);
       } else if (s.type === 'intro') { if (introWay !== 'hook' || s.bars < 2) continue; dens = cx.dens * 0.7; who = pal.A; }
       else if (s.type === 'outro') { if (s.bars < 2) continue; dens = Math.min(0.38, cx.dens); who = pal.A; }
       else if (s.type === 'C') { dens = Math.min(0.42, cx.dens); who = pal.A2; }
-      else if (s.type === 'A' && !full) { if (verse === 'none' && s.occ === 0 && (s.start + s.bars) * barSec < 17 && arcName !== 'flat') continue; dens = Math.min(dens, 0.36); }
-      const hk = hookFor(chorus ? 'B' : 'A', who, Math.round(clamp(dens + eShift * 0.3, 0.15, 1) * 20) / 20), notes = [];
+      else if (s.type === 'A' && !full) { if (verse === 'none' && s.occ === 0 && (s.start + s.bars) * barSec < 17 && arcName !== 'flat' && !tunes.A) continue; dens = Math.min(dens, 0.36); }
+      const id = chorus ? 'B' : 'A', lentTune = tunes[id], calm = s.type === 'C' || s.type === 'outro'; // calm: only the main notes of a borrowed tune
+      const hk = lentTune ? MG.THEME.place(calm ? lentTune.filter((n) => n.strong) : lentTune, WHO[who].slice(1, 3), chorus ? 0.55 : 0.42) : hookFor(id, who, Math.round(clamp(dens + eShift * 0.3, 0.15, 1) * 20) / 20), notes = [];
+      const loop = lentTune ? th.bars : 8, begun = lentTune ? s.from : s.sung || 0, locked = lentTune && lent && s.type !== 'C'; // locked: tune and chords come from the same bars of the same song
+      if (!said[id] && !calm) said[id] = { s, hk };
       const h = handover[s.index], [, lo2, hi2] = WHO[who], tw = [...Array(s.bars)].map(() => rM.int(1, 3));
       for (let k = 0; k < s.bars; k++) {
-        if (verse === 'half' && cx.verse !== 'full' && s.type === 'A' && s.occ === 0 && !s.flat && s.bars >= 8 && k < s.bars / 2 && (s.start + s.bars / 2) * barSec < 17) continue;
+        if (verse === 'half' && cx.verse !== 'full' && s.type === 'A' && s.occ === 0 && !s.flat && !lentTune && s.bars >= 8 && k < s.bars / 2 && (s.start + s.bars / 2) * barSec < 17) continue;
+        mark(rM, 'tune' + s.index + '/' + k);
+        if (drawn && off(s, k, 'tune')) continue;
         for (const n of hk) {
-          if (n.k !== (k + (s.sung || 0)) % 8) continue;
+          if (n.k !== (((k + begun) % loop) + loop) % loop) continue;
           const c = chordAt(s.start + k, n.st), abs = (s.start + k) * 16 + n.st;
           if (h && h.way === 'stop' && k === s.bars - 1 && n.st >= 16 - h.len) continue;
-          let m = n.m + (s.shift && !sections[0].shift ? s.shift : 0) - ((sections.find((x) => x.type === (chorus ? 'B' : 'A')) || s).shift || 0);
+          let m = lentTune ? n.m + s.shift : n.m + (s.shift && !sections[0].shift ? s.shift : 0) - ((sections.find((x) => x.type === (chorus ? 'B' : 'A')) || s).shift || 0);
           // the hook repeats, and bends to the chord underneath it
-          const ok = n.strong ? c.pcs : penta(c);
-          if (!ok.includes(mod12(m))) for (const d of [1, -1, 2, -2, 3, -3]) if (ok.includes(mod12(m + d))) { m += d; break; }
+          if (!locked) m = bent(m, n.strong ? c.pcs : penta(c));
           // a hook that comes back is never played exactly the same way twice in a row
-          const again = k + (s.sung || 0) >= 8 || s.occ > (cx.verse === 'full' ? 0 : 1) || (s.type === 'B' && s.occ > 0), turnBar = k % 4 === 3 || k % 8 === 6;
+          const again = k + (s.sung || 0) >= loop || s.occ > (cx.verse === 'full' ? 0 : 1) || (s.type === 'B' && s.occ > 0), turnBar = k % 4 === 3 || k % 8 === 6;
           let len = n.d;
-          if (again && turnBar && tw[k] !== 1) {
+          if (again && turnBar && tw[k] !== 1 && !lentTune) {
             const z = c.pcs, q = m + (tw[k] === 2 ? 1 : -1) * rM.pick([3, 4, 5]);
             if (n.end || rM.chance(0.4)) { let b0 = null; for (let y = lo2; y <= hi2; y++) if (z.includes(mod12(y)) && y !== m && (b0 === null || Math.abs(y - q) < Math.abs(b0 - q))) b0 = y; if (b0 !== null) m = b0; }
-          } else if (again && !n.strong && rM.chance(0.14)) continue;
+          } else if (again && !n.strong && rM.chance(lentTune ? 0.06 : 0.14)) continue;
           else if (again && n.d >= 4 && !n.end && rM.chance(0.22)) { // a passing note on the way to the next one
             const sc = penta(c), up = rM.chance(0.5) ? 1 : -1; let y = m + up; while (!sc.includes(mod12(y)) && Math.abs(y - m) < 4) y += up;
             if (sc.includes(mod12(y)) && y >= lo2 && y <= hi2) { len = n.d - 2; notes.push({ s: abs, d: len, m, k }); notes.push({ s: abs + len, d: 2, m: y, end: false, k }); continue; }
@@ -695,19 +741,25 @@
           notes.push({ s: abs, d: len, m, end: n.end, k });
         }
       }
-      notes.forEach((n, i) => { n.d = Math.min(n.d + (n.end ? 2 : 0), i + 1 < notes.length ? notes[i + 1].s - n.s : 14); });
-      const top = Math.max(...notes.map((n) => n.m)); notes.forEach((n) => { n.top = n.m === top; for (let q = Math.floor(n.s); q < n.s + n.d && q < total; q++) busyAt[q] = 1; });
+      notes.forEach((n, i) => { n.d = Math.min(n.d + (n.end ? 2 : 0) + (lentTune && calm ? 4 : 0), i + 1 < notes.length ? notes[i + 1].s - n.s : lentTune ? 28 : 14); });
+      if (lentTune && strikes && !WHO[who][3]) for (const n of notes.splice(0)) { // one long note becomes a few short ones
+        const at = n.d * stepSec > 0.7 && n.d > 4 ? [0, 8, 16, 24].flatMap((x) => strikes.map((q) => x + q)).filter((q) => q < n.d - 1) : [0];
+        at.forEach((q, i) => notes.push(Object.assign({}, n, { s: n.s + q, d: (i + 1 < at.length ? at[i + 1] : n.d) - q, soft: i > 0 })));
+      }
+      const top = kept('top' + s.index, Math.max(...notes.map((n) => n.m))); notes.forEach((n) => { n.top = n.m === top; for (let q = Math.floor(n.s); q < n.s + n.d && q < total; q++) busyAt[q] = 1; });
       const g = hookIn ? 0.86 : s.type === 'intro' || s.type === 'outro' ? 0.66 : s.type === 'C' ? 0.72 : s.type === 'A' ? 0.82 : 0.92;
       sing(who, notes, g); tune.push(...notes);
       // the last chorus is doubled: an octave away, or by the answering instrument
-      if (s.type === 'B' && (s.flat ? s.tag === 'X' || s.lv > 3.55 : s.lv > 3.15)) {
+      const both = (b) => (s.flat ? (s.tag === 'X' && more(b) > -0.8) || s.lv + more(b) > 3.55 : s.lv + more(b) > 3.15), twice = !drawn ? (both(s.start) ? notes : []) : notes.filter((n) => both(Math.min(bars - 1, Math.floor(n.s / 16))));
+      if (s.type === 'B' && (drawn ? twice.length : both(s.start))) {
         const [i2, lo2, hi2] = WHO[pal.ans]; const mean = notes.reduce((a, n) => a + n.m, 0) / Math.max(1, notes.length); let up = 0; while (mean + up < lo2) up += 12; while (mean + up > hi2) up -= 12;
-        if (i2 !== WHO[who][0]) sing(pal.ans, notes, 0.5, { up, dt: 0.004, div: true }); else if (mean + 12 <= WHO[who][2] + 4) sing(who, notes, 0.45, { up: 12, dt: 0.006, div: true });
+        if (i2 !== WHO[who][0]) sing(pal.ans, twice, 0.5, { up, dt: 0.004, div: true }); else if (mean + 12 <= WHO[who][2] + 4) sing(who, twice, 0.45, { up: 12, dt: 0.006, div: true });
       }
     }
     // answers in the gaps of the tune
     const rR = R('answer', 'melody'), [, aLo, aHi] = WHO[pal.ans], reply = rR.pick([[0, 2, 4], [0, 1, 2, 4], [0, 3, 6], [0, 2], [0, 1, 2, 3, 6]]), dirR = rR.pick([1, -1]);
     for (let b = 0; b < bars; b++) {
+      mark(rR, 'answer' + b); mark(rM, 'answered' + b);
       const s = secOf[b], k = b - s.start; if (level(b) < 2.05 || k % 2 === 0 || s.type === 'outro' || rR.chance(0.25) || (s.flat && (s.type === 'intro' || s.tag === 'P' || off(s, k, 'extras') || none(s, 'tune')))) continue;
       const from = b * 16 + 8; let free = true; for (let q = from; q < from + 7; q++) if (busyAt[q]) free = false;
       const h = handover[s.index]; if (!free || (h && h.way === 'stop' && k === s.bars - 1)) continue;
@@ -722,9 +774,11 @@
     if (rs.extras) ear.add(rE.pick(['spark', 'tex', 'arp', 'swell'].filter((x) => !ear.has(x)))); // another take brings in one more colour
     if (ear.has('vinyl')) add('extras', 'vinyl', 0, total + 16, 60, 0.4 * Math.max(0.5, cx.lofi), { atk: 0.3, over: 0.5 });
     if (ear.has('tex') || rE.chance(0.25)) for (let b = 0; b < bars; b += hr) {
+      mark(rE, 'colour' + b);
       const s = secOf[b], L = level(b); if (!(s.type === 'C' || (s.type === 'intro' && !s.flat) || s.type === 'outro' || L < 2.3) || off(s, b - s.start, 'extras') || s.way === 'hit') continue;
       const c = chordAt(b, 0), n = Math.min(hr, bars - b); [c.triad[0], c.triad[2]].forEach((pc, i) => add('extras', 'tex', b * 16, n * 16, 60 + mod12(pc - 60) + (i ? 12 : 0), 0.5, { atk: 0.7, over: 0.6 }));
     }
+    mark(rE, 'arp');
     if (ear.has('arp') && rE.chance(0.75)) { // a quiet synth line running underneath the choruses
       const sh = rE.pick(ARPS), rate = rE.pick([1, 1, 2]), inst = rE.pick(['seq', 'seq', 'pluck']);
       for (let b = 0; b < bars; b++) { const s = secOf[b], L = level(b); if (none(s, 'extras') || (s.type !== 'B' && !(s.type === 'A' && (s.flat ? s.tag === 'I' : s.occ) && L > 2.3))) continue; for (let i = 0; i < 16 / rate; i++) { const c = chordAt(b, i * rate), v = T.voiceChord(c.triad, 74, null, 3).concat([]), m = v[sh[(i + b * 16) % sh.length] % v.length]; const h = handover[s.index]; if (h && h.way === 'stop' && b - s.start === s.bars - 1 && i * rate >= 16 - h.len) continue; add('extras', inst, b * 16 + i * rate, rate, m, (i % 4 ? 0.34 : 0.46), { br: L > 3 ? 1 : 0, ring: 0.1 }); } }
@@ -733,11 +787,18 @@
     sections.forEach((s, i) => {
       if (!i || s.run) return;
       if (s.tag === 'Z' ? !sections[i + 1] || ear.size === 0 : sections[i - 1].tag === 'Z') return; // before a pause the riser ends at the pause
-      const p = sections[i - 1], up = (s.tag === 'Z' ? sections[i + 1].lv : s.lv) - p.lv, t = tm(s.start * 16);
+      const p = sections[i - 1], up = (s.tag === 'Z' ? sections[i + 1].lv + more(sections[i + 1].start) : s.lv + more(s.start)) - p.lv - more(s.start - 1), t = tm(s.start * 16);
       if (up > 0.5 && ear.has('riser') && (s.type === 'B' || s.tag === 'Z')) { const len = Math.min(4, p.bars) * barSec; ev.push({ part: 'extras', inst: 'rise', t: Math.max(0, t - len), d: len, m: Math.round(len * 10), v: 0.5, s: 0 }); }
       if (up > 0.5 && (ear.has('swell') || ear.has('riser')) && p.bars * barSec > 4) ev.push({ part: 'extras', inst: barSec > 2 ? 'swell4' : 'swell2', t, d: 0, m: 0, v: 0.42 + 0.06 * s.lv, land: true, s: s.start * 16 });
       if (ear.has('runs') && s.type === 'B' && !none(s, 'extras')) { const c = chordAt(s.start, 0), m0 = 72 + mod12(c.root - 72); for (let q = 0; q < 8; q++) { const n = c.scale.map((x) => mod12(x - c.root)).sort((a, b) => a - b); add('extras', 'c_vln', s.start * 16 - 4 + q * 0.5, 0.6, m0 - 12 + n[q % 7] + (q > 6 ? 12 : 0), 0.4 + 0.04 * q, { atk: 0.02 }); } }
     });
+
+    for (let b = 1, from = 0; drawn && b < bars; b++) { // the same where a curve climbs inside a section
+      if (!climbs(b)) { if (secOf[b] !== secOf[b - 1] || drawn[b] !== drawn[b - 1]) from = b; continue; }
+      const step = drawn[b] - drawn[b - 1], len = Math.min(4, b - from) * barSec; from = b;
+      if (step >= 3 && ear.has('riser')) ev.push({ part: 'extras', inst: 'rise', t: Math.max(0, tm(b * 16) - len), d: len, m: Math.round(len * 10), v: 0.5, s: 0 });
+      if (step >= 2 && (ear.has('swell') || ear.has('riser'))) ev.push({ part: 'extras', inst: barSec > 2 && len > 2 ? 'swell4' : 'swell2', t: tm(b * 16), d: 0, m: 0, v: clamp(0.42 + 0.06 * level(b), 0, 0.7), land: true, s: b * 16 });
+    }
 
     // ================================================================== openings of their own
     const open = sections[0];
@@ -779,8 +840,8 @@
 
     // ================================================================== ending
     if (ending !== 'fade') {
-      const s = sections[sections.length - 1], key = mod12(keyPc + s.shift), L = s.set ? s.lv1 : Math.max(1.4, s.lv), hit = ending === 'stinger', near = s.set && !hit ? clamp(0.5 + 0.17 * s.lv1, 0.6, 1) : 1, soft = hit ? 1 : 0.72 * near, len = hit ? 5 : Math.max(4, ((tail - 0.7) / stepSec));
-      const rich = pal.comp && /9|7/.test(progA.join()), fin = { root: key, triad: [key, mod12(key + (minor ? 3 : 4)), mod12(key + 7)], pcs: null, sym: 'end' };
+      const s = sections[sections.length - 1], key = mod12(keyPc + s.shift), L = (s.set ? s.lv1 : Math.max(1.4, s.lv)) + more(bars - 1), hit = ending === 'stinger', near = s.set && !hit ? clamp(0.5 + 0.17 * (s.lv1 + more(bars - 1)), 0.6, 1) : !hit && more(bars - 1) < 0 ? clamp(1 + 0.15 * more(bars - 1), 0.6, 1) : 1, soft = hit ? 1 : 0.72 * near, len = hit ? 5 : Math.max(4, ((tail - 0.7) / stepSec));
+      const rich = pal.comp && (lent ? lent.rich : /9|7/.test(progA.join())), fin = { root: key, triad: [key, mod12(key + (minor ? 3 : 4)), mod12(key + 7)], pcs: null, sym: 'end' };
       fin.pcs = rich ? fin.triad.concat(minor ? mod12(key + 10) : mod12(key + 11), mod12(key + 2)) : fin.triad;
       if (rich && !minor) fin.pcs = [key, mod12(key + 4), mod12(key + 7), mod12(key + 11), mod12(key + 2)];
       const plays = (what) => !none(s, what) || settings.ending === 'stinger'; // a given song ends with those who play in its last section
@@ -796,9 +857,9 @@
     // everybody plays harder in the chorus than in the verse; the tune keeps most of its strength
     for (const e of ev) {
       if (e.dead || e.land || e.t >= song.endT - 0.05 || e.inst === 'rise' || e.inst === 'vinyl') continue;
-      const s = secOf[clamp(Math.floor(((e.s || 0) + 0.01) / 16), 0, bars - 1)];
-      if (!s.flat || s.touch === 1) continue;
-      const f = s.tag === 'P' ? lerp(s.touch, 1, clamp((e.s / 16 - s.start) / s.bars, 0, 1)) : s.touch;
+      const b = clamp(Math.floor(((e.s || 0) + 0.01) / 16), 0, bars - 1), s = secOf[b], d = drawn ? drawn[b] : 0;
+      if (!d && (!s.flat || s.touch === 1)) continue;
+      const f = (!s.flat ? 1 : s.tag === 'P' ? lerp(s.touch, 1, clamp((e.s / 16 - s.start) / s.bars, 0, 1)) : s.touch) * (d ? clamp(1 + 0.045 * d, 0.7, s.flat ? Math.max(1, 1.04 / s.touch) : 1.1) : 1);
       e.v = clamp(e.v * (e.part === 'melody' ? 1 - (1 - f) * 0.4 : f), 0.04, 1);
     }
 
@@ -810,6 +871,23 @@
     const hats = song.events.filter((e) => e.role === 'h' || e.role === 'o');
     hats.forEach((e, i) => { if (e.role === 'o' && hats[i + 1]) e.d = Math.max(0.06, hats[i + 1].t - e.t); });
     song.line = tune.map((n) => ({ b: n.s / 4, d: n.d / 4, m: n.m }));
+    // how strong every bar is on the scale from 0 to 10: by itself, and with the curve
+    const power = (L) => clamp((L - 0.6) / STEP, 0, 10);
+    song.power = secOf.map((s, b) => ({ t: b ? tm(b * 16) : 0, own: s.tag === 'Z' ? 0 : power(level0(b)), now: s.tag === 'Z' ? 0 : power(level(b)), fixed: fixed(s) }));
+    /** The tune and the chords of this song, for playing it in another style. */
+    song.theme = () => {
+      if (th && !rs.melody && !rs.chords) return settings.scale ? MG.THEME.recast(th.src, mode) : th.src; // it was borrowed, so it is passed on as it came
+      const stand = (type, tag) => ({ type, tag, flat: true, bars: 99, index: 1e6, run: 0, sung: 0, from: 0, sub: 0, shift: 0 }), sheet = {}, hook = {};
+      for (const id of ['A', 'B', 'C']) {
+        const x = said[id], s = x ? Object.assign({}, x.s, { shift: 0 }) : stand(id, { A: 'V', B: 'C', C: 'B' }[id]), at = x ? (tunes[id] ? s.from : s.sung || 0) : 0, k0 = (j) => (j < at ? j - at + Math.ceil(at / 8) * 8 : j - at);
+        sheet[id] = [...Array(8).keys()].map((j) => { const a = chordIn(s, k0(j), 0); return a.split ? [a.sym, chordIn(s, k0(j), 8).sym] : [a.sym]; });
+        if (!x) continue;
+        const own = ((sections.find((q) => q.type === id) || x.s).shift || 0) * (tunes[id] ? 0 : 1);
+        const l = x.hk.filter((n) => n.k < 8).map((n) => { const c = chordIn(s, k0(n.k), n.st); return { k: n.k, st: n.st, d: n.d + (n.end ? 2 : 0), m: tunes[id] && lent ? n.m : bent(n.m - own, n.strong ? c.pcs : penta(c)) }; });
+        hook[id] = l.map((n, i) => Object.assign(n, { d: Math.min(n.d, l[i + 1] ? (l[i + 1].k - n.k) * 16 + l[i + 1].st - n.st : 14) }));
+      }
+      return MG.THEME.from({ style: th ? th.src.style : settings.style, flavor: th ? th.src.flavor : st.flavorIndex, meter: 4, mode, key: keyPc, bpm, sheet, hook });
+    };
     return song;
   };
 
@@ -841,7 +919,9 @@
   };
   /** Every track goes to the engine its style was written for. Tracks from earlier versions keep the sound they were saved with. */
   MG.compose = (s) => {
-    const engine = MG.engineFor(s.style, s.flavor), song = engine === 4 ? MG.composeBand(s) : MG.composeCine(Object.assign({}, s, { engine: 3 }));
+    const engine = MG.engineFor(s.style, s.flavor), write = (x) => (engine === 4 ? MG.composeBand(x) : MG.composeCine(Object.assign({}, x, { engine: 3 })));
+    let song;
+    if (MG.FORM.readCurve(s.curve)) { const marks = new MG.Marks(); write(Object.assign({}, s, { curve: null, marks })); marks.again = true; song = write(Object.assign({}, s, { marks })); song.settings = s; } else song = write(s);
     if (!(s.engine < 5)) song.tone = TONE[engine][engine === 4 ? song.style.band.kind : MG.CINE.conceptOf(song.style).kind] || null;
     return song;
   };

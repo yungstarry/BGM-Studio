@@ -187,13 +187,16 @@
 
     // ---------------- key, mode, meter
     let mode = rH.pick(cx.modes);
-    const meter = rA.pick(cx.meters); rA.pick(cx.arcs);
+    let meter = rA.pick(cx.meters); rA.pick(cx.arcs);
     let keyPc = rA.int(0, 11);
     const SC = { major: 'ionian', minor: 'aeolian', dorian: 'dorian', mixolydian: 'mixolydian', lydian: 'lydian', phrygian: 'phrygian' };
     if (settings.scale && SC[settings.scale]) {
       const want = SC[settings.scale];
       if (!(settings.scale === 'minor' && mode === 'harmonic')) mode = want;
     }
+    // the tune and the chords of another song, if this one was turned into this style (theme.js)
+    const th = settings.theme ? MG.THEME.view(settings.theme, { modes: cx.modes, want: SC[settings.scale], meters: cx.meters, colour: cx.color > 0.6 ? '7' : cx.color > 0.12 ? 'add' : 'tri', r: R('borrowed') }) : null;
+    if (th) ({ mode, meter, key: keyPc } = th);
     if (Number.isInteger(settings.key) && settings.key >= 0 && settings.key < 12) keyPc = settings.key;
     const minor = !['ionian', 'lydian', 'mixolydian'].includes(mode);
     const scale = T.MODES[mode].map((i) => mod12(keyPc + i));
@@ -243,7 +246,7 @@
     }
     /** Intensity at any beat: sections lean towards what comes next, and grow inside themselves. */
     const secAt = (beat) => { for (let i = sections.length - 1; i >= 0; i--) if (beat >= sections[i].start * bpb - 1e-6) return sections[i]; return sections[0]; };
-    const Iat = (beat) => {
+    const Iat0 = (beat) => {
       const s = secAt(beat), p = clamp((beat / bpb - s.start) / s.bars, 0, 1), nx = sections[s.index + 1];
       if (s.flat) return clamp(lerp(s.I, s.I1, p), 0.04, 1);
       const a = s.I0 != null ? s.I0 : s.I * 0.9;
@@ -260,7 +263,7 @@
     const beats = bars * bpb, rT = R('tempo');
     const w = [];
     for (let b = 0; b < beats; b++) {
-      const s = secAt(b), inPh = (b - s.start * bpb) % (4 * bpb), calm = 1 - Iat(b);
+      const s = secAt(b), inPh = (b - s.start * bpb) % (4 * bpb), calm = 1 - Iat0(b);
       let x = 1 + rT.gauss() * 0.006 * cx.rubato;
       if (inPh >= 4 * bpb - 2) x += 0.05 * cx.rubato * calm * (inPh - (4 * bpb - 3));
       else x -= 0.012 * cx.rubato * calm * Math.sin((Math.PI * inPh) / (4 * bpb));
@@ -278,6 +281,19 @@
     };
     sections.forEach((s) => { s.time = s.start === 0 ? 0 : tb(s.start * bpb); });
 
+    // ---------------- an energy curve somebody drew over the song (forms.js): for every bar how many steps, on a scale of 10, it is above
+    // or below what it would be. Tune, chords and timing never change, only who plays and how hard; pauses and opening blows stay
+    const fixed = (s) => s.tag === 'Z' || s.way === 'hit', STEP = 0.1, marks = settings.marks, mark = marks ? (r, key) => marks.at(r, key) : () => {};
+    const drawn = MG.FORM.barsOfCurve(settings.curve, bars, (b) => tb(b * bpb), settings.duration); if (drawn) drawn.forEach((d, b) => { if (fixed(secAt(b * bpb + 0.01))) drawn[b] = 0; });
+    const more = drawn ? (beat) => drawn[clamp(Math.floor(beat / bpb + 1e-6), 0, bars - 1)] : () => 0;
+    const bent = (I, d) => (d ? clamp(I + d * STEP, 0.04, 1) : I), Iat = drawn ? (beat) => bent(Iat0(beat), more(beat)) : Iat0;
+    /** The strength of a section as a whole, in one of its bars, in its first and in its last one. */
+    const force = drawn ? (s, beat) => bent(s.I, more(beat)) : (s) => s.I, opens = (s) => force(s, s.start * bpb), closes = (s) => force(s, (s.start + s.bars) * bpb - 0.01);
+    /** Bars inside a section where the curve goes up: everybody arrives as if a new one began. */
+    const climbs = []; if (drawn) for (let b = 1; b < bars; b++) { const s = secAt(b * bpb + 0.01); if (s.start !== b && drawn[b] - drawn[b - 1] >= 1.5 && Iat(b * bpb) > 0.4) climbs.push({ b: b * bpb, s, up: (drawn[b] - drawn[b - 1]) * STEP }); }
+    /** The bar in which something sounds. */
+    const barOf = (t) => { let b = 0; while (b + 1 < bars && tb((b + 1) * bpb) <= t + 0.05) b++; return b; };
+
     // ---------------- the palette: this track's own set of instruments and sounds
     const pick = (a) => rP.pick(a);
     const pal = {
@@ -290,6 +306,14 @@
     // a chosen lead plays the theme and the big moment; the answer goes to someone else
     if (RANGE[settings.lead]) { pal.A = pal.B = settings.lead; if (pal.A2 === pal.A || !pal.A2) pal.A2 = cx.leads.A2.find((x) => x && x !== pal.A) || 'vc'; }
     pal.hr = pick(cx.hr || [1]);
+    const lent = th && !rs.chords ? th : null, tunes = {}; // what is borrowed: the chords, and the tune
+    if (th && !rs.melody) for (const id of ['A', 'B']) tunes[id] = MG.THEME.ease(th.hook[id], cx.kind || 'score', th.bars * barSec);
+    if (tunes.A || tunes.B) { // a borrowed tune is always heard, from an instrument that can play all of it
+      const r = R('singer'), L = cx.leads, some = (l) => l.filter(Boolean), all = some(L.B.concat(L.A, L.A2)), of = (l) => (some(l).length ? some(l) : all.length ? all : ['vln', 'horn', 'piano']);
+      const fit = (tune, list, who, not) => { const can = MG.THEME.singers(tune, [...new Set(of(list))], (w) => RANGE[w]), others = can.filter((w) => w !== not); return can.includes(who) ? who : r.pick(others.length ? others : can); };
+      if (!RANGE[settings.lead]) { pal.B = fit(tunes.B || tunes.A, L.B, pal.B); pal.A = fit(tunes.A || tunes.B, L.A, pal.A); }
+      pal.A2 = fit(tunes.A || tunes.B, L.A2, pal.A2 === pal.A ? '' : pal.A2, pal.A);
+    }
     // the recipe for this track's own synthesized texture and bell/pluck voice (see cine-render.js)
     const texture = (r) => ({
       src: r.pick(['c_glass', 'c_bowvib', 'c_psalt', 'c_solovln', 'c_flute', 'c_chime', 'c_piano', 'c_clar', 'c_vibes', 'c_organ', 'c_vla', 'c_sax']),
@@ -315,7 +339,7 @@
 
     const rN = R('name');
     const words = MG.CINE.WORDS[cx.words];
-    const name = rN.pick(words[0]) + ' ' + rN.pick(words[1]);
+    const name = th ? MG.nameOf(th.src.style, th.src.flavor, seed) : rN.pick(words[0]) + ' ' + rN.pick(words[1]);
 
     const ev = [];
     const song = {
@@ -348,8 +372,19 @@
     const pedalIntro = rH.chance(0.55), pedalC = rH.chance(0.5), slowIntro = rH.chance(0.6);
     [pA, pA2, pB, pB2, pC].forEach((p) => p.forEach(col));
 
-    const segs = [];
-    for (const s of sections) {
+    const segs = [], onChorus = (s) => { const nx = sections[s.index + 1]; return s.type === 'B' || !!(s.flat && (s.type === 'intro' ? s.way === 'hook' || (nx && nx.type === 'B') : s.type === 'A' && s.out.has('tune') && s.sub % 2)); };
+    const sheetOf = (s) => (onChorus(s) ? 'B' : s.type === 'C' || s.tag === 'P' ? 'C' : 'A'), sings = (s) => !s.flat || (!s.out.has('tune') && (s.tag !== 'P' || s.set));
+    if (th) MG.THEME.follow(sections, sings, th.bars);
+    if (lent) for (const s of sections) { // the chords of another song, bar by bar; what lasts two bars is one long chord
+      const P = lent.sheet[sheetOf(s)], first = segs.length, ped = (s.type === 'intro' && pedalIntro && !(s.flat && s.I > 0.5)) || (s.type === 'C' && pedalC);
+      for (let k = 0; k < s.bars; k++) P[MG.THEME.bar(k + s.from, P.length)].forEach((x, i, all) => {
+        const b = (s.start + k) * bpb + x.st / 4, d = (all[i + 1] ? all[i + 1].st : bpb * 4) / 4 - x.st / 4, l = segs[segs.length - 1];
+        if (segs.length > first && !i && k % 2 && l.sym === x.sym && l.d === bpb) { l.d += d; return; }
+        const ch = T.parseChord(x.sym), key = keyPc + s.shift, pcs = ch.tones.map((t) => mod12(key + ch.root + t));
+        segs.push({ b, d, sec: s, sym: x.sym, pcs, root: mod12(key + ch.root), bass: ped ? mod12(key) : null, key: mod12(key), triad: pcs.slice(0, 3), quality: ch.tones[1] });
+      });
+    }
+    for (const s of lent ? [] : sections) {
       const nx = sections[s.index + 1];
       const src = s.type === 'B' ? (s.isPeak && s.occ > 0 ? pB2 : pB) : s.type === 'C' ? pC : s.flat && (s.type === 'intro' ? s.way === 'hook' || (nx && nx.type === 'B') : s.out.has('tune') && s.sub % 2) ? pB : s.type === 'A' ? (s.occ % 2 || s.tag === 'P' ? pA2 : pA) : pA;
       // songs: openings and build-ups run up to the end of the progression, neighbours of one kind carry it on, short returns take the other half
@@ -461,6 +496,31 @@
       return out;
     }
 
+    /** The borrowed tune in one section, in the same ways: as it is, decorated, in hints, or twice as slow. */
+    function borrow(sec, id, who, how, r, reg) {
+      const out = [], W = bpb * 4, last = (sec.start + sec.bars) * bpb, src = MG.THEME.place(tunes[id], RANGE[who], reg), wide = how === 'augment' ? 2 : 1;
+      const fits = lent && sheetOf(sec) === id && wide === 1; // the chords underneath are the ones it was written over
+      for (let k = 0; k < sec.bars; k += wide) {
+        const j = MG.THEME.bar(wide > 1 ? k / 2 : k + sec.from, th.bars), b0 = (sec.start + k) * bpb, phraseEnd = k % 4 === 4 - wide || k + wide >= sec.bars;
+        if (how === 'frag' && k % 2 === 1) { if (out.length) out[out.length - 1].d += bpb * 0.75; continue; }
+        const list = src.filter((n) => n.k === j);
+        list.forEach((n, i) => {
+          const b = b0 + (n.st / 4) * wide, d = Math.min((n.d / 4) * wide, last - b), end = phraseEnd && i === list.length - 1; if (d < 0.2) return;
+          let m = n.m + sec.shift;
+          if (!fits) { const g = segAt(b), ok = n.strong || d >= 1 ? g.pcs : g.scale; if (!ok.includes(mod12(m))) for (const x of [1, -1, 2, -2, 3, -3]) if (ok.includes(mod12(m + x))) { m += x; break; } }
+          const nx = list[i + 1], g = segAt(b + d - 0.01), way = nx ? Math.sign(nx.m - n.m) : 0;
+          if (how === 'ornament' && d >= 1.5 && !end && way && r.chance(0.45)) { // a step on the way to the next note
+            let y = m + way; while (!g.scale.includes(mod12(y)) && Math.abs(y - m) < 4) y += way;
+            if (g.scale.includes(mod12(y)) && y !== nx.m + sec.shift) { const cut = d >= 2 ? 1 : 0.5; out.push({ b, d: d - cut, m, k }, { b: b + d - cut, d: cut, m: y, pass: true, k }); return; }
+          }
+          out.push({ b, d, m, k, end });
+        });
+      }
+      out.forEach((n, i) => { const nx = out[i + 1]; if (nx && n.b + n.d > nx.b) n.d = nx.b - n.b; });
+      if (out.length) out[out.length - 1].last = true;
+      return out;
+    }
+
     /** Give the rhythm its notes: the path through the scale that fits chords, motif shape and register best. */
     function pitchLine(notes, sec, range, shape, r, o) {
       if (!notes.length) return;
@@ -503,9 +563,9 @@
       for (let i = L.length - 1; i >= 0; i--) { notes[i].m = cur.m; cur = cur.from; }
     }
 
-    const line = []; // the main melody as sounding, so other parts can avoid it
-    const melodyAt = (b) => { for (const n of line) if (b >= n.b - 1e-6 && b < n.b + n.d) return n.m; return null; };
-    const melodyMoves = (b) => line.some((n) => Math.abs(n.b - b) < 0.01);
+    const line = [], written = [], heard = { A: [], B: [] }; // the main melody as sounding, so other parts can avoid it, and as written; heard: where the theme is stated in full
+    const melodyAt = (b) => { for (const n of written) if (b >= n.b - 1e-6 && b < n.b + n.d) return n.m; return null; };
+    const melodyMoves = (b) => written.some((n) => Math.abs(n.b - b) < 0.01);
 
     function playLine(notes, who, part, gain, r, o) {
       const inst = INST_OF[who], held = SUSTAINS.has(who);
@@ -513,6 +573,7 @@
       notes.forEach((n, i) => {
         const nx = notes[i + 1], g = segAt(n.b), ph = ((n.b / bpb - g.sec.start) % 4) / 4;
         const joined = nx && nx.b - (n.b + n.d) < 0.05;
+        mark(r, 'line' + who + part + (o.oct || 0) + (o.x ? Object.keys(o.x)[0] : '') + n.b);
         const shape = 0.86 + 0.2 * Math.sin(Math.PI * clamp(ph + 0.1, 0, 1)) + (nx && nx.m < n.m && prev && prev.m < n.m ? 0.06 : 0);
         const v = gain * (0.5 + 0.5 * Iat(n.b)) * shape * (n.pass ? 0.86 : 1) * (0.96 + 0.08 * r.float());
         const x = { dt: r.gauss() * (held ? 0.012 : 0.007) + (held ? -0.02 : 0) };
@@ -560,20 +621,26 @@
       const r = new RNG(seed + '.' + (rs.melody || 0), 'cine2/line/' + s.type + s.occ + (s.sung ? '+' + s.sung : ''));
       const isB = s.type === 'B', hook = s.way === 'hook';
       const how = hook || (s.flat && s.type === 'A' && !s.sung && !s.occ) ? 'plain' : s.sung ? 'ornament' : s.type === 'intro' || s.type === 'outro' ? 'frag' : s.type === 'C' ? (s.occ % 2 ? 'frag' : 'augment') : s.occ ? 'ornament' : 'plain';
-      const notes = rhythmOf(s, isB || hook ? planB : planA, how, r);
-      const range = RANGE[who];
-      pitchLine(notes, s, range, (isB || hook ? motifB : motif).shape, r, { reg: isB ? 0.56 + 0.08 * Math.min(1, s.occ) : s.type === 'A' ? 0.4 + 0.08 * Math.min(2, s.occ) : 0.42, rise: isB ? 0.5 : 0.25, close: !sections[s.index + 1] || s.type === 'outro' });
-      notes.forEach((n) => line.push(n));
-      playLine(notes, who, 'melody', hook ? 1 : s.type === 'intro' || s.type === 'outro' ? 0.7 : 0.92, r, {});
-      const I = s.I;
-      if (isB && !cx.plain) {
+      const id = isB || hook ? 'B' : 'A', tune = tunes[id === 'A' && s.type === 'intro' && lent && sheetOf(s) === 'B' ? 'B' : id], range = RANGE[who], notes = tune ? borrow(s, tune === tunes[id] ? id : 'B', who, how, r, isB ? 0.58 : 0.45) : rhythmOf(s, isB || hook ? planB : planA, how, r);
+      if (how === 'plain' || how === 'ornament') heard[id].push({ s, notes, at: tune ? s.from : s.sung || 0, loop: tune ? th.bars : 8 });
+      if (!tune) pitchLine(notes, s, range, (isB || hook ? motifB : motif).shape, r, { reg: isB ? 0.56 + 0.08 * Math.min(1, s.occ) : s.type === 'A' ? 0.4 + 0.08 * Math.min(2, s.occ) : 0.42, rise: isB ? 0.5 : 0.25, close: !sections[s.index + 1] || s.type === 'outro' });
+      written.push(...notes);
+      const sung = drawn ? notes.filter((n) => more(n.b) >= 0 || Iat(n.b) >= 0.15) : notes; // where a curve goes almost to nothing, the tune rests too
+      line.push(...sung);
+      playLine(sung, who, 'melody', hook ? 1 : s.type === 'intro' || s.type === 'outro' ? 0.7 : 0.92, r, {});
+      const I = s.I, over = (th) => (drawn ? sung.filter((n) => force(s, n.b) > th) : I > th ? notes : []);
+      const grand = isB && !cx.plain ? sung : drawn && !cx.plain && s.type === 'A' ? sung.filter((n) => more(n.b) > 0 && Iat(n.b) > 0.72) : []; // a verse that was raised to a chorus gets the same treatment
+      const strong = (th) => (grand === sung ? over(th) : grand.filter((n) => force(s, n.b) > th));
+      if (grand.length) {
         // the big statement is doubled in octaves and by the horns, like a full orchestra
         if (who === 'vln') {
-          playLine(notes, 'vln', 'melody', 0.62 * (0.5 + 0.5 * I), r, { oct: -12, x: { div: 1 } });
-          if (I > cx.brass) playLine(notes.filter((n) => !n.pass), 'horn', 'melody', 0.62, r, { oct: notes[0].m - 12 > 72 ? -24 : -12 });
-        } else if (I > 0.55 && who !== 'piano') playLine(notes, 'vln', 'melody', 0.4, r, { oct: RANGE[who][0] < 60 ? 12 : 0, x: { div: 1 } });
-        if (pal.accomp === 'piano' && I > 0.6 && pal.octaves) playLine(notes, 'piano', 'melody', 0.5, r, {});
-      } else if (s.type === 'A' && s.occ > 0 && I > 0.5 && who === 'vc') playLine(notes, 'vln', 'melody', 0.42, r, { oct: 12, x: { div: 1 } });
+          playLine(grand, 'vln', 'melody', 0.62 * (0.5 + 0.5 * I), r, { oct: -12, x: { div: 1 } });
+          playLine(strong(cx.brass).filter((n) => !n.pass), 'horn', 'melody', 0.62, r, { oct: notes[0].m - 12 > 72 ? -24 : -12 });
+        } else if (who !== 'piano') playLine(strong(0.55), 'vln', 'melody', 0.4, r, { oct: RANGE[who][0] < 60 ? 12 : 0, x: { div: 1 } });
+        if (pal.accomp === 'piano' && pal.octaves) playLine(strong(0.6), 'piano', 'melody', 0.5, r, {});
+      }
+      if (!(isB && !cx.plain) && s.type === 'A' && s.occ > 0 && who === 'vc') playLine(over(0.5).filter((n) => !grand.includes(n)), 'vln', 'melody', 0.42, r, { oct: 12, x: { div: 1 } });
+      mark(r, 'counter' + s.index);
 
       // ---------------- counter-melody: a second voice that moves while the theme holds
       if ((s.type === 'A' && s.occ > 0) || (isB && (s.occ > 0 || s.bars >= 8))) {
@@ -588,7 +655,7 @@
         }
         if (isB && s.occ === 0) cn.splice(0, Math.floor(cn.length / 2)); // it joins halfway
         pitchLine(cn, s, COUNTER_RANGE[cw], null, r, { reg: 0.55, rise: 0.3, against: melodyAt });
-        playLine(cn, cw, 'melody', 0.56, r, { x: { ctr: COUNTER_RANGE[cw][0] - 3 } });
+        playLine(drawn ? cn.filter((n) => more(n.b) >= 0 || Iat(n.b) >= 0.35) : cn, cw, 'melody', 0.56, r, { x: { ctr: COUNTER_RANGE[cw][0] - 3 } });
       }
     }
 
@@ -621,24 +688,30 @@
       } } }
       g.v = best || pv; pv = g.v;
     }
+    if (drawn) for (let i = 0; i < segs.length; i++) { // a chord that lasts over a step of the curve is struck again there
+      const g = segs[i];
+      for (let b = (Math.floor(g.b / bpb + 1e-6) + 1) * bpb; b < g.b + g.d - 1e-6; b += bpb) if (more(b) !== more(b - bpb)) { segs.splice(i + 1, 0, Object.assign({}, g, { b, d: g.b + g.d - b })); g.d = b - g.b; break; }
+    }
+    const after = (g) => segs[segs.indexOf(g) + 1];
     const on = VOICES.map(() => null);
     const flush = (k) => {
       const n = on[k]; on[k] = null;
       if (!n) return;
       const v = VOICES[k], i = Iat(n.b);
       const trem = n.trem;
+      mark(rS, 'bed' + k + '/' + n.b);
       add('chords', trem ? 'c_trem' : v.inst, n.b, n.b + n.d, n.m, v.g * dyn(n.b) * (trem ? 0.72 : 1), { x: swell(n.b, n.b + n.d, 0.16), atk: n.fresh ? (n.sec.flat ? lerp(0.55, 0.04, i) : lerp(0.9, 0.18, i)) : lerp(0.35, 0.12, i), over: 0.18, leg: !n.fresh, dt: rS.gauss() * 0.014, div: v.div });
     };
     for (const g of segs) {
       const s = g.sec, I = Iat(g.b + 0.01), who = leadOf(s), nx = toward(s);
       const endB = (s.start + s.bars) * bpb;
-      const building = nx && nx.type === 'B' && nx.I > s.I + 0.15 && endB - g.b <= 2 * bpb;
+      const building = nx && nx.type === 'B' && opens(nx) > force(s, g.b) + 0.15 && endB - g.b <= 2 * bpb;
       VOICES.forEach((v, k) => {
         const act = I >= v.th * (s.type === 'outro' ? 0.5 : 1) && !(v.id === 'vl1' && who === 'vln');
         const trem = k !== 1 && (building && k >= 2 && cx.perc > 0 || (cx.trem && s.type !== 'B' && I < 0.6 && k >= 2 && (s.index % 2 === 0) && cx.trem > 0.5));
         const p = on[k];
         if (!act) { flush(k); return; }
-        if (p && p.m === g.v[k] && p.sec === s && p.trem === trem && p.d < 4 * bpb) { p.d += g.d; return; }
+        if (p && p.m === g.v[k] && p.sec === s && p.trem === trem && p.d < 4 * bpb && more(p.b) === more(g.b)) { p.d += g.d; return; }
         const fresh = !p || p.sec !== s;
         flush(k);
         on[k] = { b: g.b, d: g.d, m: g.v[k], sec: s, fresh, trem };
@@ -684,6 +757,7 @@
       for (let b0 = g.b; b0 < g.b + g.d - 1e-6;) {
         const barB = Math.floor(b0 / bpb + 1e-6) * bpb, b1 = Math.min(barB + bpb, g.b + g.d);
         const I = Iat(b0), bar = barB / bpb - s.start;
+        mark(rC, 'accomp' + b0);
         const { f, order } = figs[fk];
         const hold = Math.min(g.b + g.d, b0 + 2 * bpb);
         if (acc === 'piano' || acc === 'harp' || acc === 'guitar' || acc === 'pizz' || acc === 'sigarp' || FIG3[acc] || (acc === 'pulse' && (I < 0.42 || s.type === 'C' || s.type === 'intro'))) {
@@ -733,6 +807,7 @@
       for (let b = 0; b < beats - 1e-6; b += oGrid, i++) {
         const g = segAt(b), I = Iat(b), s = g.sec;
         const from = acc === 'spic' ? (s.type === 'intro' ? 0.12 : 0.18) : 0.56;
+        mark(rO, 'ostinato' + i);
         if (I < from || s.type === 'outro' || (s.type === 'C' && I < 0.4)) continue;
         const t5 = g.triad[2], base = 48 + mod12(g.root - 48);
         const pool = [base, base + mod12(t5 - g.root), base + 12, base + mod12(g.triad[1] - g.root) + 12, base + 12 + mod12(t5 - g.root)];
@@ -748,6 +823,7 @@
     // ---------------- brass
     for (const g of segs) {
       const I = Iat(g.b);
+      mark(rC, 'brass' + g.b);
       if (I < cx.brass || g.sec.type === 'outro' || (g.sec.type === 'intro' && !g.sec.flat)) continue;
       const ch = T.voiceChord(g.triad, 57, null, 3);
       ch.forEach((m, k) => add('chords', 'c_horn', g.b, g.b + g.d, m, 0.5 * I, { x: [[0, 0.72], [0.55, 1.05], [1, 0.8]], atk: 0.14, over: 0.1, dt: rC.gauss() * 0.012, div: k % 2 }));
@@ -763,7 +839,8 @@
     const bassMove = rB.pick(['hold', 'hold', 'pulse', 'walk']), bassSub = rB.range(0.5, 0.75);
     const chug = cx.chug && !classic ? R('chug', 'bass').pick(meter === 4 ? [[[0, 1.5, 3], [0, 0.75, 1.5, 2.5, 3, 3.5]], [[0, 1.5, 2.5], [0, 0.5, 1.5, 2, 2.5, 3.5]], [[0, 2, 3.5], [0, 0.75, 1.5, 2, 2.75, 3.5]], [[0, 0.75, 2, 2.75], [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5]]] : meter === 6 ? [[[0, 1.5], [0, 1, 1.5, 2.5]], [[0, 1, 1.5], [0, 0.5, 1, 1.5, 2, 2.5]]] : [[[0, 1.5], [0, 0.75, 1.5, 2.5]]]) : null;
     if (!cx.bass || cx.bass === 'both') for (const g of segs) {
-      const s = g.sec, I = Iat(g.b), nx = segs[g.i + 1];
+      const s = g.sec, I = Iat(g.b), nx = after(g);
+      mark(rB, 'bass' + g.b);
       if (I < 0.2 && s.type !== 'C') continue;
       const m = g.bm;
       if (chug && I > 0.42 && s.type !== 'C') { // the basses strike the accents, low and short
@@ -798,10 +875,13 @@
     ranked.sort((a, b) => b[1] - a[1]);
     const tomSet = ranked.map((x) => x[0]);
     const granEvery = rD.pick([1, 1, 2]), usesTimp = rD.chance(0.7), tomInst = rD.pick(['tom', 'tom', 'giant']);
-    const D = (inst, b, v, x) => ev.push(Object.assign({ part: 'drums', inst, t: Math.max(0, tb(b) + rD.gauss() * 0.004), d: 0, m: 0, v: clamp(v, 0.05, 1) }, x || {}));
+    const struck = {}; // how often something was hit at one moment
+    const D = (inst, b, v, x) => { if (marks) { const at = inst + b.toFixed(3); mark(rD, 'hit' + at + '/' + (struck[at] = (struck[at] || 0) + 1)); } return blow(inst, b, v, x); };
+    const blow = (inst, b, v, x) => ev.push(Object.assign({ part: 'drums', inst, t: Math.max(0, tb(b) + rD.gauss() * 0.004), d: 0, m: 0, v: clamp(v, 0.05, 1) }, x || {}));
     for (let k = 0; k < bars; k++) {
       const b0 = k * bpb, I = Iat(b0), s = secAt(b0 + 0.01), inS = k - s.start, lastBar = inS === s.bars - 1, nx = toward(s);
       const toB = lastBar && nx && nx.type === 'B' && s.type !== 'B';
+      mark(rD, 'perc' + k);
       if (cx.perc >= 1 && I > 0.55 && inS % granEvery === 0) D('gran', b0, 0.32 + 0.6 * I);
       if (usesTimp && cx.perc >= 1 && I > 0.6 && inS % 2 === 0) { const g = segAt(b0); D('timp', b0, 0.25 + 0.6 * I, { m: 41 + mod12(g.root - 41) }); }
       if (cx.perc >= 2 && I > (cx.perc === 3 ? 0.36 : 0.52)) {
@@ -813,25 +893,32 @@
     }
     sections.forEach((s, i) => {
       if (!i) { // a track that starts at full strength says so
-        if (s.flat && s.I > 0.6 && cx.perc > 0 && s.way !== 'hit') { D('cym', 0, 0.35 + 0.45 * s.I); D(cx.perc > 1 ? 'giant' : 'gran', 0, 0.45 + 0.5 * s.I); if (usesTimp) D('timp', 0, 0.4 + 0.5 * s.I, { m: 41 + mod12(segAt(0).root - 41) }); }
+        const I = opens(s); if (s.flat && I > 0.6 && cx.perc > 0 && s.way !== 'hit') { D('cym', 0, 0.35 + 0.45 * I); D(cx.perc > 1 ? 'giant' : 'gran', 0, 0.45 + 0.5 * I); if (usesTimp) D('timp', 0, 0.4 + 0.5 * I, { m: 41 + mod12(segAt(0).root - 41) }); }
         return;
       }
-      const p = sections[i - 1], up = s.I - p.I, b = s.start * bpb;
-      if (s.run && !s.isPeak) return;
+      const p = sections[i - 1], sI = opens(s), up = sI - closes(p), b = s.start * bpb;
+      mark(rD, 'arrive' + i);
+      if (s.run && !s.isPeak && !(more(b) > more(b - 1))) return;
       if (s.tag === 'Z') { // a roll that breaks off
         if (s.stop < 2 && cx.perc > 0 && p.I1 > 0.5) { D('swell4', b, 0.3 + 0.4 * p.I1, { land: true }); D(usesTimp ? 'timproll' : 'granroll', b, 0.35 + 0.35 * p.I1, { land: true, m: 41 + mod12(s.shift + keyPc + 7 - 41) }); }
         return;
       }
       if (up > 0.12 && p.tag !== 'Z' && (cx.perc > 0 || rD.chance(0.6))) {
-        D(up > 0.3 || s.isPeak ? (p.bars * barSec > 7 && rD.chance(0.5) ? 'swell8' : 'swell4') : 'swell2', b, 0.3 + 0.5 * s.I, { land: true });
-        if (cx.perc > 0 && s.I > 0.55) { if (usesTimp) D('timproll', b, 0.35 + 0.4 * s.I, { land: true, m: 41 + mod12(s.shift + keyPc + 7 - 41) }); else D('granroll', b, 0.4 + 0.4 * s.I, { land: true }); }
+        D(up > 0.3 || s.isPeak ? (p.bars * barSec > 7 && rD.chance(0.5) ? 'swell8' : 'swell4') : 'swell2', b, 0.3 + 0.5 * sI, { land: true });
+        if (cx.perc > 0 && sI > 0.55) { if (usesTimp) D('timproll', b, 0.35 + 0.4 * sI, { land: true, m: 41 + mod12(s.shift + keyPc + 7 - 41) }); else D('granroll', b, 0.4 + 0.4 * sI, { land: true }); }
       }
-      if (s.type === 'B' && s.I > 0.6 && cx.perc > 0) {
-        D('cym', b, 0.35 + 0.5 * s.I); D('gran', b, 0.5 + 0.5 * s.I);
-        if (s.isPeak && s.I > 0.75) D('gong', b, 0.4 + 0.35 * s.I);
+      if ((s.type === 'B' || more(b) > more(b - 1)) && sI > 0.6 && cx.perc > 0) {
+        D('cym', b, 0.35 + 0.5 * sI); D('gran', b, 0.5 + 0.5 * sI);
+        if (s.isPeak && sI > 0.75) D('gong', b, 0.4 + 0.35 * sI);
         if (pal.bells && s.isPeak) { const g = segAt(b); add('drums', 'c_bells', b, b + 4, 60 + mod12(g.root - 60), 0.6, { ring: 4 }); }
       }
     });
+
+    for (const { b, s, up } of climbs) { // the same where a curve climbs inside a section
+      const I = Iat(b), roll = { land: true, m: 41 + mod12(s.shift + keyPc + 7 - 41) };
+      D(up > 0.3 ? 'swell4' : 'swell2', b, 0.3 + 0.5 * I, { land: true });
+      if (cx.perc > 0 && I > 0.55) { D(usesTimp ? 'timproll' : 'granroll', b, 0.35 + 0.4 * I, roll); D('gran', b, 0.4 + 0.5 * I); if (I > 0.65) D('cym', b, 0.3 + 0.5 * I); }
+    }
 
     // ================================================================== texture: this track's own sound world
     const rE = R('extras', 'extras');
@@ -847,10 +934,12 @@
     // echoes of the motif in the track's own bell voice, in the gaps of the melody
     const echo = rE.chance(0.65);
     if (echo) for (const s of sections) {
-      if (s.type === 'outro' || (s.type === 'B' && s.I > 0.85)) continue;
+      if (s.type === 'outro' || (s.type === 'B' && s.I > 0.85 && !drawn)) continue;
       const every = s.type === 'C' || s.type === 'intro' ? 2 : 4;
       for (let k = every - 1; k < s.bars; k += every) {
         const b0 = (s.start + k) * bpb, g = segAt(b0), tones = [];
+        mark(rE, 'echo' + b0);
+        if (drawn && s.type === 'B' && force(s, b0) > 0.85) continue;
         for (let m = 76; m <= 96; m++) if (g.pcs.includes(mod12(m))) tones.push(m);
         let b = b0 + bpb / 2, idx = rE.int(0, Math.max(0, tones.length - 3));
         for (const d of motif.a.filter((x) => x > 0).slice(0, 3)) { if (b >= b0 + bpb) break; add('extras', 'sigp', b, b + 2, tones[clamp(idx, 0, tones.length - 1)], 0.36 + 0.1 * rE.float(), { ring: 3, far: true }); idx += rE.pick([1, 1, -1, 2]); b += Math.min(1, d) / (meter === 6 ? 1 : 1); }
@@ -858,18 +947,20 @@
     }
     if (pal.harp && acc !== 'harp' && acc !== 'guitar') for (const g of segs) {
       const s = g.sec, I = Iat(g.b);
+      mark(rE, 'harp' + g.b);
       if (!((s.type === 'A' && s.occ > 0) || (s.type === 'B' && I < 0.85)) || I < 0.35) continue;
       const vo = openVoicing(g, 48), n = Math.round(g.d / 0.5), dir = g.i % 3 === 2;
       for (let i = 0; i < n; i++) { const q = i % 8, idx = q < 5 ? q : 8 - q; if (dir && i % 2) continue; add('extras', 'harp', g.b + i * 0.5, g.b + i * 0.5 + 1.5, vo[Math.min(idx, vo.length - 1)], (0.36 + 0.2 * I) * (i % 4 === 0 ? 1 : 0.78) * (0.92 + 0.16 * rE.float()), { ring: 1.2, dt: rE.gauss() * 0.006 }); }
     }
     // backwards piano chords that bloom into a new chapter
     sections.forEach((s, i) => {
+      mark(rE, 'back' + i);
       if (s.flat ? !i || cx.perc > 2 || !(s.type === 'C' || s.tag === 'v') : !i || !(s.type === 'C' || s.type === 'A' || rE.chance(0.4)) || sections[i - 1].bars < 2) return;
       const g = segAt(s.start * bpb);
       [g.triad[0], g.triad[1], g.triad[2]].forEach((pc, k) => ev.push({ part: 'extras', inst: 'revpiano', t: tb(s.start * bpb), d: Math.min(3, bpb * beatSec), m: 60 + mod12(pc - 60) + (k === 1 ? 12 : 0), v: 0.42, land: true }));
     });
 
-    Object.assign(pal, MG.CINE.layers({ cx, R, segs, sections, segAt, Iat, add, D, tb, bpb, bpm, beats, bars, meter, dyn, leadOf, barSec, beatSec, pal, keyPc, minor, sig, again: rs }));
+    Object.assign(pal, MG.CINE.layers({ cx, R, segs, sections, segAt, Iat, add, D, tb, bpb, bpm, beats, bars, meter, dyn, leadOf, barSec, beatSec, pal, keyPc, minor, sig, again: rs, drawn, more, force, opens, closes, climbs, after, mark }));
 
     // ================================================================== pauses: everything stops dead, so that one line can be heard
     for (const s of sections) {
@@ -896,6 +987,8 @@
 
     // ================================================================== songs: the opening blow, and who stays silent where
     const CORE = new Set(['gran', 'giant', 'tom', 'timp', 'skick', 'ssnr', 'snr', 'brake', 'anvil', 'frame', 'framem', 'darlo', 'darhi', 'clap', 'conga', 'heart']);
+    // more energy brings back who was resting, the rhythm section last; instrumentals stay without the tune
+    const WAKES = { core: 0.5, bass: 0.4, drums: 0.34, chords: 0.28, extras: 0.28 }, woken = (e, what) => { if (!drawn) return false; const b = barOf(e.t); return drawn[b] > 0 && Iat(b * bpb) >= WAKES[what]; };
     if (sections[0].way === 'tease' && sections[1]) song.sweep = [[0, 300], [sections[1].time, 9000]]; // heard through a wall, then the door opens
     for (const s of sections) {
       if (!s.flat || s.tag === 'Z') continue;
@@ -905,7 +998,7 @@
       for (let i = ev.length - 1; i >= 0; i--) {
         const e = ev[i];
         if (e.t < a || e.t >= z || e.land || (e.keep && e.t > lead)) continue;
-        if (blow || (e.part !== 'melody' && has(e.part)) || (e.part === 'drums' && has('core') && CORE.has(e.inst) && !(e.t > lead && nx.I > s.I))) ev.splice(i, 1);
+        if (blow || (e.part !== 'melody' && has(e.part) && !woken(e, e.part)) || (e.part === 'drums' && has('core') && CORE.has(e.inst) && !(e.t > lead && nx.I > s.I) && !woken(e, 'core'))) ev.splice(i, 1);
       }
       if (!blow) continue;
       // the whole orchestra strikes a short rhythm, then the room rings before the music starts
@@ -968,14 +1061,33 @@
     for (const e of ev) { // everybody plays harder in the chorus than in the verse; the tune keeps most of its strength
       if (e.land || e.t >= song.endT - 0.05) continue;
       let s = sections[0]; for (const x of sections) if (x.index && x.time <= e.t + 0.05) s = x;
-      if (!s.flat || s.touch === 1) continue;
-      const nx = sections[s.index + 1], f = s.tag === 'P' ? lerp(s.touch, 1, clamp((e.t - s.time) / ((nx ? nx.time : song.endT) - s.time), 0, 1)) : s.touch;
+      const d = drawn ? drawn[barOf(e.t)] : 0;
+      if (!d && (!s.flat || s.touch === 1)) continue;
+      const nx = sections[s.index + 1], f = (!s.flat ? 1 : s.tag === 'P' ? lerp(s.touch, 1, clamp((e.t - s.time) / ((nx ? nx.time : song.endT) - s.time), 0, 1)) : s.touch) * (d ? clamp(1 + 0.025 * d, 0.7, s.flat ? Math.max(1, 1.04 / s.touch) : 1.1) : 1);
       e.v = clamp(e.v * (e.part === 'melody' ? 1 - (1 - f) * 0.4 : f), 0.02, 1);
     }
-    const score = MG.CINE.arrange({ ev, line, tb, segAt, sections, cx, R, beats, bpb, accInst: acc === 'none' ? null : ACC_INST[acc] === 'harp' ? 'c_harp' : ACC_INST[acc] });
+    const score = MG.CINE.arrange({ ev, line, tb, segAt, sections, cx, R, beats, bpb, accInst: acc === 'none' ? null : ACC_INST[acc] === 'harp' ? 'c_harp' : ACC_INST[acc], drawn, force, marks });
     song.events = score.filter((e) => parts[e.part] !== false && Number.isFinite(e.t) && (e.t < settings.duration || e.land));
     song.events.sort((a, b) => a.t - b.t);
     song.line = line;
+    // how strong every bar is on the scale from 0 to 10: by itself, and with the curve
+    song.power = [...Array(bars).keys()].map((b) => { const s = secAt(b * bpb + 0.01), mid = (b + 0.5) * bpb, z = s.tag === 'Z' ? 0 : 10; return { t: b ? tb(b * bpb) : 0, own: Iat0(mid) * z, now: Iat(mid) * z, fixed: fixed(s) }; });
+    /** The tune and the chords of this song, for playing it in another style. */
+    song.theme = () => {
+      if (th && !rs.melody && !rs.chords) return settings.scale ? MG.THEME.recast(th.src, mode) : th.src; // it was borrowed, so it is passed on as it came
+      const sheet = {}, hook = {}, chord = (g, s) => MG.THEME.chordFrom(g.pcs, g.root, mod12(keyPc + s.shift));
+      for (const id of ['A', 'B', 'C']) {
+        const src = { A: pA, B: pB, C: pC }[id], hr = id === 'C' ? 2 : pal.hr, bars8 = [...Array(8).keys()], got = [];
+        sheet[id] = bars8.map((j) => (lent ? lent.sheet[id][j % lent.bars].map((c) => c.sym) : [col(src[Math.floor(j / hr) % src.length])]));
+        for (const { s, notes, at, loop } of heard[id] || []) for (let k = 0; k < s.bars; k++) {
+          const j = MG.THEME.bar(k + at, loop), b0 = (s.start + k) * bpb; if (j > 7 || got[j]) continue;
+          sheet[id][j] = [chord(segAt(b0), s), chord(segAt(b0 + 2), s)]; got[j] = [];
+          for (const n of notes) { if (n.k !== k) continue; const l = got[j][got[j].length - 1]; if (n.pass && l) l.d += n.d * 4; else got[j].push({ k: j, st: (n.b - b0) * 4, d: n.d * 4, m: n.m - s.shift }); }
+        }
+        hook[id] = bars8.flatMap((j) => got[j] || (j > 3 && got[j - 4] ? got[j - 4].map((n) => Object.assign({}, n, { k: j })) : [])); // a tune that was only heard halfway starts again
+      }
+      return MG.THEME.from({ style: th ? th.src.style : settings.style, flavor: th ? th.src.flavor : st.flavorIndex, meter, mode, key: keyPc, bpm, sheet, hook });
+    };
     return song;
   };
 })();

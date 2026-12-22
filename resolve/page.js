@@ -65,14 +65,14 @@
       await look(true); const r = range(from); if (!r) { m.done('The in and out points are gone. Set them again in DaVinci Resolve.'); return; }
       const d = (r[1] - r[0]) / S.timeline.fps; if (d < M.MIN || d > M.MAX + 0.5) { m.done(d < M.MIN ? 'Songs are at least 0:10 long.' : TOO_LONG); return; }
       m.off(); if (MG.studio.track && MG.studio.track.id === t.id) { if (!fitted(t.settings.duration) || fit.from !== from) fitTo(from, null, t.settings.hit); await putSong(MG.studio.track, { from: r[0] }); return; } // the song that is open in Create becomes a new version there
-      const fps = M.fpsOf(M.FRAME_RATES.reduce((x, y) => (Math.abs(y - S.timeline.fps) < Math.abs(x - S.timeline.fps) ? y : x))), x = M.fitted(t, M.fitLength(d, fps), fps, true), was = MG.now.is(t.id) ? MG.now.mix : M.lib.mixOf(t.id);
+      const fps = M.fpsOf(M.FRAME_RATES.reduce((x, y) => (Math.abs(y - S.timeline.fps) < Math.abs(x - S.timeline.fps) ? y : x))), x = M.fitted(t, M.fitLength(d, fps), fps, true), was = MG.now.mixOf(t.id);
       await putSong(x, { from: r[0], mix: x === t ? was : M.moveCut(was, M.song(t.settings), M.song(x.settings)) });
     } catch (e) { if (!e.code) console.error(e); m.done(said(e)); } finally { busy.delete(t.id + from); }
   }
   /** where: 'spot', 'head' or 'start'. from: a frame instead. swap: a song that is there now. */
   async function putSong(t, { where = 'spot', from: exact = null, apart = false, swap = null, mix: own = null } = {}) {
     if (busy.has(t.id)) return;
-    const live = MG.now.is(t.id), mix = own ? own : live ? MG.now.mix : M.lib.mixOf(t.id); if (!M.gains(mix).some((g) => g > 0)) { ui.toast('Every instrument is off. Turn one on first.'); return; }
+    const mix = own ? own : MG.now.mixOf(t.id); if (!M.gains(mix).some((g) => g > 0)) { ui.toast('Every instrument is off. Turn one on first.'); return; }
     busy.add(t.id); const m = ui.toast(`Making ${t.name}`, { stay: true });
     try {
       const seen = look(true), [s, files] = await Promise.all([seen, M.filesOf(t, apart ? 'tracks' : 'studio', mix, (p) => m.set(`Making ${t.name}`, p * 0.97))]); // the playhead counts from when the button was pressed

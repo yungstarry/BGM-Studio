@@ -385,6 +385,7 @@
       for (const [k, x] of [...shelf].reverse()) { total += x.duration; if (k === id) continue; if (total > ROOM && !x.holds && x !== current) { x.rest(); shelf.delete(k); } else if (x !== current) slim(x); }
       return t;
     },
+    done: (id) => shelf.has(id) && shelf.get(id).done,
     has: (id) => shelf.has(id) || (!!spare && spare.id === id),
     /** Record the first seconds of a track in the background. One at a time, and it doesn't push others off the shelf. */
     lead(id, song) {

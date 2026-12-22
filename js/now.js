@@ -9,12 +9,16 @@
 
   player.volume = M.int(localStorage.getItem('bgm.volume'), 0, 100, 80) / 100;
 
+  /** The mix of any track: the one that is playing, the one open in Create (played or not), or as the library knows it. */
+  const keptMix = (id) => (MG.studio && MG.studio.track && MG.studio.track.id === id ? M.cleanMix(MG.studio.mix) : M.lib.mixOf(id));
+  const mixOf = (id) => (track && track.id === id ? mix : keptMix(id));
+
   /** Load a track. o: play (default true), queue, at (seconds), keep (a new version takes over at the same spot), mix, idle (don't record yet). */
   function open(t, o = {}) {
     const before = player.tape;
     if (o.play !== false) player.unlock();
     track = t;
-    mix = o.mix ? M.cleanMix(o.mix) : M.lib.mixOf(t.id);
+    mix = o.mix ? M.cleanMix(o.mix) : keptMix(t.id);
     if (o.queue) { queue = o.queue.slice(0, 200); M.soon('queue', () => M.store.set(QUEUE, near().map(M.slim)), 600); }
     const tape = M.tape(t.settings, mix);
     if (o.keep && before) tape.adopt(before);
@@ -25,7 +29,17 @@
     emit('track'); remember();
   }
   /** Other instruments were turned on or off: that lane is recorded again, and takes over as soon as it is there. The rest plays on. */
+  const GAP = 600; // ms. Several presses in a row are recorded in one go: the first at once, the others when the last one is that long ago
+  let later = 0, pressed = -1e9;
   function sift() {
+    clearTimeout(later);
+    const id = M.tapeId(track.settings, mix);
+    if (id === player.tape.id) return;
+    const now = performance.now(), row = now - pressed < GAP + 100; pressed = now;
+    if (row && player.playing && !MG.tape.done(id)) later = setTimeout(change, GAP); else change();
+  }
+  function change() {
+    if (!track || !player.tape) return;
     const tape = M.tape(track.settings, mix), was = player.tape;
     if (tape === was) return;
     player.load(tape, M.gains(mix), { keep: true, idle: rest, holes: M.holes(mix, tape.song), fx: MG.fxSong.clips(mix.fx, tape.song) });
@@ -99,7 +113,7 @@
     const t = queue[place() + 1];
     if (M.TOUCH || !t || !player.playing || quiet === t.id || MG.tape.has(t.id)) return;
     quiet = t.id;
-    const tape = M.tape(t.settings, M.lib.mixOf(t.id)), off = tape.on(() => { if (tape.ready(0) > 3.9 || tape.done) { off(); if (player.tape !== tape) tape.rest(); } });
+    const tape = M.tape(t.settings, keptMix(t.id)), off = tape.on(() => { if (tape.ready(0) > 3.9 || tape.done) { off(); if (player.tape !== tape) tape.rest(); } });
     tape.aim(0);
   }
   /** The mouse rests on a track: record its first seconds, so that it starts at once when it is played.
@@ -131,7 +145,7 @@
   }
 
   MG.now = {
-    player, on, open, toggle, step, setLoop, setMix, setVolume, restore, clear, warm,
+    player, on, open, toggle, step, setLoop, setMix, mixOf, setVolume, restore, clear, warm,
     is: (id) => !!track && track.id === id,
     get track() { return track; }, get mix() { return mix; }, get queue() { return queue; }, get loop() { return loop; },
     get upNext() { return queue.slice(place() + 1); },

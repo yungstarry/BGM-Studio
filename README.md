@@ -22,8 +22,9 @@ Works on laptop, tablet and phone, and keeps working offline once loaded.
 - **Big moment:** drag the flag, and the chorus, drop or climax starts at that exact time
 - **Add your video** to watch it in sync with the music. The video never leaves your device
 - **Turn it into:** change a song you like into fast-paced, chill, epic or any of the 196 styles with one click. It keeps its tune, chords, key, name and length. It is also in the **⋯** menu of every track (key `T`)
-- **Energy:** the second tab under the waveform shows how strong the music is, a few seconds at a time. Drag a bar up and more instruments join in there and play harder, push it down and they leave. Draw across several, or start from a ready-made curve such as *Build to the end*, *Calm middle* or *Under a voice*
-- **Effects:** the third tab puts sound effects on the song. Drag them to where they should land (they snap to sections, beats and the big moment), or press **Add them for me**. They are tuned to the song, and the music steps back for a moment under a heavy hit. **New version** there keeps the song as it is and goes on with other effects, the same ones, or none
+- **Instruments:** the second tab under the waveform lists every instrument of the song by name. Press a name to turn it off, or the headphones to hear only that one. Names light up while they play, so you can find the one you don't like. Downloads, links and new versions leave it out too
+- **Energy:** the third tab shows how strong the music is, a few seconds at a time. Drag a bar up and more instruments join in there and play harder, push it down and they leave. Draw across several, or start from a ready-made curve such as *Build to the end*, *Calm middle* or *Under a voice*
+- **Effects:** the fourth tab puts sound effects on the song. Drag them to where they should land (they snap to sections, beats and the big moment), or press **Add them for me**. They are tuned to the song, and the music steps back for a moment under a heavy hit. **New version** there keeps the song as it is and goes on with other effects, the same ones, or none
 - *Calmer, Bigger, Slower, Faster, Darker, Brighter, Another style, New tune:* each one makes a new version, and you can switch between all versions to compare
 
 **Effects: sound effects on their own**
@@ -149,7 +150,7 @@ A track starts playing while the rest of it is still being recorded, so it usual
 | **Sound** | |
 | `js/sampler.js`, `samples/*.js` | The recorded instruments (MP3 inside JavaScript, so they load even from disk). Each pack loads only when a track needs it |
 | `js/cine-synth.js` | Synthesizers and drum machines |
-| `js/cine-render.js` | Records the parts: placement, room and hall, sidechain pump, tape effects, loudness (-16 LUFS for scores, -14 for band music) |
+| `js/cine-render.js` | Records the parts: placement, room and hall, sidechain pump, tape effects, tone (compared with the average of 772 number-one singles, Pestana et al. 2013), loudness (-16 LUFS for scores, -14 for band music) |
 | `js/tape.js`, `js/player.js` | Record a track in pieces while it plays, and keep its five parts in sync |
 | `js/audio-out.js` | WAV files |
 | **Sound effects** | |
@@ -162,6 +163,7 @@ A track starts playing while the rest of it is still being recorded, so it usual
 | `js/shell.js`, `js/now.js`, `js/rows.js` | Pages and addresses, menus, dialogs and shortcuts; what is playing and the queue; track rows |
 | `js/discover.js`, `js/catalog.js` | The Discover page and its catalogue |
 | `js/studio.js`, `js/timeline.js`, `js/video.js` | The Create page: the brief, the score with its mixer, your video in sync |
+| `js/instruments.js`, `js/inst-panel.js` | The names of all instruments, and the Instruments tab of the Create page. The short names in the first file are stored in links and libraries: don't change them |
 | `js/energy.js`, `js/fx-panel.js` | The Energy and Effects tabs of the Create page |
 | `js/effects.js`, `js/fx-stage.js` | The Effects page, and its small screen on which words and zooms move |
 | `js/library.js` | The Library page |

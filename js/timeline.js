@@ -215,7 +215,7 @@
     function names(l) {
       const b = $('.ln button', l.head), all = MG.instruments.list(song)[l.part], off = all.filter((i) => (mix.off[l.part] || []).includes(i.key)).length, lone = mix.lone && mix.lone.p === l.part && all.find((i) => i.key === mix.lone.k);
       b.disabled = !all.length; b.title = all.length ? 'Turn single instruments on or off' : '';
-      b.textContent = lone ? `Only ${lone.name}` : !all.length ? 'Not in this track' : off === all.length ? 'All off' : (off ? off + ' off: ' : '') + cap(heard(l.events.filter((e) => !(mix.off[l.part] || []).includes(MG.instruments.keyOf(e.inst)))).join(', '));
+      b.textContent = lone ? `Only ${lone.name}` : !all.length ? 'Not in this track' : off === all.length ? 'All off' : (off ? off + ' off · ' : '') + cap(heard(l.events.filter((e) => !(mix.off[l.part] || []).includes(MG.instruments.keyOf(e.inst)))).join(', '));
     }
     const boxOff = (p, i) => mix.muted[p] || !!(mix.cut[p] && mix.cut[p].includes(i));
     /** Turns one box on or off. A row whose last box goes off is off as a whole, and its own button brings all of it back. */

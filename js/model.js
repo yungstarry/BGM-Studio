@@ -247,7 +247,8 @@
     return x;
   }
   /** Its recording. mix: without the instruments that are turned off in it. */
-  const tape = (s, mix) => { const x = sift(song(s), mix); return MG.tape.get(codeOf(s) + (x.sift || ''), () => x); };
+  const tapeId = (s, mix) => codeOf(s) + (sift(song(s), mix).sift || '');
+  const tape = (s, mix) => MG.tape.get(tapeId(s, mix), () => sift(song(s), mix));
   /** A score that is only being tried out, while a control is still moving. */
   const draft = (s) => (s.extensionChain.length ? null : write(s));
 
@@ -497,7 +498,7 @@
     PARTS, LANES, TOUCH, MIN, MAX, FRAME_RATES, SHAPE_IDS, LEAD_IDS, START_IDS, NOW, gaps, clamp, int, any, randSeed, store, soon, flush, on, emit,
     fmt, fmtFrames, fmtLen, fmtTenths, parseTime, ago, whole, fitLength, fpsOf, lastHit, cleanChain,
     newMix, cleanMix, audible, sounds, sift, gain, gains, plainMix, holes, moveCut,
-    norm, codeOf, parseCode, song, draft, tape, track, turned, turnsTo, scaled, kept, fitted, slim, revive, tagsOf, peakOf, catalogue, lib,
+    norm, codeOf, parseCode, song, draft, tape, tapeId, track, turned, turnsTo, scaled, kept, fitted, slim, revive, tagsOf, peakOf, catalogue, lib,
     dbGet, dbPut, canPickFolder, chooseFolder, folderName, saveFiles, filesOf, safeName,
     nextFlavor, pickBpm, fitBpm, energyOf,
   };

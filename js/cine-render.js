@@ -201,10 +201,11 @@
   }
   const sweep = () => { if (MG.host && MG.host.sweep) MG.host.sweep(); }; // browsers clear up when they see fit; the extension may ask for it
   let calm = 0;
+  const root = (song) => song.whole || song; // the same song with other instruments on shares the sounds that were made for it
   /** The recording of a song is over, or paused: what was made only for it goes after a moment, unless it is needed again. */
   function release(song) {
     inUse.delete(song);
-    const over = () => { if (inUse.has(song)) return; if (busy.has(song)) { setTimeout(over, 2000); return; } song.made = song.zones = null; };
+    const own = root(song), over = () => { if (inUse.has(song)) return; if (busy.has(song)) { setTimeout(over, 2000); return; } song.made = song.zones = null; if (![...inUse, ...busy.keys()].some((x) => root(x) === own)) own.made = null; };
     setTimeout(over, 8000);
     clearTimeout(calm); calm = setTimeout(() => { if (!inUse.size && !busy.size) { trim(REST); sweep(); } }, 6000);
   }
@@ -238,7 +239,7 @@
     await Promise.all([...fresh].map(decode));
 
     // sounds that exist only in this track
-    song.made = song.made || { tex: new Map(), sigp: new Map(), rev: new Map(), syn: new Map() };
+    song.made = song.made || (root(song).made = root(song).made || { tex: new Map(), sigp: new Map(), rev: new Map(), syn: new Map() });
     let k = 0;
     const breathe = async () => { if (++k % 3 === 0) await yieldNow(); };
     for (const [m, z] of texSrc) if (!song.made.tex.has(m)) { song.made.tex.set(m, granular(song, m, z)); await breathe(); }

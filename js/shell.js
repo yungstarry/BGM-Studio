@@ -201,7 +201,7 @@
   async function download(t, kind = 'wav', toApp) {
     const key = t.id + kind;
     if (making.has(key)) return;
-    const mix = now.is(t.id) ? now.mix : M.lib.mixOf(t.id);
+    const mix = now.mixOf(t.id);
     if (!M.gains(mix).some((g) => g > 0)) { toast('Every instrument is off. Turn one on first.'); return; }
     making.add(key);
     const m = toast(`Making the ${KINDS[kind]} of ${t.name}`, { stay: true });
@@ -221,7 +221,7 @@
     let n = 0, where = '';
     try {
       for (const [i, t] of list.entries()) {
-        const mix = now.is(t.id) ? now.mix : M.lib.mixOf(t.id), say = (p) => m.set(`Making ${i + 1} of ${list.length}: ${t.name}`, (i + p) / list.length);
+        const mix = now.mixOf(t.id), say = (p) => m.set(`Making ${i + 1} of ${list.length}: ${t.name}`, (i + p) / list.length);
         if (!M.gains(mix).some((g) => g > 0)) continue;
         say(0); where = await M.saveFiles(await M.filesOf(t, 'wav', mix, say)); n++;
         M.lib.downloadedNow(t);
@@ -236,12 +236,12 @@
     ...(MG.host ? [...MG.host.songActions(t), 'Save as a file'] : []),
     { label: 'WAV', hint: 'Your mix, ready for any editor', icon: 'download', act: () => download(t, 'wav') },
     { label: 'Studio WAV', hint: '24-bit, 48 kHz', icon: 'video', act: () => download(t, 'studio') },
-    { label: 'Each instrument on its own', hint: (now.is(t.id) ? now.mix : M.lib.mixOf(t.id)).fx.length ? 'Up to 5 WAV files, and one with the effects' : 'Up to 5 WAV files', icon: 'create', act: () => download(t, 'stems') },
+    { label: 'Each instrument on its own', hint: now.mixOf(t.id).fx.length ? 'Up to 5 WAV files, and one with the effects' : 'Up to 5 WAV files', icon: 'create', act: () => download(t, 'stems') },
     { label: 'Short versions', hint: '0:15, 0:30 and 1:00, each with an ending', icon: 'scissors', act: () => download(t, 'cuts') },
     canShare && { label: 'Share…', hint: 'Send it to another app', icon: 'share', act: () => download(t, 'wav', true) },
   ];
   async function copyCode(t) {
-    const code = M.codeOf(t.settings, now.is(t.id) ? now.mix : M.lib.mixOf(t.id)), url = /^https?:/.test(location.protocol) ? location.origin + location.pathname + '#' + code : code;
+    const code = M.codeOf(t.settings, now.mixOf(t.id)), url = /^https?:/.test(location.protocol) ? location.origin + location.pathname + '#' + code : code;
     try { await navigator.clipboard.writeText(url); toast(url === code ? 'Track code copied' : 'Link copied. It opens this exact track on any device.'); } catch (e) { ask('Copy this track code', { value: url, ok: 'Done', max: 4000 }); }
   }
   const edit = (t) => { MG.studio.open(t); go('create'); };

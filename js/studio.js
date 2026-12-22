@@ -55,7 +55,7 @@
   function open(t, m) {
     if (T() && T().id === t.id) { view('track'); return; }
     B = Object.assign(briefOf(t), { say: B.say });
-    begin(t, m ? M.cleanMix(m) : now.is(t.id) ? now.mix : M.lib.mixOf(t.id), Object.assign({}, B));
+    begin(t, m ? M.cleanMix(m) : now.mixOf(t.id), Object.assign({}, B));
     view('track'); if (el) draw(); keep();
   }
   /** With a video, sound effects stay at their second of it; without one they follow the music. */
@@ -422,5 +422,5 @@
     if (/^[1-5]$/.test(k)) { tl.toggle(M.PARTS[k - 1]); return true; }
     return false;
   }
-  MG.studio = { title: 'Create', init, show, key, open, compose, fromForm, fit, turn, addFx, pickStyle, artOf: styleArt, describe(q) { ui.go('create'); setTimeout(() => describe(q), 0); }, get track() { return T(); }, get brief() { return B; }, get versions() { return V; }, undo };
+  MG.studio = { title: 'Create', init, show, key, open, compose, fromForm, fit, turn, addFx, pickStyle, artOf: styleArt, describe(q) { ui.go('create'); setTimeout(() => describe(q), 0); }, get track() { return T(); }, get brief() { return B; }, get versions() { return V; }, get mix() { return mix(); }, undo };
 })();

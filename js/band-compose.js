@@ -24,7 +24,21 @@
     line: { k: 'k8s', s: 'snr', c: 'clap', r: 'gxstick', h: 'ghat', o: 'gopen', d: 'gride', x: 'gcrash', t1: 'tom', t2: 'giant' },
     trap: { k: 'k8s', s: 'str', c: 'clp', r: 'rm', h: 'h8', o: 'o9', d: 'gride', x: 'gcrash', t1: 'tm9', t2: 'tm9' },
   };
-  const PERCS = { sn: 'snp', sh: 'shk', tb: 'tambs', cg: 'congh', cl: 'congl', bh: 'bongh', cb: 'cowbell', ag: 'agoh', cj: 'cajb', cs: 'cajs', fr: 'frame', wd: 'wood', cv: 'claves', tr: 'tri', gu: 'guiro', sd: 'snr', bd: 'gran', tk: 'giant', tt: 'tom', an: 'anvil', cy: 'cym' };
+  /* Kits with weight, for songs since version 7: which sounds replace those above. u: a deep drum that sounds together with a recorded kick. */
+  const HEAVY = {
+    ac: { u: 0.8 }, lo: { u: 0.7, c: 'cpb' }, hard: { u: 0.75, s: 'snc', c: 'cpb', r: 'rmb', h: 'h7', o: 'o7' }, hs: { c: 'cpb', h: 'h7', o: 'o7' }, dn: { k: 'kpn', c: 'cpb' }, line: { k: 'kbm' },
+    t8: { k: 'kbm', s: 'snb', c: 'cpb', r: 'rmb', h: 'h7', o: 'o7' }, t9: { k: 'kpn', s: 'snc', c: 'cpb', r: 'rmb', h: 'h7', o: 'o7' }, trap: { k: 'kpn', s: 'snc', c: 'cpb', r: 'rmb', o: 'o7' },
+    afro: { k: 'kbm', s: 'snb', c: 'cpb', r: 'rmb', h: 'h7', o: 'o7' },
+  };
+  /* Since version 8 every style plays the drums of smooth R&B: a deep kick in the key of the song, a snare with a body, soft claps and dark hats.
+     The rhythm is still that of the style. EDGE: what a style keeps of its own drums, laid thinly over them: [sound, how loud next to them]. */
+  const SMOOTH = { k: 'kbm', s: 'snb', c: 'cpb', r: 'rmb', h: 'h7', o: 'o7' };
+  const EDGE = { ac: { k: ['gkick', 0.3], s: ['gsnare', 0.45] }, lo: { k: ['lkick', 0.3], s: ['lsnare', 0.45] }, hard: { k: ['khd', 0.28] }, hs: { k: ['khs', 0.4] }, dn: { s: ['sdn', 0.3] }, line: { s: ['snr', 0.8] } };
+  const MACHINE = { skick: ['kbm', 0.72], ssnr: ['snb', 0.52], shat: ['h7', 0.66] }; // the drum machine between the drums of an orchestra, as loud as it was
+  const LAID = { groove: 8, bed: 10, soft: 10, pop: 6, tease: 6, dance: 3 }; // ms the snare of a style waits, if it does not say so itself
+  const deepOf = (key) => { const m = 28 + mod12(key - 28); return m > 33 ? m - 5 : m; };
+  const TUNED = new Set(['kbm', 'kpn', 'kun']), MANY = new Set(['kbm', 'kpn', 'kun', 'rmb', 'h7', 'skr']); // tuned to the song; with more than one take
+  const PERCS = { td: 'tkd', sk: 'skr', sn: 'snp', sh: 'shk', tb: 'tambs', cg: 'congh', cl: 'congl', bh: 'bongh', cb: 'cowbell', ag: 'agoh', cj: 'cajb', cs: 'cajs', fr: 'frame', wd: 'wood', cv: 'claves', tr: 'tri', gu: 'guiro', sd: 'snr', bd: 'gran', tk: 'giant', tt: 'tom', an: 'anvil', cy: 'cym' };
   // Melody instruments: [sound, lowest, highest note, 1 = sustained sound]
   const WHO = {
     piano: ['c_piano', 67, 88], rho: ['g_rho', 64, 84], eg: ['g_eg', 60, 81], jg: ['g_jg', 58, 78], nyl: ['g_nyl', 59, 79], dg: ['g_dg', 57, 76], ag: ['g_ag', 60, 79],
@@ -202,7 +216,7 @@
     const st = MG.flavored(settings.style, settings.flavor), cx = st.band, seed = settings.seed, rs = settings.reseed || {};
     const R = (label, part) => new RNG(rs[part] ? seed + '.' + rs[part] : seed, 'band/' + settings.style + st.flavorIndex + '/' + label);
     const rA = R('arch'), rH = R('harmony', 'chords'), rP = R('palette');
-    const E = settings.energy, eShift = (E - 6) * 0.1, fine = !(settings.engine < 6), airy = fine && ['soft', 'bed', 'groove', 'pop'].includes(cx.kind); // fine: since version 6 songs are balanced, and played with more touch
+    const E = settings.energy, eShift = (E - 6) * 0.1, fine = !(settings.engine < 6), heavy = !(settings.engine < 7), clear = !(settings.engine < 8), airy = fine && ['soft', 'bed', 'groove', 'pop'].includes(cx.kind); // fine: since version 6 songs are balanced, and played with more touch; heavy: since version 7 they have the weight of finished records
 
     // ---------------- key and scale
     const SC = { major: 'ionian', minor: 'aeolian', dorian: 'dorian', mixolydian: 'mixolydian', lydian: 'lydian', phrygian: 'phrygian' };
@@ -391,16 +405,21 @@
     });
 
     // ================================================================== drums
-    const rD = R('drums', 'drums'), G = MG.BAND.GROOVES[cx.drum[0]], kit = KITS[cx.drum[1]], kicks = [...Array(bars)].map(() => []);
-    const lay = (G.lay || 0) / 1000;
+    const rD = R('drums', 'drums'), G = MG.BAND.GROOVES[cx.drum[0]], own7 = !heavy ? null : cx.drum[1][0] === 't' && ['afro', 'amap'].includes(cx.drum[0]) ? HEAVY.afro : HEAVY[cx.drum[1]], kit = heavy ? Object.assign({}, KITS[cx.drum[1]], clear ? SMOOTH : own7) : KITS[cx.drum[1]], kicks = [...Array(bars)].map(() => []);
+    const lay = Math.max(G.lay || 0, (clear && LAID[cx.kind]) || 0) / 1000, beats = heavy && MG.BAND.BEATS[cx.drum[0]], beat = beats ? rD.pick(beats) : {}, used = new Set(), gains = (heavy && MG.BAND.GAINS[cx.drum[0]]) || [];
+    /** The kick is tuned to the song: its first note, or the fifth, wherever that lies between 41 and 58 Hz. */
+    const deep = deepOf(keyPc), talk = 48 + mod12(keyPc - 48) > 55 ? 36 + mod12(keyPc - 48) : 48 + mod12(keyPc - 48);
     const D = (role, s, v, x) => {
       const inst = kit[role] || PERCS[role]; if (!inst) return;
       const late = role === 's' || role === 'c' || role === 'r' || role === 'sn' ? lay : 0, loose = role === 'k' ? 0.0015 : 0.0035;
-      ev.push(Object.assign({ part: 'drums', inst, role, s, t: Math.max(0, tm(s) + late + rD.gauss() * loose), d: 0, m: 0, v: clamp(v, 0.05, 1) }, x || {}));
+      const e = Object.assign({ part: 'drums', inst, role, s, t: Math.max(0, tm(s) + late + rD.gauss() * loose), d: 0, m: 0, v: clamp(v, 0.05, 1) }, x || {});
+      if (TUNED.has(inst)) e.m = deep; if (MANY.has(inst)) e.br = v > 0.86 && role === 'k' ? 0 : Math.floor(s * 2) % (inst === 'h7' || inst === 'rmb' ? 2 : 3); if (inst === 'tkd') { e.m = talk + (Math.floor(s) % 3 === 2 ? 3 : 0); e.br = Math.floor(s) % 2; }
+      ev.push(e);
       if (role === 'k') kicks[Math.floor(s / 16)] && kicks[Math.floor(s / 16)].push(s % 16);
     };
-    const rows = G.rows.filter((x) => rD.chance(x[4] == null ? 1 : x[4])).map(([role, th, vel, alts]) => {
-      const two = rD.pick(alts).split('|').map(pat);
+    const rows = G.rows.concat(gains).filter((x) => rD.chance(x[4] == null ? 1 : x[4])).map(([role, th, vel, alts]) => {
+      const set = !used.has(role) && beat[role]; used.add(role);
+      const two = (set || rD.pick(alts)).split('|').map(pat);
       const spare = []; for (let s = 1; s < 16; s++) if (!two[0].some((h) => h.s === s)) spare.push(s);
       return { role, th, vel, two: two.length > 1 ? two : [two[0], two[0]], spare };
     });
@@ -428,10 +447,12 @@
         if (mute || (noCore && CORE.has(x.role)) || (rise && (x.role === 's' || x.role === 'c' || (x.role === 'k' && k >= s.bars / 2)))) continue;
         if (L < x.th || (introCut && CORE.has(x.role)) || (s.type === 'C' && L < 1.45 && CORE.has(x.role))) continue;
         const loud = x.vel * (0.72 + 0.09 * Math.min(4, L));
-        const hits = x.role === 'k' && G.follow && riff ? riffAt(b).filter((q) => q.s % 1 === 0).map((q) => ({ s: q.s, v: q.acc ? 1 : 0.8 })) : x.two[k % 2].slice();
+        const hits = x.role === 'k' && G.follow && riff ? riffAt(b).filter((q) => q.s % 1 === 0).map((q) => ({ s: q.s, v: q.acc ? 1 : 0.8 })) : x.two[k % x.two.length].slice();
         // small changes so no two phrases are the same
         if (k % 4 === 3 && x.role !== 's' && x.role !== 'c' && x.role !== 'sn' && x.spare.length && rD.chance(0.4)) hits.push({ s: rD.pick(x.spare), v: x.role === 'k' ? 0.7 : 0.45 });
         if (k % 8 === 5 && hits.length > 3 && x.role !== 'k' && !CORE.has(x.role) && rD.chance(0.4)) hits.splice(rD.int(1, hits.length - 1), 1);
+        // a hand that keeps time leans on the beat
+        if (clear && ['h', 'sh', 'sk', 'd'].includes(x.role) && hits.length > 4 && hits.some((q) => q.s % 4 === 0)) hits.forEach((q, i) => { if (q.v === 1 && q.s % 4) hits[i] = { s: q.s, v: q.s % 2 ? 0.64 : 0.8 }; });
         for (const q of hits) {
           if (q.s >= stopAt || (q.s >= fillFrom && (x.role === 's' || x.role === 'c' || x.role === 'r' || (h && h.way === 'roll' && lastBar && x.role !== 'k')))) continue;
           if (x.role === 'h' && G.rolls && (q.s % 4 === 3)) { /* rolls are added below */ }
@@ -471,9 +492,15 @@
       funk: ['x..o..x.o.x..o.o', 'x.ox..o.x..o.xo.', 'x..x.o..x.o..o.o', 'x...o.x.x..o.xo.', 'xx.....o..x.oo..'], afro: ['x..o..o...x.o...', 'x.....o.x.o...o.', 'x..x..o...o.x...', '..x..xo...x.o...'], dem: ['x..x..x.x..x..x.', 'x.....x.x.....x.', 'x..x....x..x....'],
       reggae: ['x...o.o...x.o...', '..x.x.o...x...o.', 'x..x..x.......oo', '....x.x.x.o.x...'], bossa: ['x.....ox.....o..', 'x.....o.x.....o.'], tumbao: ['......x.....x...'], two: ['x.......x.......', 'x.......x.....o.'], oom: ['x...x...x...x...', 'x.......x.......'], ride: ['x.xxx.xxx.xxx.xx', 'x.xxx.x.x.xxx.x.'], rumble: ['.xox.xox.xox.xox', '.xxo.xxo.xxo.xxo'], log: ['...x..x...x..xx.', 'x..x...x..x...x.|...x..xx..x.x...', '..x..x..x..x..x.', '...x..x..xx.....|x..x..x...x..x..'],
     };
-    const lp = (LINES[line] ? rB.pick(LINES[line]).split('|') : ['']).map(pat), octs = rB.range(0.15, 0.5), slides = rB.chance(0.6);
+    const lp = (LINES[line] ? (heavy && beat.b && ['afro', 'lazy', 'log', 'pop'].includes(line) ? beat.b : rB.pick(LINES[line])).split('|') : ['']).map(pat), octs = rB.range(0.15, 0.5), slides = rB.chance(0.6);
     // another take of the bass keeps its groove but puts pickups and rests in places of its own
     const bend = rs.bass ? { every: rB.pick([1, 2, 2, 4]), at: rB.pick([13, 14, 14, 15]), rest: rB.chance(0.4) ? rB.pick([1, 2]) : 0, rise: rB.chance(0.4) } : null;
+    if (heavy && lp.length < 4 && LINES[line] && LINES[line].length > 1 && !['pulse', 'roll', 'edm', 'rumble', 'ride', 'oom', 'two'].includes(line)) { const alt = pat(rB.pick(LINES[line]).split('|').pop()); if (lp.length < 2) lp.push(lp[0]); lp.push(lp[0], alt); } // a phrase of four bars, with an ending of its own
+    // how much of its place a note fills, and how long (in 16ths) it may ring: the deep end needs holes, or the next kick is not felt
+    const fill = !heavy ? 0.92 : ['groove', 'dance', 'rush'].includes(cx.kind) ? 0.68 : ['bed', 'soft'].includes(cx.kind) ? 0.9 : 0.82, most = heavy && ['groove', 'dance', 'rush', 'pop', 'tease'].includes(cx.kind) ? Math.max(3, 0.5 / stepSec) : 16;
+    // since version 8: the low end falls silent between the booms, as on finished records (20 dB and more; ours fell 10)
+    const FILL = { groove: 0.55, dance: 0.42, rush: 0.42, pop: 0.52, tease: 0.6, bed: 0.68, soft: 0.85 }, SEC = { groove: 0.34, dance: 0.2, rush: 0.18, pop: 0.27, tease: 0.36, bed: 0.55 };
+    const fills = clear ? FILL[cx.kind] || 0.6 : fill, atMost = clear ? (SEC[cx.kind] ? Math.max(1.6, SEC[cx.kind] / stepSec) : 16) : most, bar808 = clear ? (['dance', 'rush'].includes(cx.kind) ? [0.45, 0.24] : [0.6, 0.4]) : [0.72, 0.52], tied = clear && SEC[cx.kind] ? (cx.kind === 'bed' ? 0.8 : 0.62) : 1;
     let prevB = null;
     const mono = [];
     const B = (s, d, m, v, x) => mono.push(add('bass', bi, s, d, m, v, x));
@@ -488,7 +515,7 @@
       const step = () => { const w = [nroot - 1, nroot + 1, nroot - 2, nroot + 2].filter((m) => c.scale.includes(mod12(m)) || nxt.scale.includes(mod12(m))); return w.length ? rB.pick(w) : fifth(root); };
       const turn = bend && k % bend.every === bend.every - 1; // a bar in which this take plays a pickup into the next
       if (line === 'long') {
-        for (const g of cs) { const cut = turn && g.s1 === 16 ? bend.at : g.s1; B(b0 + g.s0, cut - g.s0 - 0.3, bn(g.c.root), base, { br: L > 2.8 ? 1 : 0, atk: 0.03 }); if (cut < 16) B(b0 + cut, 15.7 - cut, nroot !== root ? step() : fifth(root), base * 0.85, { br: L > 2.8 ? 1 : 0 }); }
+        for (const g of cs) { const cut = turn && g.s1 === 16 ? bend.at : g.s1; B(b0 + g.s0, (cut - g.s0 - 0.3) * tied, bn(g.c.root), base, { br: L > 2.8 ? 1 : 0, atk: 0.03 }); if (cut < 16) B(b0 + cut, 15.7 - cut, nroot !== root ? step() : fifth(root), base * 0.85, { br: L > 2.8 ? 1 : 0 }); }
         continue;
       }
       if (line === 'walk' && !calm) {
@@ -515,19 +542,19 @@
       const h = handover[s.index]; if (h && h.way === 'stop' && k === s.bars - 1) hits = hits.filter((q) => q.s < 16 - h.len);
       hits.forEach((q, i) => {
         const nx = i + 1 < hits.length ? hits[i + 1].s : 16, r0 = rootAt(q.s), lastHit = i === hits.length - 1;
-        let m = r0, len = (nx - q.s) * 0.92, x = { dt: synth ? 0 : rB.gauss() * 0.004 };
+        let m = r0, len = Math.min((nx - q.s) * fills, atMost), x = { dt: synth ? 0 : rB.gauss() * 0.004 };
         if (line === 'oct') { m = i % 2 ? r0 + 12 : r0; len = 1.5; }
         else if (line === 'tumbao') { m = q.s === 6 ? fifth(r0) : nroot; len = q.s === 6 ? 5.6 : 9; }
         else if (line === 'oom') { m = i % 2 ? fifth(r0) : r0; len = 2.4; }
         else if (line === 'two' || line === 'bossa') { m = i % 2 ? fifth(r0) : r0; if (lastHit && i > 1 && nroot !== r0) m = step(); }
         else if (line === 'reggae') { const t3 = [r0, r0, bn(c.pcs[1]), fifth(r0)]; m = t3[i % 4]; len = Math.min(len, 2.6); }
         else if (line === 'funk') { m = q.v < 1 && rB.chance(octs + 0.15) ? r0 + 12 : r0; if (lastHit && nroot !== r0 && rB.chance(0.6)) m = step(); else if (i > 1 && rB.chance(0.2)) m = r0 + 10 <= 50 && c.pcs.includes(mod12(r0 + 10)) ? r0 + 10 : fifth(r0); len = Math.min(len, q.v < 1 ? 1.1 : 1.9); }
-        else if (line === 'log') { m = rB.chance(0.18) ? r0 + 12 : rB.chance(0.2) ? fifth(r0) : r0; len = Math.min(len, 3); }
-        else if (line === 'edm' || line === 'roll' || line === 'pulse' || line === 'r8' || line === 'ride' || line === 'rumble') len = Math.min(len, line === 'r8' ? 1.75 : 1.1);
+        else if (line === 'log') { m = rB.chance(0.18) ? r0 + 12 : rB.chance(0.2) ? fifth(r0) : r0; len = Math.min(len, 3); if (heavy && rB.chance(0.4)) x.gl = prevB != null && prevB !== m ? clamp(prevB - m, -12, 12) : rB.pick([5, 7, -5]); }
+        else if (line === 'edm' || line === 'roll' || line === 'pulse' || line === 'r8' || line === 'ride' || line === 'rumble') len = Math.min(len, clear ? (line === 'r8' ? 1.1 : 0.7) : line === 'r8' ? 1.75 : 1.1);
         else if (line === 'off' || line === 'house') { len = Math.min(len, 1.7); if (i && rB.chance(octs * 0.6)) m = r0 + 12; }
         else if (i && !calm) { if (lastHit && nroot !== r0 && rB.chance(0.45) && q.s >= 10) m = step(); else if (rB.chance(0.18)) m = fifth(r0); else if (rB.chance(octs * 0.35) && bi !== 'b808') m = r0 + 12; }
         if (q.up) { m = nroot !== r0 ? step() : bend.rise && bi !== 'b808' ? r0 + 12 : fifth(r0); len = nx - q.s - 0.2; }
-        if (bi === 'b808') { len = nx - q.s - 0.1; if (prevB != null && prevB !== m && (line === 'slide' ? rB.chance(0.6) : slides && i && rB.chance(0.3))) x.gl = prevB - m; }
+        if (bi === 'b808') { len = heavy ? Math.min((nx - q.s) * bar808[0], Math.max(clear ? 2 : 3, bar808[1] / stepSec)) : nx - q.s - 0.1; if (prevB != null && prevB !== m && (line === 'slide' ? rB.chance(0.6) : slides && i && rB.chance(0.3))) x.gl = prevB - m; }
         B(b0 + q.s, len, m, base * (0.62 + 0.38 * q.v), Object.assign(x, { br: L > 2.7 ? 1 : 0 })); prevB = m;
       });
     }
@@ -838,6 +865,20 @@
       if (s.stop === 1 && nx && cx.drum[0] !== 'none') ['s', 's', 't1', 't2'].forEach((q, i) => D(kit[q] ? q : 's', s0 + len - 4 + i, 0.5 + 0.12 * i)); // the drummer brings everybody back
     }
 
+    // ---------------- the weight goes away for a moment, so that it can come back: kick and bass leave one or two seconds before a big part
+    if (heavy && G.fill !== 'none' && cx.kind !== 'bed' && cx.kind !== 'soft') {
+      const rW = R('weight'), LOWS = new Set(['k', 'cj', 'bd', 'tk']), some = [4, 6, 8, 12, 16].filter((n) => n * stepSec > 0.85 && n * stepSec < 2.5), gone = [];
+      sections.forEach((s, i) => {
+        const h = handover[i], nx = sections[i + 1]; mark(rW, 'gap' + i);
+        const now = rW.chance(0.6), len = rW.pick(some.length ? some : [4]), inner = rW.chance(0.45), small = rW.pick([2, 4, 4]);
+        if (s.set || s.tag === 'Z' || s.type === 'intro' || s.type === 'outro' || (h && (h.way === 'stop' || h.way === 'roll'))) return;
+        const up = nx && nx.tag !== 'Z' && (nx.type === 'B' || nx.lv - s.lv > 0.4);
+        if (up && now) gone.push([(s.start + s.bars) * 16 - Math.min(len, s.bars * 8), (s.start + s.bars) * 16]);
+        if (s.bars >= 8 && inner && level(s.start + 3) > 1.9) gone.push([(s.start + 4) * 16 - small, (s.start + 4) * 16]);
+      });
+      for (const [a, z] of gone) { const t0 = tm(a), t1 = tm(z); for (const e of ev) { if (e.dead || (e.part !== 'bass' && !(e.part === 'drums' && LOWS.has(e.role)))) continue; if (e.t >= t0 - 0.012 && e.t < t1 - 0.02) e.dead = true; else if (e.part === 'bass' && e.t < t0 && e.t + e.d > t0) { e.d = Math.max(0.05, t0 - e.t); e.ring = Math.min(e.ring || 0.1, 0.1); e.over = 0; } } }
+    }
+
     // ================================================================== ending
     if (ending !== 'fade') {
       const s = sections[sections.length - 1], key = mod12(keyPc + s.shift), L = (s.set ? s.lv1 : Math.max(1.4, s.lv)) + more(bars - 1), hit = ending === 'stinger', near = s.set && !hit ? clamp(0.5 + 0.17 * (s.lv1 + more(bars - 1)), 0.6, 1) : !hit && more(bars - 1) < 0 ? clamp(1 + 0.15 * more(bars - 1), 0.6, 1) : 1, soft = hit ? 1 : 0.72 * near, len = hit ? 5 : Math.max(4, ((tail - 0.7) / stepSec));
@@ -871,6 +912,20 @@
       for (const e of ev) { if (e.part !== 'melody' && e.part !== 'chords') continue; const s = secOf[clamp(Math.floor((e.s + 0.01) / 16), 0, bars - 1)], g = (set[s.type] || set.all)[e.part]; if (g) e.lv = db(g); }
       song.fine = true;
       if (cx.kind === 'soft') { song.mix = Object.assign({}, song.mix, { drums: (song.mix.drums || 0) + 3 }); for (const e of ev) if (e.inst === 'shk' || e.inst === 'tambs') e.v *= 0.74; } // the frame drum of calm songs was hardly there; the shaker was, and stays where it is
+    }
+    if (heavy) {
+      song.heavy = true; song.dip = { groove: 0.72, dance: 0.66, rush: 0.62, pop: 0.6, tease: 0.6, bed: 0.45, soft: 0.3 }[cx.kind] || 0.6;
+      if (clear) {
+        song.clear = true; song.dip = { groove: 0.86, dance: 0.84, rush: 0.84, pop: 0.8, tease: 0.8, bed: 0.62, soft: 0.4 }[cx.kind] || 0.8;
+        // kicks that come quickly are short, so that every one of them is a boom of its own
+        const at = ev.filter((e) => e.role === 'k' && !e.dead).map((e) => e.t).sort((a, b) => a - b), apart = at.slice(1).map((t, i) => t - at[i]).filter((x) => x > 0.12).sort((a, b) => a - b), usual = apart.length ? apart[Math.floor(apart.length * 0.3)] : 1;
+        song.tight = Math.round(clamp((usual * (usual < 0.56 ? 0.3 : 0.35)) / 0.24, 0.45, 1) * 20) / 20;
+        song.thin = ['roll', 'edm', 'pulse', 'r8', 'ride', 'rumble', 'oct'].includes(line) ? 8 : ['dance', 'rush'].includes(cx.kind) ? 5 : 0; // dB: where kicks are close together, the bass leaves the deep end to them
+      }
+      if (['groove', 'dance'].includes(cx.kind)) song.drive = Math.max(1, song.drive || 0); else if (cx.kind === 'pop') song.drive = Math.max(0.6, song.drive || 0);
+      const edge = clear && EDGE[cx.drum[1]];
+      if (edge) for (const e of ev.filter((x) => edge[x.role] && x.part === 'drums' && !x.dead)) ev.push(Object.assign({}, e, { inst: edge[e.role][0], role: 'u', m: 0, br: 0, v: clamp(e.v * Math.pow(edge[e.role][1], 1 / 1.4), 0.05, 1) }));
+      if (kit.u) for (const e of ev.filter((x) => x.role === 'k' && !x.dead)) ev.push(Object.assign({}, e, { inst: 'kun', role: 'u', m: deep, br: e.v > 0.86 ? 0 : 1 + (Math.floor(e.s) % 2), v: clamp(e.v * kit.u, 0.05, 1) }));
     }
     const parts = settings.parts || {};
     song.kickTimes = ev.filter((e) => e.role === 'k' && !e.dead).map((e) => e.t).sort((a, b) => a - b);
@@ -973,7 +1028,7 @@
     const engine = MG.engineFor(s.style, s.flavor), write = (x) => (engine === 4 ? MG.composeBand(x) : MG.composeCine(Object.assign({}, x, { engine: 3 })));
     let song;
     if (MG.FORM.readCurve(s.curve)) { const marks = new MG.Marks(); write(Object.assign({}, s, { curve: null, marks })); marks.again = true; song = write(Object.assign({}, s, { marks })); song.settings = s; } else song = write(s);
-    if (!(s.engine < 5)) { const k = TONE[engine][engine === 4 ? song.style.band.kind : MG.CINE.conceptOf(song.style).kind], own = MG.TONES[s.style + ':' + s.flavor]; song.tone = k ? (own ? k.concat([own]) : k) : null; } // (tone.js)
+    if (!(s.engine < 5)) { const k = TONE[engine][engine === 4 ? song.style.band.kind : MG.CINE.conceptOf(song.style).kind], own = (s.engine < 7 ? MG.TONES : s.engine < 8 ? MG.WEIGHTS : MG.BOOMS)[s.style + ':' + s.flavor]; if (engine === 3 && !(s.engine < 7)) { song.heavy = true; song.clear = !(s.engine < 8); for (const e of song.events) { const to = song.clear ? MACHINE[e.inst] : e.inst === 'skick' && ['kun', 1]; if (to) { e.inst = to[0]; e.v *= to[1]; if (TUNED.has(to[0])) e.m = deepOf(song.keyPc || 0); } } } song.tone = k ? (own ? k.concat([own]) : k) : null; } // (tone.js)
     return song;
   };
   MG.OFFSET = OFFSET;

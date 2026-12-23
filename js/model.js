@@ -4,7 +4,7 @@
   'use strict';
   const MG = window.MG, C = MG.CINE, PARTS = MG.STEMS;
   const TOUCH = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-  const NOW = 6, FORMS = 5; // this version's way of composing, and the first one with today's forms; tracks made with an earlier one keep their old form and sound
+  const NOW = 8, FORMS = 5; // this version's way of composing, and the first one with today's forms; tracks made with an earlier one keep their old form and sound
   const SHAPE_IDS = Object.keys(C.SHAPES), LEAD_IDS = Object.keys(C.LEADS), START_IDS = Object.keys(MG.FORM.STARTS); // positions are part of the track codes: new entries go at the end
   const FRAME_RATES = [24, 25, 30, 50, 60], MIN = 10, MAX = 300; // seconds
   const LANES = { drums: 'Drums', bass: 'Bass', chords: 'Chords', melody: 'Melody', extras: 'Extras' };
@@ -53,8 +53,12 @@
 
   // ------------------------------------------------------------------ the mixer: every track has its own
   // cut: the sections in which a group is turned off, {part: [numbers of the sections]}; off: single instruments that are, {part: [their keys in
-  // instruments.js]}; lone: the only instrument to be heard, {p: part, k: key}; fx: the sound effects laid over it (fx-song.js)
-  const newMix = (off) => ({ levels: Object.fromEntries(PARTS.map((p) => [p, 100])), muted: Object.fromEntries(PARTS.map((p) => [p, !!off && off.includes(p)])), solo: null, cut: {}, off: {}, lone: null, fx: [] });
+  // instruments.js]}; vol: how loud single instruments are, {part: {key: percent}},
+  // where it isn't 100; lone: the only instrument to be heard, {p: part, k: key}; fx: the sound effects laid over it (fx-song.js)
+  const newMix = (off) => ({ levels: Object.fromEntries(PARTS.map((p) => [p, 100])), muted: Object.fromEntries(PARTS.map((p) => [p, !!off && off.includes(p)])), solo: null, cut: {}, off: {}, vol: {}, lone: null, fx: [] });
+  const LOUDEST = 150, taper = (v) => Math.pow(v / 100, 2); // audio taper: 50% = -12 dB, 120% = +3 dB, 150% = +7 dB
+  /** How loud one instrument is, in percent. */
+  const volOf = (mix, p, k) => { const v = mix.vol[p] && mix.vol[p][k]; return v == null ? 100 : v; };
   function cleanMix(m) {
     const d = newMix();
     if (!m) return d;
@@ -62,16 +66,17 @@
     d.solo = PARTS.includes(m.solo) ? m.solo : null;
     if (m.cut) PARTS.forEach((p) => { const l = Array.isArray(m.cut[p]) ? [...new Set(m.cut[p])].filter((i) => Number.isInteger(i) && i >= 0 && i < 100).sort((a, b) => a - b) : []; if (l.length) d.cut[p] = l; });
     if (m.off) PARTS.forEach((p) => { const l = Array.isArray(m.off[p]) ? [...new Set(m.off[p])].filter((k) => MG.instruments.KEY.test(k)).sort() : []; if (l.length) d.off[p] = l; });
+    if (m.vol) PARTS.forEach((p) => { const o = {}, v = m.vol[p]; if (v && typeof v === 'object') for (const k of Object.keys(v).sort()) { const x = Math.round(clamp(+v[k], 0, LOUDEST)); if (MG.instruments.KEY.test(k) && Number.isFinite(x) && x !== 100) o[k] = x; } if (Object.keys(o).length) d.vol[p] = o; });
     if (m.lone && PARTS.includes(m.lone.p) && MG.instruments.KEY.test(m.lone.k)) d.lone = { p: m.lone.p, k: m.lone.k };
     d.fx = MG.fxSong.clean(m.fx);
     return d;
   }
   const audible = (mix, p) => (mix.lone ? mix.lone.p === p : mix.solo ? mix.solo === p : !mix.muted[p]);
   /** Is this instrument heard at all? */
-  const sounds = (mix, p, k) => (mix.lone ? mix.lone.p === p && mix.lone.k === k : audible(mix, p) && !(mix.off[p] && mix.off[p].includes(k)));
-  const gain = (mix, p) => (audible(mix, p) ? Math.pow(mix.levels[p] / 100, 2) : 0); // audio taper: 50% = -12 dB, 120% = +3 dB
+  const sounds = (mix, p, k) => (mix.lone ? mix.lone.p === p && mix.lone.k === k : audible(mix, p) && !(mix.off[p] && mix.off[p].includes(k))) && volOf(mix, p, k) > 0;
+  const gain = (mix, p) => (audible(mix, p) ? taper(mix.levels[p]) : 0);
   const gains = (mix) => PARTS.map((p) => gain(mix, p));
-  const plainMix = (mix) => !mix.solo && !mix.lone && !Object.keys(mix.off).length && !(mix.fx && mix.fx.length) && PARTS.every((p) => mix.levels[p] === 100 && !mix.muted[p] && !mix.cut[p]);
+  const plainMix = (mix) => !mix.solo && !mix.lone && !Object.keys(mix.off).length && !Object.keys(mix.vol).length && !(mix.fx && mix.fx.length) && PARTS.every((p) => mix.levels[p] === 100 && !mix.muted[p] && !mix.cut[p]);
   /** When each group is silent because some of its boxes are turned off: a list of [from, to] in seconds for every group. */
   const holes = (mix, x) => PARTS.map((p) => {
     const out = [];
@@ -86,25 +91,29 @@
   function only(m, x) {
     const has = MG.instruments.list(x), there = (p, k) => has[p].some((i) => i.key === k);
     for (const p of Object.keys(m.off)) { const l = m.off[p].filter((k) => there(p, k)); if (l.length) m.off[p] = l; else delete m.off[p]; }
+    for (const p of Object.keys(m.vol)) { for (const k of Object.keys(m.vol[p])) if (!there(p, k)) delete m.vol[p][k]; if (!Object.keys(m.vol[p]).length) delete m.vol[p]; }
     if (m.lone && !there(m.lone.p, m.lone.k)) m.lone = null;
     return m;
   }
   const sifted = new WeakMap();
-  /** The song without the instruments that are turned off. What it is made of is the same in every other way; with all of them on it is the song itself. */
+  /** The song without the instruments that are turned off, and with the others as loud as they were set. What it is made of is the same in every other way; with nothing changed it is the song itself. */
   function sift(x, mix) {
-    if (!mix || (!mix.lone && !Object.keys(mix.off).length)) return x;
-    const { lone, off } = mix, m = only(cleanMix({ off, lone }), x), drop = m.lone ? { [m.lone.p]: null } : m.off, key = m.lone ? `~${PARTS.indexOf(m.lone.p)}${m.lone.k}` : offText(m.off);
+    if (!mix || (!mix.lone && !Object.keys(mix.off).length && !Object.keys(mix.vol).length)) return x;
+    const { lone, off, vol } = mix, m = only(cleanMix({ off, lone, vol }), x), drop = m.lone ? { [m.lone.p]: null } : m.off, heard = (p, k) => (m.lone ? m.lone.p === p && m.lone.k === k : !(m.off[p] && m.off[p].includes(k))), key = (m.lone ? `~${PARTS.indexOf(m.lone.p)}${m.lone.k}` : offText(m.off)) + volText(m.vol, heard);
     if (!key) return x;
     let all = sifted.get(x); if (!all) sifted.set(x, (all = new Map()));
     if (!all.has(key)) {
       const gone = Object.fromEntries(Object.entries(drop).map(([p, l]) => [p, (k) => (l ? l.includes(k) : k !== m.lone.k)]));
       if (all.size > 11) all.delete(all.keys().next().value);
-      all.set(key, Object.assign({}, x, { events: x.events.filter((e) => !gone[e.part] || !gone[e.part](MG.instruments.keyOf(e.inst))), whole: x, sift: key, made: null, zones: null }));
+      all.set(key, Object.assign({}, x, { events: x.events.filter((e) => !gone[e.part] || !gone[e.part](MG.instruments.keyOf(e.inst))).map((e) => { const v = m.vol[e.part] ? volOf(m, e.part, MG.instruments.keyOf(e.inst)) : 100; return v === 100 ? e : v ? Object.assign({}, e, { vol: taper(v) }) : null; }).filter(Boolean), whole: x, sift: key, made: null, zones: null }));
     }
     return all.get(key);
   }
   /** Instruments that are off, as text: the number of the lane and the key, for each. */
   const offText = (off) => { const l = PARTS.flatMap((p, i) => (off[p] || []).map((k) => i + k)); return l.length ? '~u' + l.join('.') : ''; };
+  /** And how loud the others are: the same, then the percent. heard: only of those. */
+  const volText = (vol, heard) => { const l = PARTS.flatMap((p, i) => Object.keys(vol[p] || {}).filter((k) => !heard || heard(p, k)).map((k) => `${i}${k}_${vol[p][k]}`)); return l.length ? '~g' + l.join('.') : ''; };
+  const volFrom = (text) => { const out = {}; (text ? text.split('.') : []).forEach((x) => { const p = PARTS[x[0]], [k, v] = x.slice(1).split('_'); (out[p] = out[p] || {})[k] = +v; }); return out; };
   const offFrom = (text) => { const out = {}; (text ? text.split('.') : []).forEach((x) => { const p = PARTS[x[0]]; (out[p] = out[p] || []).push(x.slice(1)); }); return out; };
   /** The boxes that were turned off and the sound effects, found again in another version of the song: its second verse stays its second
       verse. still: the effects stay at the same second instead, because they belong to a video. */
@@ -143,7 +152,7 @@
     const flavor = Number.isInteger(h.flavor) && h.flavor > 0 && h.flavor < n ? h.flavor : 0, last = lastHit(duration), seed = +h.seed || 1;
     const form = MG.FORM.unpack(h.form) ? h.form : null, old = h.engine > 0 && h.engine < FORMS && !h.start && !form && (!h.shape || MG.FORM.ARCS[h.shape]);
     return {
-      engine: old ? MG.engineFor(style, flavor) : h.engine > 0 && h.engine < NOW ? FORMS : NOW, style, flavor, seed, bpm: int(h.bpm, 50, 180, 110), energy: int(h.energy, 1, 10, 6), duration, frameRate,
+      engine: old ? MG.engineFor(style, flavor) : h.engine > 0 && h.engine < NOW ? Math.max(FORMS, Math.floor(h.engine)) : NOW, style, flavor, seed, bpm: int(h.bpm, 50, 180, 110), energy: int(h.energy, 1, 10, 6), duration, frameRate,
       extensionChain: cleanChain(h.extensionChain, duration),
       key: Number.isInteger(h.key) && h.key >= 0 && h.key < 12 ? h.key : null, scale: SCALE_CH[h.scale] ? h.scale : null,
       ending: ['natural', 'fade', 'stinger'].includes(h.ending) ? h.ending : 'auto',
@@ -181,10 +190,11 @@
     if (mix && Object.keys(mix.cut).length) c += '-q' + cutText(mix.cut);
     if (mix && mix.fx && mix.fx.length) c += '-j' + MG.fxSong.code(mix.fx);
     if (mix && Object.keys(mix.off).length) c += '-u' + offText(mix.off).slice(2);
+    if (mix && Object.keys(mix.vol).length) c += '-g' + volText(mix.vol).slice(2);
     return c;
   }
   function parseCode(code) {
-    const m = /^v(\d+)-([a-z]+)-(\d{1,9})-(\d{2,3})-(\d{1,2})-(\d{2,3})-(\d{1,2})(?:-k(x|\d{1,2})([Mmxdylp]))?(?:-e([nfs]))?(?:-f(\d{1,2}))?(?:-i(\d{1,2}))?(-l)?(?:-r([0-9a-z]{5}))?(?:-h(\d{1,2}))?(?:-m(\d{1,2}))?(?:-t(24|25|30|50|60)_(\d{1,6}))?(?:-x((?:24|25|30|50|60)_\d{1,6}(?:\.(?:24|25|30|50|60)_\d{1,6})*))?(?:-d(\d{2,4}))?(?:-s(\d))?(?:-p([0-9a-z]{2}(?:[nJVvPIiCXBbOZ][0-9a-z]{4}[0-9a-v]){1,40}))?(?:-w([0-9a-z_]{38,902}))?(?:-c((?:[0-9a-z]{3}){1,90}))?(?:-q([0-9a-f]{1,25}(?:\.[0-9a-f]{1,25}){4}))?(?:-j((?:[0-9a-z]{17}){1,40}(?:_[0-9a-z]{4,60}){0,40}))?(?:-u([0-4][a-z0-9]{2,12}(?:\.[0-4][a-z0-9]{2,12}){0,80}))?$/.exec(String(code).trim().replace(/^.*#/, ''));
+    const m = /^v(\d+)-([a-z]+)-(\d{1,9})-(\d{2,3})-(\d{1,2})-(\d{2,3})-(\d{1,2})(?:-k(x|\d{1,2})([Mmxdylp]))?(?:-e([nfs]))?(?:-f(\d{1,2}))?(?:-i(\d{1,2}))?(-l)?(?:-r([0-9a-z]{5}))?(?:-h(\d{1,2}))?(?:-m(\d{1,2}))?(?:-t(24|25|30|50|60)_(\d{1,6}))?(?:-x((?:24|25|30|50|60)_\d{1,6}(?:\.(?:24|25|30|50|60)_\d{1,6})*))?(?:-d(\d{2,4}))?(?:-s(\d))?(?:-p([0-9a-z]{2}(?:[nJVvPIiCXBbOZ][0-9a-z]{4}[0-9a-v]){1,40}))?(?:-w([0-9a-z_]{38,902}))?(?:-c((?:[0-9a-z]{3}){1,90}))?(?:-q([0-9a-f]{1,25}(?:\.[0-9a-f]{1,25}){4}))?(?:-j((?:[0-9a-z]{17}){1,40}(?:_[0-9a-z]{4,60}){0,40}))?(?:-u([0-4][a-z0-9]{2,12}(?:\.[0-4][a-z0-9]{2,12}){0,80}))?(?:-g([0-4][a-z0-9]{2,12}_\d{1,3}(?:\.[0-4][a-z0-9]{2,12}_\d{1,3}){0,80}))?$/.exec(String(code).trim().replace(/^.*#/, ''));
     if (!m || !MG.STYLES[m[2]]) return null;
     const reseed = {};
     if (m[14]) PARTS.forEach((p, i) => { reseed[p] = B36.indexOf(m[14][i]); });
@@ -195,7 +205,7 @@
         key: m[8] && m[8] !== 'x' ? +m[8] : null, scale: CH_SCALE[m[9]], ending: { n: 'natural', f: 'fade', s: 'stinger' }[m[10]], flavor: m[11] ? +m[11] : 0,
         intro: m[12] != null ? +m[12] : null, lift: !!m[13], shape: SHAPE_IDS[m[15]], lead: LEAD_IDS[m[16]], hit: m[20] ? +m[20] / 10 : null, start: START_IDS[m[21]], form: m[22], theme: m[23], curve: m[24],
       }),
-      mix: cleanMix(Object.assign(mixFromMask(+m[7]), { cut: cutFrom(m[25]), fx: MG.fxSong.parse(m[26]), off: offFrom(m[27]) })),
+      mix: cleanMix(Object.assign(mixFromMask(+m[7]), { cut: cutFrom(m[25]), fx: MG.fxSong.parse(m[26]), off: offFrom(m[27]), vol: volFrom(m[28]) })),
     };
   }
 
@@ -497,7 +507,7 @@
   MG.model = {
     PARTS, LANES, TOUCH, MIN, MAX, FRAME_RATES, SHAPE_IDS, LEAD_IDS, START_IDS, NOW, FORMS, gaps, clamp, int, any, randSeed, store, soon, flush, on, emit,
     fmt, fmtFrames, fmtLen, fmtTenths, parseTime, ago, whole, fitLength, fpsOf, lastHit, cleanChain,
-    newMix, cleanMix, audible, sounds, sift, gain, gains, plainMix, holes, moveCut,
+    newMix, cleanMix, audible, sounds, volOf, LOUDEST, sift, gain, gains, plainMix, holes, moveCut,
     norm, codeOf, parseCode, song, draft, tape, tapeId, track, turned, turnsTo, scaled, kept, fitted, slim, revive, tagsOf, peakOf, catalogue, lib,
     dbGet, dbPut, canPickFolder, chooseFolder, folderName, saveFiles, filesOf, safeName,
     nextFlavor, pickBpm, fitBpm, energyOf,

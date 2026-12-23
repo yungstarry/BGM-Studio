@@ -24,6 +24,20 @@
     3: [['highpass', 27, null, 0.7], ['lowshelf', 48, -3.5], ['peaking', 190, 1.4, 0.6], ['highshelf', 8500, 2]],
     4: [['highpass', 27, null, 0.7], ['lowshelf', 54, -7], ['peaking', 190, 0.8, 0.6]],
   };
+  /* Songs since version 7 (song.heavy). Beats are felt below 100 Hz: against finished Afrobeats and hip-hop records ours had 4 dB too little there,
+     5 dB too much around 500 Hz, and drums that were spread wide. So the deep end is no longer cut, the bass steps aside when the kick
+     lands, and drums sit in the middle. The correction of each style is WEIGHTS in tone.js. */
+  const TONE7 = { 3: [['highpass', 24, null, 0.7], ['peaking', 190, 2.6, 0.6], ['highshelf', 8500, 2]], 4: [['highpass', 23, null, 0.7], ['peaking', 170, 2, 0.8]] }; // the second one is the body of a song
+  const AIR = { c_psalt: 1300, c_solovln: 2600, c_vla: 2600, g_eg: 2800 }; // textures made of these sounds hissed when they opened further, in Hz
+  const HEAVY = {
+    dkick: { hp: 22, eq: [['peaking', 320, -3, 0.9]] }, dsnare: { room: 0.17, eq: [['peaking', 200, 1.5, 0.9], ['highshelf', 6000, -2.5]] }, dhat: { pan: 0.1 }, dperc: { pan: -0.12 }, dcym: { pan: -0.08 },
+    b808: { eq: [['peaking', 110, 2, 0.8]] }, g_ebass: { hp: 26, eq: [['lowshelf', 75, 3], ['peaking', 260, -2.5, 0.9], ['peaking', 900, 1, 0.8]] }, g_up: { hp: 28, eq: [['lowshelf', 80, 2.5], ['peaking', 240, -2.5, 0.9]] },
+    rbass: { hp: 24 }, logd: { hp: 24 }, sbass: { hp: 25, eq: [['peaking', 270, -3, 0.9]] }, dbass: { hp: 25, eq: [['peaking', 290, -3, 0.9]] }, reese: { hp: 25, eq: [['peaking', 300, -3.5, 0.9]] }, fmb: { hp: 25 },
+    // sharp ones: in a song with one of these playing the tune, it alone made 35 to 70% of everything above 5 kHz (a flute 1%). tune: how they are softened there
+    c_harm: { g: -5, eq: [['peaking', 2400, -3, 0.9], ['highshelf', 3600, -11], ['highshelf', 6000, -7]] }, g_glock: { tune: [['highshelf', 4800, -7]], up: 1 },
+    c_vln: { tune: [['peaking', 3000, -2.5, 0.8], ['highshelf', 4300, -6.5]], up: 1 }, c_solo: { tune: [['peaking', 3000, -2, 0.8], ['highshelf', 4300, -6.5]], up: 0.8 }, c_tpt: { tune: [['highshelf', 3400, -3]], up: 0.5 }, g_dg: { tune: [['peaking', 3200, -3, 0.8]], up: 0.4 },
+  };
+  const OPEN = { chords: 125, melody: 120 }; // since version 8: nothing but drums and bass in the deep end, in Hz
   const BAND_TRIM = { drums: 0, bass: 0, chords: -1.4, melody: 0.8, extras: 0 }; // the chords fill the middle, the tune stays 2 dB in front
   const db = (x) => Math.pow(10, x / 20);
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -131,9 +145,9 @@
   for (const [id, lv] of Object.entries({ cowbell: 0.5, agoh: 0.5, congh: 0.9, congl: 0.9, bongh: 0.8, tambs: 0.45, tri: 0.3, guiro: 0.5, cajb: 1.2, cajs: 1 })) PERC[id] = ['g_perc', lv, id, 'dperc'];
   const BANDCH = { frame: 'dperc', wood: 'dperc', claves: 'dperc', clap: 'dsnare', swell2: 'dcym', swell4: 'dcym' };
   // synthesized drums: level, microphone
-  const SPERC = { skick: 1, ssnr: 0.5, shat: 0.16, tick: 0.2, k8: 1, k8s: 0.95, k9: 1, khd: 0.95, khs: 0.9, sdn: 0.8, s8: 0.7, s9: 0.75, str: 0.7, clp: 0.62, snp: 0.7, h8: 0.55, h9: 0.55, o9: 0.45, rm: 0.4, tm9: 0.8 };
-  const WIDE = { dsnare: ['s8', 's9', 'str', 'clp', 'snp', 'sdn'], sperc: ['ssnr', 'shat'] }; // stereo sounds that share a channel with mono ones
-  const SCH = { k8: 'dkick', k8s: 'dkick', k9: 'dkick', khd: 'dkick', khs: 'dkick', sdn: 'dsnare', s8: 'dsnare', s9: 'dsnare', str: 'dsnare', clp: 'dsnare', snp: 'dsnare', rm: 'dsnare', tm9: 'dsnare', h8: 'dhat', h9: 'dhat', o9: 'dhat' };
+  const SPERC = { kbm: 1.1, kpn: 1.1, kun: 0.62, snb: 0.78, snc: 0.78, cpb: 0.66, rmb: 0.62, h7: 0.55, o7: 0.45, skr: 0.42, tkd: 0.7, skick: 1, ssnr: 0.5, shat: 0.16, tick: 0.2, k8: 1, k8s: 0.95, k9: 1, khd: 0.95, khs: 0.9, sdn: 0.8, s8: 0.7, s9: 0.75, str: 0.7, clp: 0.62, snp: 0.7, h8: 0.55, h9: 0.55, o9: 0.45, rm: 0.4, tm9: 0.8 };
+  const WIDE = { dsnare: ['s8', 's9', 'str', 'clp', 'snp', 'sdn', 'snb', 'snc', 'cpb'], dperc: ['skr'], sperc: ['ssnr', 'shat'] }; // stereo sounds that share a channel with mono ones
+  const SCH = { kbm: 'dkick', kpn: 'dkick', kun: 'dkick', snb: 'dsnare', snc: 'dsnare', cpb: 'dsnare', rmb: 'dsnare', h7: 'dhat', o7: 'dhat', skr: 'dperc', tkd: 'dperc', k8: 'dkick', k8s: 'dkick', k9: 'dkick', khd: 'dkick', khs: 'dkick', sdn: 'dsnare', s8: 'dsnare', s9: 'dsnare', str: 'dsnare', clp: 'dsnare', snp: 'dsnare', rm: 'dsnare', tm9: 'dsnare', h8: 'dhat', h9: 'dhat', o9: 'dhat' };
   const SYN = MG.cineSynth;
   const OWN = new Set(['gcrash', 'cym', 'gride', 'lride', 'shk', 'shake', 'tambs', 'tamb']);
   const HI = new Set(['swell2', 'swell4', 'swell8', 'cym']);
@@ -529,6 +543,7 @@
     ctx.destination.channelInterpretation = 'discrete';
     const merge = ctx.createChannelMerger(6);
     merge.connect(ctx.destination);
+    const heavy = !!song.heavy;
     const sweep = song.sweep && T0 < song.sweep[1][0] ? song.sweep : null; // an opening heard through a filter that opens up
     const toMaster = (node, ch) => {
       if (sweep) {
@@ -537,8 +552,8 @@
         f.frequency.exponentialRampToValueAtTime(f1, t1 - T0); f.frequency.exponentialRampToValueAtTime(SR / 2, t1 - T0 + 0.01);
         node.connect(f); node = f;
       }
-      const sp = ctx.createChannelSplitter(2);
-      for (const f of TONE[song.engine === 4 ? 4 : 3].concat([['highshelf'].concat((song.tone || [2000, 2]).slice(0, 2))], song.tone && song.tone[2] ? [['lowshelf', 50, song.tone[2][0]], ['peaking', 3600, song.tone[2][1], 0.6], ['highshelf', 8000, song.tone[2][2]]].filter((f) => f[2]) : [])) { const b = N.filt(...f); node.connect(b); node = b; }
+      const sp = ctx.createChannelSplitter(2), own = song.tone && song.tone[2], fix = own ? [['lowshelf', 50, own[0]], ['peaking', 3600, own[1], 0.6], ['highshelf', 8000, own[2]]] : [];
+      if (!heavy) for (const f of TONE[song.engine === 4 ? 4 : 3].concat([['highshelf'].concat((song.tone || [2000, 2]).slice(0, 2))], fix.filter((f) => f[2]))) { const b = N.filt(...f); node.connect(b); node = b; }
       node.connect(sp); sp.connect(merge, 0, ch); sp.connect(merge, 1, ch + 1);
     };
     const bus = N.gain(0.5);
@@ -548,7 +563,7 @@
     const stereoIn = () => { const g = N.gain(1); g.channelCount = 2; g.channelCountMode = 'explicit'; return g; };
     const roomIn = stereoIn(), hallIn = stereoIn(), echoIn = N.gain(1);
     const pre = ctx.createDelay(0.1); pre.delayTime.value = 0.024;
-    toMaster(roomIn, 2);
+    toMaster(song.clear ? roomIn.connect(N.filt('highpass', 125, null, 0.6)) : roomIn, 2); // since version 8 the room does not hum along with the booms
     hallIn.connect(pre); toMaster(pre.connect(N.filt('highpass', 130, null, 0.6)), 4);
     { // slow ping-pong echo, tuned to the tempo, that feeds the hall
       echoIn.channelCount = 1; echoIn.channelCountMode = 'explicit';
@@ -560,7 +575,11 @@
     }
     // ---- band extras: the pump of dance music, tape wobble, and warmth
     const band = song.engine === 4, wet = band ? 0.55 + 0.45 * song.wet : 1;
-    let duck = null, wow = null, lofi = null;
+    let duck = null, dip = null, wow = null, lofi = null;
+    if (band && heavy && song.dip > 0) { // the kick goes first, and the bass blooms behind it
+      dip = ctx.createConstantSource(); dip.offset.value = 0; dip.start(); let last = -1;
+      for (const t of song.kickTimes) { if (t < last + 0.07 || t >= total) continue; last = t; const k = t - T0; if (k < 0 && T0 > 0) continue; dip.offset.setTargetAtTime(-song.dip, Math.max(0, k - 0.006), 0.005); dip.offset.setTargetAtTime(0, k + 0.07, 0.045); }
+    }
     if (band && song.pump > 0) {
       duck = ctx.createConstantSource(); duck.offset.value = 0; duck.start();
       const rel = Math.min(0.32, song.beatSec * 0.62); let last = -1;
@@ -581,30 +600,36 @@
     /** Nearly every song has a cymbal and many a shaker: each gets one of its own size, or they would all share the same one. */
     const size = (id) => { if (!OWN.has(id)) return 1; const x = Math.sin(song.seed * 12.9898 + id.length * 7.13 + id.charCodeAt(1) * 3.7) * 43758.5453; return Math.pow(2, ((x - Math.floor(x)) * 5 - 3.4) / 12); };
     const chans = new Map();
-    function chan(part, name, second) {
-      const key = part + name + (second ? 2 : '');
+    /** vol: an instrument that was made louder or softer by hand has a channel of its own, so that nothing else changes. */
+    function chan(part, name, second, vol) {
+      const key = part + name + (second ? 2 : '') + (vol != null ? '@' + vol : '');
       if (chans.has(key)) return chans.get(key);
-      const s = INST[name];
-      const trim = band ? (BAND_TRIM[part] || 0) + ((part !== 'drums' && BAND_LV[part][name]) || 0) + ((song.mix && song.mix[part]) || 0) : (name === 'guitar' ? 2 : name === 'choir' && part === 'melody' ? 4 : 0) + (part === 'chords' ? -3 : part === 'melody' ? 1.7 : part === 'extras' ? 2.5 + (EXTRA_UP[song.style.concept] || 0) : 0) + ((song.mix && song.mix[part]) || 0);
+      const s = heavy && HEAVY[name] ? Object.assign({}, INST[name], HEAVY[name]) : INST[name];
+      const trim = band ? (BAND_TRIM[part] || 0) + (song.clear && part === 'chords' ? -0.8 : 0) + ((part !== 'drums' && BAND_LV[part][name]) || 0) + ((song.mix && song.mix[part]) || 0) + ((heavy && part === 'drums' && song.tone && song.tone[2] && song.tone[2][5]) || 0) : (name === 'guitar' ? 2 : name === 'choir' && part === 'melody' ? 4 : 0) + (part === 'chords' ? -3 : part === 'melody' ? 1.7 : part === 'extras' ? 2.5 + (EXTRA_UP[song.style.concept] || 0) : 0) + ((song.mix && song.mix[part]) || 0);
       const input = N.gain(db(s.g + trim));
       if (WIDE[name] && song.events.some((e) => WIDE[name].includes(e.inst))) { input.channelCount = 2; input.channelCountMode = 'explicit'; } // or else a mono sound gets softer whenever no stereo one is near
       let node = input;
       const chain = (x) => { node.connect(x); node = x; };
-      chain(N.filt('highpass', s.hp, null, 0.6));
+      chain(N.filt('highpass', song.clear ? Math.max(s.hp, OPEN[part] || 0) : s.hp, null, 0.6));
+      if (song.clear && band && part === 'bass' && song.thin) chain(N.filt('lowshelf', 105, -song.thin));
       for (const [type, f, gain, q] of s.eq) chain(N.filt(type, f, gain, q));
       if (part === 'chords') chain(N.filt('peaking', 2400, -2.5, 0.7)); // space for the tune
+      if (s.tune && part !== 'chords') { for (const f of s.tune) chain(N.filt(f[0], f[1], f[2], f[3])); chain(N.gain(db(s.up))); }
       if (s.amp && part === 'melody' && song.tone && song.tone[1] > 2.2) { chain(N.filt('lowpass', s.amp, null, 0.5)); chain(N.gain(1.1)); }
-      if (band && song.drive && (part === 'drums' || part === 'bass')) { const k = 0.6 + 0.55 * song.drive, w = ctx.createWaveShaper(); w.curve = curve(k); w.oversample = '2x'; chain(N.gain(2)); chain(w); chain(N.gain(0.5 / (1 + 0.16 * song.drive))); }
+      const drive = song.clear && part === 'drums' ? 1 : song.drive; // the same drums everywhere
+      if (band && drive && (part === 'drums' || part === 'bass')) { const k = 0.6 + 0.55 * drive, w = ctx.createWaveShaper(); w.curve = curve(k); w.oversample = heavy ? 'none' : '2x'; chain(N.gain(2)); chain(w); chain(N.gain(0.5 / (1 + 0.16 * drive))); }
       if (s.piano && song.pal.felt) { chain(N.filt('lowpass', part === 'melody' ? 2600 : 1700, null, 0.4)); chain(N.gain(1.35)); }
       if (name === 'tex') {
         // the texture slowly opens and closes
-        const f = N.filt('lowpass', song.sig.tone, null, 0.5), lfo = swing(song.sig.motion), d = N.gain(song.sig.tone * song.sig.depth);
+        const open = heavy ? Math.min(song.sig.tone, AIR[song.sig.src] || 4500) : song.sig.tone, f = N.filt('lowpass', open, null, 0.5), lfo = swing(song.sig.motion), d = N.gain(open * song.sig.depth);
         lfo.connect(d); d.connect(f.frequency); lfo.connect(awake); lfo.start(); chain(f);
       }
       chain(N.pan((second && s.pan2 != null ? s.pan2 : s.pan) * (band && part === 'melody' ? 0.4 : 1)));
       if (duck && part !== 'drums' && name !== 'vinyl') { const g = N.gain(1); duck.connect(g.gain); chain(g); }
+      if (dip && part === 'bass') { const g = N.gain(1); dip.connect(g.gain); chain(g); }
+      if (vol != null) chain(N.gain(vol));
       node.connect(lofi || bus);
-      for (const [amt, to] of [[s.room, roomIn], [s.hall, hallIn], [s.echo, echoIn]]) if (amt) { const g = N.gain(amt * (s.g != null && name[0] === 'd' && band ? Math.min(1, wet) : wet)); node.connect(g); g.connect(to); }
+      for (const [amt, to] of [[s.room, roomIn], [s.hall, hallIn], [s.echo, echoIn]]) if (amt) { const g = N.gain(amt * (s.g != null && name[0] === 'd' && band ? (song.clear && part === 'drums' ? 1 : Math.min(1, wet)) : wet)); node.connect(g); g.connect(to); }
       chans.set(key, input);
       return input;
     }
@@ -672,13 +697,13 @@
         const { buf, off } = decoded.get(z), rate = ev.m && z.n ? Math.pow(2, (ev.m - z.n) / 12) : (1 + (rnd(ev, 3) - 0.5) * 0.03) * size(ev.inst);
         const t = ev.land ? ev.t - (z.pk || 0) / rate : ev.t;
         const pan = N.pan(ev.inst === 'tom' ? (rnd(ev, 7) - 0.5) * 0.7 : ev.inst === 'timp' || ev.inst === 'timproll' ? 0.18 : 0);
-        pan.connect(chan(ev.part, pr[3] || (band && BANDCH[ev.inst]) || (HI.has(ev.inst) ? 'percHi' : pr[0] === 'c_perc2' ? 'perc2' : 'perc')));
+        pan.connect(chan(ev.part, pr[3] || (band && BANDCH[ev.inst]) || (HI.has(ev.inst) ? 'percHi' : pr[0] === 'c_perc2' ? 'perc2' : 'perc'), false, ev.vol));
         strike(buf, off, rate, t, ev.land ? (z.pk || 0) / rate + 0.35 : ev.d > 0 ? ev.d : null, ev.land ? 1.2 : 0.05, Math.pow(ev.v, 1.4) * pr[1] * drumLv(ev), pan);
         return;
       }
-      if (SPERC[ev.inst]) { const z = song.made.syn.get(SYN.keyOf(ev)); strike(z.syn.buf, 0, 1, ev.t, ev.d > 0 ? ev.d : null, 0.05, Math.pow(ev.v, 1.4) * SPERC[ev.inst] * drumLv(ev), chan(ev.part, SCH[ev.inst] || 'sperc')); return; }
+      if (SPERC[ev.inst]) { const z = song.made.syn.get(SYN.keyOf(ev)); strike(z.syn.buf, 0, 1, ev.t, ev.d > 0 ? ev.d : null, 0.05, Math.pow(ev.v, 1.4) * SPERC[ev.inst] * drumLv(ev), chan(ev.part, SCH[ev.inst] || 'sperc', false, ev.vol)); return; }
       if (!s) return;
-      const out = chan(ev.part, ev.inst, ev.div), lv = ev.lv || 1; // lv: set by whoever balanced the song
+      const out = chan(ev.part, ev.inst, ev.div, ev.vol), lv = ev.lv || 1; // lv: set by whoever balanced the song
       if (SYN.has(ev.inst)) {
         const z = song.made.syn.get(SYN.keyOf(ev));
         if (SYN.isLoop(ev.inst)) sustain(ev, z, 'only', s, out);
@@ -730,7 +755,37 @@
     if (!x) return null;
     const ch = (c) => x.getChannelData(c), { room, hall } = song.made;
     const mixed = await reverb([Object.assign({ x: [ch(2), ch(3)] }, roomOf(room, 0.4)), Object.assign({ x: [ch(4), ch(5)] }, roomOf(hall, 0.425))], [ch(0), ch(1)], alive);
+    if (mixed && heavy) await finishTone(mixed[0], mixed[1], song);
     return mixed && mixed.map((d) => d.subarray(from - start));
+  }
+  /** The tone of a song with weight, all in one go on the finished sound: its own correction, and what the two ears hear differently: nothing
+      in the deep end, and less at the top, where width makes a sound thin. Works in place, a few seconds at a time so the page stays quick. */
+  async function finishTone(L, R, song) {
+    const own = (song.tone && song.tone[2]) || [0, 0, 0, 0, 0], both = TONE7[song.engine === 4 ? 4 : 3].concat([['highshelf'].concat((song.tone || [2000, 2]).slice(0, 2))], [['lowshelf', 55, own[0]], ['peaking', 95, own[1], 0.8], ['peaking', 450, own[2], 0.55], ['peaking', 3600, own[3], 0.6], ['highshelf', 8000, own[4]]]).filter((f) => f[0] === 'highpass' || f[2]);
+    const chain = both.map((f) => [biquad(...f), new Float64Array(4), new Float64Array(4)]), apart = [['highpass', 130, null, 0.6], ['highshelf', 2600, song.engine === 4 ? -6 : -1.5]].map((f) => [biquad(...f), new Float64Array(4)]);
+    for (let a = 0, n = L.length, step = 4 * SR; a < n; a += step) {
+      const b = Math.min(n, a + step), l = L.subarray(a, b), r = R.subarray(a, b);
+      for (const [c, x, y] of chain) { run(l, c, x); run(r, c, y); }
+      const side = new Float32Array(b - a);
+      for (let i = 0; i < side.length; i++) { side[i] = (l[i] - r[i]) * 0.5; l[i] = (l[i] + r[i]) * 0.5; }
+      for (const [c, x] of apart) run(side, c, x);
+      for (let i = 0; i < side.length; i++) { r[i] = l[i] - side[i]; l[i] += side[i]; }
+      if (b < n) await yieldNow();
+    }
+  }
+  /** The filters of the browser as numbers [b0, b1, b2, a1, a2], for work on finished sound. */
+  function biquad(type, f, gain, q) {
+    const w = (2 * Math.PI * f) / SR, c = Math.cos(w), s = Math.sin(w), A = Math.pow(10, (gain || 0) / 40);
+    let b, a;
+    if (type === 'highpass') { const k = s / (2 * Math.pow(10, q / 20)); b = [(1 + c) / 2, -1 - c, (1 + c) / 2]; a = [1 + k, -2 * c, 1 - k]; }
+    else if (type === 'peaking') { const k = s / (2 * q); b = [1 + k * A, -2 * c, 1 - k * A]; a = [1 + k / A, -2 * c, 1 - k / A]; }
+    else { const k = Math.sqrt(2 * A) * s, d = type === 'lowshelf' ? 1 : -1; b = [A * (A + 1 - d * (A - 1) * c + k), 2 * d * A * (A - 1 - d * (A + 1) * c), A * (A + 1 - d * (A - 1) * c - k)]; a = [A + 1 + d * (A - 1) * c + k, -2 * d * (A - 1 + d * (A + 1) * c), A + 1 + d * (A - 1) * c - k]; }
+    return b.concat(a.slice(1)).map((x) => x / a[0]);
+  }
+  function run(x, [b0, b1, b2, a1, a2], m) {
+    let [x1, x2, y1, y2] = m;
+    for (let i = 0; i < x.length; i++) { const v = x[i], y = b0 * v + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = v; y2 = y1; y1 = y; x[i] = y; }
+    m[0] = x1; m[1] = x2; m[2] = Math.abs(y1) < 1e-20 ? 0 : y1; m[3] = Math.abs(y2) < 1e-20 ? 0 : y2;
   }
 
   // ------------------------------------------------------------------ mastering
@@ -787,6 +842,16 @@
       let cur = 1;
       for (let i = 0; i < n; i++) { cur = Math.min(lim[i], cur + (1 - cur) * rel); g[i] *= cur; }
     }
+    /** One value every HOP samples: the lowest nearby, so that no peak slips through. */
+    function thin(g) {
+      const n = g.length, c = new Float32Array(Math.ceil(n / HOP) + 1);
+      for (let k = 0; k < c.length; k++) { let m = Infinity; for (let i = Math.max(0, (k - 1) * HOP); i < Math.min(n, (k + 1) * HOP); i++) if (g[i] < m) m = g[i]; c[k] = m === Infinity ? 0 : m; }
+      return c;
+    }
+    /** Such a curve for every sample. */
+    function widen(c, n) { const g = new Float32Array(n); for (let i = 0; i < n; i++) { const p = i / HOP, k = p | 0; g[i] = c[k] + (c[Math.min(c.length - 1, k + 1)] - c[k]) * (p - k); } return g; }
+    /** The curve of a song in which an instrument was made louder by hand: it dips where the sound would go over the top, instead of cutting it off. */
+    function tame(L, R, sr, o) { const g = widen(o.curve, L.length); limit(L, R, sr, g); return thin(g); }
     /** The volume curve that masters a song: one value every HOP samples. o: {target (LUFS), level, fade (s)} */
     function curve(L, R, sr, o) {
       const n = L.length, g = new Float32Array(n).fill(1);
@@ -799,29 +864,26 @@
       const fi = Math.floor(sr * 0.012), fl = Math.floor(sr * o.fade);
       for (let i = 0; i < fi; i++) g[i] *= i / fi;
       for (let i = Math.max(0, n - fl); i < n; i++) { const x = (i - (n - fl)) / fl; g[i] *= Math.pow(Math.cos((x * Math.PI) / 2), 1.5); }
-      const c = new Float32Array(Math.ceil(n / HOP) + 1); // the lowest value nearby, so that no peak slips through
-      for (let k = 0; k < c.length; k++) { let m = Infinity; for (let i = Math.max(0, (k - 1) * HOP); i < Math.min(n, (k + 1) * HOP); i++) if (g[i] < m) m = g[i]; c[k] = m === Infinity ? 0 : m; }
-      return c;
+      return thin(g);
     }
     /** Applies a mastering curve to a mix; if the mixer was changed, the loudness is brought back to its target. */
     function finish(L, R, sr, o) {
-      const n = L.length, g = new Float32Array(n), c = o.curve;
-      for (let i = 0; i < n; i++) { const p = i / HOP, k = p | 0; g[i] = c[k] + (c[Math.min(c.length - 1, k + 1)] - c[k]) * (p - k); }
+      const n = L.length, g = widen(o.curve, n);
       if (o.changed) { const x = db(clamp(o.target - loud(weigh(L, R, sr, g)), -20, 14)); for (let i = 0; i < n; i++) g[i] *= x; }
-      if (!o.stem) limit(L, R, sr, g);
+      if (!o.stem || o.louder) limit(L, R, sr, g); // one instrument alone can be a little higher than the whole song, where the others pull the other way
       for (let i = 0; i < n; i++) { L[i] = clamp(L[i] * g[i], -CEIL, CEIL); R[i] = clamp(R[i] * g[i], -CEIL, CEIL); }
     }
-    return { db, clamp, CEIL, HOP, weigh, loud, level, curve, finish };
+    return { db, clamp, CEIL, HOP, weigh, loud, level, curve, tame, finish };
   }
   const K = masterKernel();
   let helper = null, jobs = 0, idle = 0;
   const waiting = new Map();
   /** Runs a mastering job in the worker (the sound is handed over, not copied); falls back to the page itself. */
   function master(op, L, R, o) {
-    const here = () => { const c = op === 'curve' ? K.curve(L, R, SR, o) : (K.finish(L, R, SR, o), null); return { L, R, c }; };
+    const here = () => { const c = op === 'finish' ? (K.finish(L, R, SR, o), null) : K[op](L, R, SR, o); return { L, R, c }; };
     if (!helper) {
       try {
-        const w = new Worker(URL.createObjectURL(new Blob([`const K=(${masterKernel})();onmessage=(e)=>{const{id,op,L,R,sr,o}=e.data;const c=op==='curve'?K.curve(L,R,sr,o):(K.finish(L,R,sr,o),null);postMessage({id,L,R,c},[L.buffer,R.buffer]);}`], { type: 'text/javascript' })));
+        const w = new Worker(URL.createObjectURL(new Blob([`const K=(${masterKernel})();onmessage=(e)=>{const{id,op,L,R,sr,o}=e.data;const c=op==='finish'?(K.finish(L,R,sr,o),null):K[op](L,R,sr,o);postMessage({id,L,R,c},[L.buffer,R.buffer]);}`], { type: 'text/javascript' })));
         w.onmessage = (e) => { waiting.get(e.data.id)(e.data); waiting.delete(e.data.id); clearTimeout(idle); idle = setTimeout(() => { if (!waiting.size && helper && helper.w === w) { w.terminate(); helper = null; } }, 4000); };
         helper = { w };
       } catch (e) { helper = { none: true }; }
@@ -839,6 +901,8 @@
     rest(all) { trim(all ? 0 : REST); sweep(); },
     /** less: dB the song is meant to stay below its usual loudness, because some instruments are off. */
     curve: (L, R, song, less = 0) => { const p = plan(song); return master('curve', L, R, Object.assign(p, { target: p.target + less })).then((x) => x.c); },
+    /** The same curve, held back where this louder mix would go over the top. */
+    tame: (L, R, curve) => master('tame', L, R, { curve }).then((x) => x.c),
     finish: (L, R, song, curve, more) => master('finish', L, R, Object.assign(plan(song), { curve }, more)),
   };
 })();

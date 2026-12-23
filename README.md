@@ -22,11 +22,11 @@ Works on laptop, tablet and phone, and keeps working offline once loaded.
 - **Big moment:** drag the flag, and the chorus, drop or climax starts at that exact time
 - **Add your video** to watch it in sync with the music. The video never leaves your device
 - **Turn it into:** change a song you like into fast-paced, chill, epic or any of the 196 styles with one click. It keeps its tune, chords, key, name and length. It is also in the **⋯** menu of every track (key `T`)
-- **Instruments:** the second tab under the waveform lists every instrument of the song by name. Press a name to turn it off, or the headphones to hear only that one. Names light up while they play, so you can find the one you don't like. Downloads, links and new versions leave it out too
+- **Instruments:** the second tab under the waveform lists every instrument of the song by name. Press a name to turn it off, or the headphones to hear only that one. Move the slider under a name to make that instrument quieter or up to 150% as loud; the small mark is its normal level, and a double-click goes back to it. Names light up while they play, so you can find the one you don't like. Downloads, links and new versions keep your changes
 - **Energy:** the third tab shows how strong the music is, a few seconds at a time. Drag a bar up and more instruments join in there and play harder, push it down and they leave. Draw across several, or start from a ready-made curve such as *Build to the end*, *Calm middle* or *Under a voice*
 - **Effects:** the fourth tab puts sound effects on the song. Drag them to where they should land (they snap to sections, beats and the big moment), or press **Add them for me**. They are tuned to the song, and the music steps back for a moment under a heavy hit. **New version** there keeps the song as it is and goes on with other effects, the same ones, or none
 - *Calmer, Bigger, Slower, Faster, Darker, Brighter, Another style, New tune:* each one makes a new version, and you can switch between all versions to compare
-- **⋯ → Newer sound:** songs made before the last change of the band keep their exact sound. This makes a version with the same notes, played and balanced like new songs are
+- **⋯ → Newer sound:** songs made before the last change of the sound stay exactly as they are. This makes a version with the same tune and chords, with the deeper drums and bass of new songs, so you can compare the two
 
 **Effects: sound effects on their own**
 - 274 effects in 19 groups: booms, sub bass, whooshes, words, zooms, risers, metal, granular, granular combo (grains together with booms, whooshes, choirs and more), drops, trailer hits, glitches, UI pops and clicks, everyday sounds, comedy, games, horror, nature and rooms
@@ -138,6 +138,15 @@ rock and more) is played by a band: a hook written many times over with the best
 fills, and a bass that follows the kick. Since version 6 every song is balanced from its own notes: the tune is kept in front of the
 chords, choruses rise above the verses, and softer strokes sound softer in tone too.
 
+Version 7 is about weight. Kicks are deep, round and tuned to the key, the bass plays short notes and makes room for each kick, drums sit in
+the middle, and drums and bass are written together: whole four-bar grooves for afrobeats, amapiano, hip-hop, trap, drill and slow R&B. Kick and bass
+drop out for a moment before a big part, so that it lands. Instruments whose recordings are very bright (harmonica, glockenspiel, violins
+with the tune) are softened.
+
+Version 8 gives every style the drums of smooth R&B, played in the rhythm of the style: the deep kick, a snare with a body, soft claps and dark
+hats, with a thin layer of a style's own drums on top where it needs one (rock, lo-fi, hardstyle). The low end falls silent between the
+booms, so that each one is felt. Songs of earlier versions keep their notes and their sound.
+
 Songs are built from sections with clear steps between them. The groups of instruments enter and leave together at those steps,
 and the chorus usually arrives within the first 20 seconds. How a track opens is chosen per track, so they don't all begin the same way.
 
@@ -157,7 +166,7 @@ A track starts playing while the rest of it is still being recorded, so it usual
 | `js/sampler.js`, `samples/*.js` | The recorded instruments (MP3 inside JavaScript, so they load even from disk). Each pack loads only when a track needs it |
 | `js/cine-synth.js` | Synthesizers and drum machines |
 | `js/cine-render.js` | Records the parts: placement, room and hall, sidechain pump, tape effects, tone (compared with the average of 772 number-one singles, Pestana et al. 2013), loudness (-16 LUFS for scores, -14 for band music) |
-| `js/tone.js` | A small tone correction for each style, written by measuring finished songs of all of them |
+| `js/tone.js` | A small tone correction for each style, written by measuring finished songs of all of them: `TONES` for versions 5 and 6, `WEIGHTS` for version 7, `BOOMS` for version 8 |
 | `js/tape.js`, `js/player.js` | Record a track in pieces while it plays, and keep its five parts in sync |
 | `js/audio-out.js` | WAV files |
 | **Sound effects** | |

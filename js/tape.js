@@ -33,11 +33,16 @@
 
   /** Expected loudness of every tenth of a second, read from the score. How loud a note of each group comes out (dB) was measured
       on 44 finished recordings, for scores and for band music; the result is within about 1 dB of the real thing. */
-  const HEARD = { 3: [-21.6, -23.4, -28.5, -24.5, -26.6], 4: [-23.1, -24.6, -27.9, -21.5, -29.1] }, TRUST = 80, BIAS = { 3: 0.1, 4: 0.1 };
+  const HEARD = { 3: [-21.6, -23.4, -28.5, -24.5, -26.6], 4: [-23.1, -24.6, -27.9, -21.5, -29.1], '3h': [-21.5, -22.6, -28.6, -24.9, -27.4], '4h': [-21.9, -23.5, -26.6, -21.2, -27.6], '3r': [-21.2, -22.8, -27.6, -25.6, -27.4], '4r': [-19.7, -24.7, -27.0, -21.5, -27.7] }, TRUST = 80, BIAS = { 3: 0.1, 4: 0.1, '3h': -0.2, '4h': -0.5, '3r': -0.4, '4r': -0.1 };
+  const bandOf = (song) => (song.heavy ? song.engine + (song.clear ? 'r' : 'h') : song.engine); // h: songs with weight, since version 7. r: with room between the booms, since version 8
+  /** What one dB of each correction of a style (WEIGHTS in tone.js) does to the loudness of drums, bass, and the rest: read from the finished sound of all styles. */
+  const TILT = { 3: [[0.1, 0.62, 0.22, 0.1], [0.25, 0.73, 0.15, 0.0], [0.01, 0.17, 0.59, 0.17]], 4: [[0.24, 0.66, 0.16, 0.04], [0.24, 0.63, 0.17, 0.01], [0.0, 0.11, 0.63, 0.16]] };
+  /** HEARD as power, for this song. */
+  const heard = (song) => { const own = song.heavy && song.tone && song.tone[2], lv = HEARD[bandOf(song)]; return lv.map((x, i) => Math.pow(10, (x + (own ? TILT[song.engine][Math.min(i, 2)].reduce((a, c, k) => a + c * own[k], i || song.engine === 3 ? 0 : own[5]) : 0)) / 10)); };
   function outline(song) {
-    const n = Math.max(4, Math.floor(song.duration * 10)), p = new Float64Array(n).fill(1e-9), lv = HEARD[song.engine].map((x) => Math.pow(10, x / 10));
+    const n = Math.max(4, Math.floor(song.duration * 10)), p = new Float64Array(n).fill(1e-9), lv = heard(song);
     for (const e of song.events) {
-      const drum = e.part === 'drums', w = lv[STEMS.indexOf(e.part)] * Math.pow(e.v, 2.6) * (e.lv ? e.lv * e.lv : 1), a = Math.max(0, Math.floor(e.t * 10)), long = drum ? 2 : Math.max(1, Math.round(Math.min(e.d || 0.3, 8) * 10)), fade = drum ? 1.2 : Math.max(6, long);
+      const drum = e.part === 'drums', w = lv[STEMS.indexOf(e.part)] * Math.pow(e.v, 2.6) * (e.lv ? e.lv * e.lv : 1) * (e.vol != null ? e.vol * e.vol : 1), a = Math.max(0, Math.floor(e.t * 10)), long = drum ? 2 : Math.max(1, Math.round(Math.min(e.d || 0.3, 8) * 10)), fade = drum ? 1.2 : Math.max(6, long);
       for (let i = 0; i < long && a + i < n; i++) p[a + i] += w * Math.exp(-i / fade);
     }
     return p;
@@ -47,10 +52,10 @@
   function foresee(song) {
     let x = read.get(song);
     if (x) return x;
-    const n = Math.ceil(song.duration * FINE), held = new Float64Array(n), hits = new Float64Array(n), lv = HEARD[song.engine].map((v) => Math.pow(10, v / 10)), of = STEMS.map(() => new Float32Array(n));
+    const n = Math.ceil(song.duration * FINE), held = new Float64Array(n), hits = new Float64Array(n), lv = heard(song), of = STEMS.map(() => new Float32Array(n));
     for (const e of song.events) {
       if (e.land) continue;
-      const drum = e.part === 'drums', to = drum ? hits : held, i0 = STEMS.indexOf(e.part), own = of[i0], w = lv[i0] * Math.pow(e.v, 2.6) * (e.lv ? e.lv * e.lv : 1) * (drum ? 1.7 : 1), a = Math.max(0, Math.floor(e.t * FINE)), long = drum ? 16 : Math.max(4, Math.round(Math.min(e.d || 0.3, 8) * FINE)), fade = drum ? 4 : Math.max(22, long);
+      const drum = e.part === 'drums', to = drum ? hits : held, i0 = STEMS.indexOf(e.part), own = of[i0], w = lv[i0] * Math.pow(e.v, 2.6) * (e.lv ? e.lv * e.lv : 1) * (e.vol != null ? e.vol * e.vol : 1) * (drum ? 1.7 : 1), a = Math.max(0, Math.floor(e.t * FINE)), long = drum ? 16 : Math.max(4, Math.round(Math.min(e.d || 0.3, 8) * FINE)), fade = drum ? 4 : Math.max(22, long);
       for (let i = 0; i < long && a + i < n; i++) { const v = w * Math.exp(-i / fade); to[a + i] += v; own[a + i] += v; }
     }
     // the last chord rings on in the room: a hall loses 20 dB in about 2.6 seconds, a studio in 1.2
@@ -91,7 +96,7 @@
     return out;
   }
   /** Two songs share a lane when nothing about it differs: then the recording can be reused as it is. */
-  const laneKey = (song, part) => JSON.stringify([song.events.filter((e) => e.part === part), song.duration, song.beatSec, song.hall, part === 'drums' ? song.seed : 0, song.events.some((e) => e.part === part && (e.inst === 'tex' || e.inst === 'sigp')) ? song.sig : 0, song.pal && song.pal.felt, song.fine, song.mix, song.tone, song.sweep, song.wet, song.lofi, song.drive, song.style.concept, part === 'drums' || !song.pump ? 0 : [song.pump, song.kickTimes]]);
+  const laneKey = (song, part) => JSON.stringify([song.events.filter((e) => e.part === part), song.duration, song.beatSec, song.hall, part === 'drums' ? song.seed : 0, song.events.some((e) => e.part === part && (e.inst === 'tex' || e.inst === 'sigp')) ? song.sig : 0, song.pal && song.pal.felt, song.fine, song.mix, song.tone, song.sweep, song.wet, song.lofi, song.drive, song.style.concept, song.heavy, song.clear ? [song.tight, song.thin] : 0, part === 'drums' || !song.pump ? 0 : [song.pump, song.kickTimes], part === 'bass' && song.dip ? [song.dip, song.kickTimes] : 0]);
 
   /** Stretches [from, to] that touch become one. */
   const join = (list) => { const out = []; for (const [a, b] of list.sort((p, q) => p[0] - q[0])) { const l = out[out.length - 1]; if (l && a <= l[1]) l[1] = Math.max(l[1], b); else out.push([a, b]); } return out; };
@@ -100,6 +105,7 @@
     constructor(song) {
       this.song = song;
       this.whole = song.whole || song; // a song with some of its instruments turned off knows the one it was made from
+      this.louder = !!song.whole && song.events.some((e) => e.vol > 1); // an instrument raised by hand can go over the top
       this.base = null; // then it is played with the mastering of the whole song, so that nothing else gets louder
       this.duration = song.duration;
       this.length = Math.ceil(song.duration * SR);
@@ -287,7 +293,7 @@
       let a = prior, b = prior;
       for (let i = 0; i < n; i++) if (this.power[i] >= 0) { a += this.power[i]; b += this.shape[i]; }
       for (let i = 0; i < n; i++) est[i] = this.power[i] >= 0 ? this.power[i] : (this.shape[i] * a) / b;
-      const g = K.level(est, 0.1, p.level), up = K.db(clamp(p.target + this.less + BIAS[this.song.engine] - K.loud(est.map((x, i) => x * g[i] * g[i])), -30, 24)), out = new Float32Array(n + 2);
+      const g = K.level(est, 0.1, p.level), up = K.db(clamp(p.target + this.less + BIAS[bandOf(this.song)] - K.loud(est.map((x, i) => x * g[i] * g[i])), -30, 24)), out = new Float32Array(n + 2);
       for (let i = 0; i < out.length; i++) { const left = this.duration - i / 10; out[i] = g[Math.min(n - 1, i)] * up * (left < p.fade ? Math.pow(Math.sin((clamp(left / p.fade, 0, 1) * Math.PI) / 2), 1.5) : 1); }
       return out;
     }
@@ -302,7 +308,7 @@
       if (this.done || this.ending) return;
       this.ending = true;
       const [L, R] = this.sum;
-      this.curve = this.base || await MG.audio.curve(L, R, this.song, this.less);
+      this.curve = !this.base ? await MG.audio.curve(L, R, this.song, this.less) : this.louder ? await MG.audio.tame(L, R, this.base) : this.base;
       for (let i = 0; i < this.tips.length; i++) if (this.tips[i] < 0) this.trace(i, i + 1);
       this.sum = null; this.running = false; this.ending = false;
       this.song.made = this.song.zones = null; // no longer needed: frees their memory
@@ -340,7 +346,7 @@
           if (echoes[i][h]) add(echoes[i][h], (x, d, at) => { for (let k = at, z = Math.min(at + x.length, to + rate * 12, end); k < z; k++) d[k] += x[k - at] * g * (k < to ? 1 : kept(k)); });
         });
       });
-      const x = await MG.audio.finish(L, R, this.song, this.curve, { stem: only != null, changed: only == null && (!!this.song.whole || this.lanes.some((l, i) => !l.silent && ((levels && levels[i] !== 1) || off(i).length))) });
+      const x = await MG.audio.finish(L, R, this.song, this.curve, { stem: only != null, louder: this.louder, changed: only == null && (!!this.song.whole || this.lanes.some((l, i) => !l.silent && ((levels && levels[i] !== 1) || off(i).length))) });
       return { length: this.length, sampleRate: SR, numberOfChannels: 2, duration: this.length / SR, getChannelData: (c) => (c ? x.R : x.L) };
     }
   }

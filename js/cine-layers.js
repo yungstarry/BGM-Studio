@@ -640,7 +640,7 @@
     ['Synth bass', ['sbass', 'braam', 'rbass', 'fmb', 'reese', 'dbass', 'acid'], 8], ['808 bass', ['b808', 'logd'], 8], ['Electric bass', ['g_ebass'], 8],
     ['Electric piano', ['g_rho', 'fme'], 12], ['Acoustic guitar', ['g_ag', 'g_nyl'], 12], ['Electric guitar', ['g_eg', 'g_jg', 'g_dg'], 12], ['Ukulele', ['g_uke'], 12], ['Accordion', ['g_acc'], 8], ['Steel drum', ['g_steel'], 6],
     ['Kalimba & hang', ['g_kal', 'g_hang'], 8], ['Glockenspiel', ['g_glock'], 6], ['Whistle', ['g_oca'], 6], ['Vocal chops', ['vox'], 6], ['Drum kit', ['gsnare', 'lsnare', 'gxstick', 'lxstick', 'gride', 'gkick', 'sdn'], 10],
-    ['Drum machine', ['k8', 'k8s', 'k9', 'khd', 'khs', 's8', 's9', 'str', 'h8', 'h9'], 12], ['Claps & snaps', ['clp', 'clap', 'snp'], 8], ['Latin percussion', ['congh', 'congl', 'bongh', 'cowbell', 'agoh', 'guiro', 'claves', 'cajb'], 12], ['Synth pulse', ['seq'], 24], ['Synth lead', ['slead', 'ssaw', 'pluck', 'splk', 'chip', 'dlead', 'rave'], 8], ['Synth pad', ['pad'], 6], ['Drone', ['drone'], 2], ['Double bass', ['upright', 'g_up'], 12],
+    ['Drum machine', ['k8', 'k8s', 'k9', 'khd', 'khs', 's8', 's9', 'str', 'h8', 'h9', 'kbm', 'kpn', 'snb', 'snc', 'h7'], 12], ['Claps & snaps', ['clp', 'clap', 'snp', 'cpb'], 8], ['Latin percussion', ['congh', 'congl', 'bongh', 'cowbell', 'agoh', 'guiro', 'claves', 'cajb', 'tkd', 'skr'], 12], ['Synth pulse', ['seq'], 24], ['Synth lead', ['slead', 'ssaw', 'pluck', 'splk', 'chip', 'dlead', 'rave'], 8], ['Synth pad', ['pad'], 6], ['Drone', ['drone'], 2], ['Double bass', ['upright', 'g_up'], 12],
     ['Distorted guitar', ['g_dg'], 12], ['Acid synth', ['acid'], 12],
   ];
   /** Genres, moods and instruments of a finished song. */

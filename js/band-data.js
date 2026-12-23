@@ -114,6 +114,44 @@
     soft: { fill: 'none', rows: [['sh', 1.9, 0.4, [SIX, EIGHTS], 0.8], ['fr', 2.3, 0.45, ['x.......x.......', 'x...............']], ['r', 2.7, 0.35, [BACK], 0.6]] },
   };
 
+  /* Whole beats, for songs since version 7. In the lists above every drum picks its pattern by itself; here the kick, the rim, the drums
+     that answer them and the bass (b) are written together, so that each has a place of its own. Up to four bars, "a|b|c|d": the rim stays
+     steady while the kick and the bass move on. What a beat leaves out is picked as before. */
+  const FLOOR = FOUR, CLAVE = '...x..x...x.x...', DOUBLE = '...x..x....x..x.';
+  const BEATS = {
+    afro: [
+      { k: 'x.......x.....o.', r: CLAVE, b: 'x..x..o...x.....|x..x..o...x...o.|x..x..o...x.....|x..x..x.x...o.o.' },
+      { k: 'x.....o.x.......|x.....o.x..o....', r: DOUBLE, b: 'x.....x...x.x...|x.....x...x.....|x.....x...x.x...|x..x..x...o.x...' },
+      { k: FLOOR, r: CLAVE + '|' + DOUBLE, s: '....o.......o...', b: '..x...x...x..x..|..x...x...x.....|..x...x...x..x..|..x..x..x..x..x.' },
+      { k: 'x..x....x.......|x..x....x.....o.', r: '......x...x.x...', s: '............x...', b: 'x..x......x..x..|x..x......x.....|x..x......x..x..|x..x..x...o...x.' },
+      { k: 'x.....x.........|x.....x...x.....', r: '...x......x.x...', s: '............x...', b: 'x.....x.....x...|x.....x.........|x.....x.....x...|x...x.x...x.x...' },
+      { k: 'x.....x...x.....', r: DOUBLE, cl: '................|......o.......oo', b: 'x.....x...x.....|x.....x...x..o..|x.....x...x.....|x..x..x...x..x..' },
+      { k: 'x..x..x.x.......|x..x..x.x...o...', r: '....x..x....x...', s: '............x...', b: 'x..x....x...x...|x..x....x.......|x..x....x...x...|x..x..x.x..x..o.' },
+    ],
+    amap: [
+      { k: FLOOR, r: '...x...x..x...x.', b: '...x..x...x..xx.|...x..x....x....|...x..x...x..xx.|x..x..x.x..x..x.' },
+      { k: FLOOR, r: '...x..x...x..x..', b: 'x..x...x..x...x.|...x..xx..x.x...|x..x...x..x...x.|...x..x..xx..xx.' },
+      { k: 'x...x...x...x...|x...x...x...x.o.', r: CLAVE, b: '..x..x..x..x..x.|..x..x....x.....|..x..x..x..x..x.|..x..x..xx.x..xx' },
+    ],
+    slowjam: [
+      { k: 'x.........x.....|x......x..x.....', b: 'x.........x..o..|x......x..x.....|x.........x..o..|x......x..x.o.o.' },
+      { k: 'x..x......x.....|x..x......x..o..', b: 'x..x......x.....|x..x......x..o..|x..x......x.....|x..x...o..x.o...' },
+      { k: 'x.....x...x.....|x.......x.x.....', b: 'x.....x...x.....|x.......x.x.....|x.....x...x..o..|x.......x.x.o.o.' },
+      { k: 'x......x........|x.....x...x.....', s: '........x.......', c: '........x.......', sn: '........x.......', b: 'x......x........|x.....x...x.....|x......x.....o..|x.....x...x.x...' },
+    ],
+    trap: [
+      { k: 'x.........x.....|x......x..x.....|x.........x.....|x..x..x...x..x..' }, { k: 'x..x......x.....|x..x..x...x..x..|x..x......x.....|x......x..x.x...' },
+      { k: 'x......x........|x......x..x.....|x......x........|x.....x..x..x...' }, { k: 'x.....x...x.....|x.x.......x..x..|x.....x...x.....|x..x......x.x.x.' },
+    ],
+    drill: [{ k: 'x..x....x.....x.|..x...x....x....' }, { k: 'x.....x...x.....|x..x......x...x.|x.....x...x.....|x..x..x....x..x.' }, { k: 'x......x..x.....|..x...x.....x...|x......x..x.....|..x..x..x...x.x.' }],
+    boom: [
+      { k: 'x.......x.x.....|x.......x.....o.|x.......x.x.....|x.x....x..x.....' }, { k: 'x..o......x.....|x..o......x..o..|x..o......x.....|x......x..x..x..' },
+      { k: 'x......x..x.....|x.x....x..x.....' }, { k: 'x.....o...x.....|x.....o.x.o.....|x.....o...x.....|x..x....x.x..o..' },
+    ],
+  };
+  // drums a beat gains with version 7: [the same as above]
+  const GAINS = { afro: [['td', 2.2, 0.5, ['................|..........x.o...', '................|......o.x..x.o..', '................|................|................|..o..x..o.x.x...'], 0.65], ['sk', 1.5, 0.45, ['x.o.x.o.x.o.x.o.', 'xgogxgogxgogxgog'], 0.6]], amap: [['sk', 1.4, 0.45, ['xgogxgogxgogxgog'], 0.6], ['td', 2.6, 0.4, ['................|............x.o.'], 0.4]] };
+
   // ------------------------------------------------------------------ chords
   // Four cells; "a/b" splits a cell in two. Written in roman numerals, so they work in every key.
   const P = (mode, A, B, C, o) => Object.assign({ mode, minor: !['ionian', 'mixolydian', 'lydian'].includes(mode), A: A.split(', '), B: B.split(', '), C: C.split(', ') }, o);
@@ -212,5 +250,5 @@
   const DEFAULTS = { sw: [16, 0.5], hr: [1], comp2: [], ans: ['bell'], ear: [], brk: ['fill', 'none'], tail: 2.6, wet: 0.8, pump: 0, drive: 0, lofi: 0, dens: 0.6, mix: {} };
 
   // ------------------------------------------------------------------ words for names
-  MG.BAND = { GROOVES, PROGS, recipe: (id, o) => { if (!R[id]) throw new Error('no recipe ' + id); return Object.assign({ id }, DEFAULTS, R[id], o); }, RECIPES: R };
+  MG.BAND = { GROOVES, BEATS, GAINS, PROGS, recipe: (id, o) => { if (!R[id]) throw new Error('no recipe ' + id); return Object.assign({ id }, DEFAULTS, R[id], o); }, RECIPES: R };
 })();

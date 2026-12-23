@@ -10,7 +10,7 @@
   const WORDS = { intro: 'Intro', A: 'Verse', B: 'Chorus', C: 'Break', outro: 'Outro' }; // for tracks that are one long curve; songs name their own sections
   const GREY = '#6B6A68'; // what is turned off
   const TAKES = { drums: 'New drums', bass: 'New bass', chords: 'New chords', melody: 'New melody', extras: 'New extras' };
-  const LOW = 'gkick lkick k8 k8s k9 khd khs skick giant gran granroll timp timproll gong cajb darlo framem'.split(' '), MID = 'tom tm9 gtoml gtomh congl congh conga bongh frame darhi darsl cajs anvil brake wood wood2 agoh cowbell claves guiro whip'.split(' '), BACK = 'gsnare lsnare s8 s9 sdn ssnr snr clp clap snp str rm gxstick lxstick'.split(' ');
+  const LOW = 'gkick lkick k8 k8s k9 khd khs skick kbm kpn kun giant gran granroll timp timproll gong cajb darlo framem'.split(' '), MID = 'tom tm9 gtoml gtomh congl congh conga bongh frame darhi darsl cajs anvil brake wood wood2 agoh cowbell claves guiro whip tkd'.split(' '), BACK = 'gsnare lsnare s8 s9 sdn ssnr snr clp clap snp str rm gxstick lxstick snb snc cpb rmb'.split(' ');
   const rowOf = (i) => (LOW.includes(i) ? 3 : MID.includes(i) ? 2 : BACK.includes(i) ? 1 : 0);
   const cap = (s) => s[0].toUpperCase() + s.slice(1);
 

@@ -148,7 +148,7 @@
     // (full: with more of its second and third harmonic, so that it is still there on a laptop or a phone)
     rbass(m, br, q) { const f = mtof(m), [low, own, more, base] = q.full ? [0.8, 0.7, 1.45, 200] : [0.85, 0.5, 1.25, 160]; return shot(3.2, 1, () => { const lp = lowpass(0.1), o = osc(f, false, 0); return (t) => Math.tanh(more * (low * Math.sin(TAU * f * t) + own * lp(o(1), base + (br ? 700 : 380) * Math.exp(-t / 0.12)))) * Math.exp(-t / 1.6); }); },
     fmb(m, br) { const f = mtof(m); return shot(2.2, 1, () => (t) => Math.tanh(1.2 * Math.sin(TAU * f * t + (br ? 3 : 2) * Math.exp(-t / 0.13) * Math.sin(TAU * f * 2 * t) + 0.7 * Math.exp(-t / 0.05) * Math.sin(TAU * f * 5 * t))) * Math.exp(-t / 0.8)); },
-    b808(m, br) { const f = mtof(m); return shot(3.4, 1, () => { let p = 0; return (t) => { p += (f * (1 + 1.6 * Math.exp(-t / 0.018))) / SR; const s = Math.sin(TAU * p); return Math.tanh((br ? 2.5 : 1.8) * (s + 0.12 * Math.sin(2 * TAU * p))) * Math.exp(-Math.max(0, t - 0.15) / 1.25); }; }); },
+    b808(m, br, q) { const f = mtof(m), away = q.heavy ? 0.36 : 1.25; return shot(3.4, 1, () => { let p = 0; return (t) => { p += (f * (1 + 1.6 * Math.exp(-t / 0.018))) / SR; const s = Math.sin(TAU * p); return Math.tanh((br ? 2.5 : 1.8) * (s + 0.12 * Math.sin(2 * TAU * p))) * Math.exp(-Math.max(0, t - 0.15) / away); }; }); },
     logd(m, br) { const f = mtof(m); return shot(1.5, 1, () => { let p = 0; return (t) => { p += (f * (1 + 0.55 * Math.exp(-t / 0.03))) / SR; return Math.tanh(1.9 * Math.sin(TAU * p + 1.1 * Math.exp(-t / 0.05) * Math.sin(TAU * p * 2)) + 0.25 * Math.sin(TAU * p * 3) * Math.exp(-t / 0.06)) * Math.exp(-t / 0.42); }; }); },
     /** A squelching acid line: one saw or square, a filter that nearly whistles, then distortion. */
     acid(m, br, q, r) {
@@ -195,7 +195,7 @@
     k8s(m, br, q) { return shot(0.34, 1, () => { let p = 0; return (t) => { p += (q.kick + 6 + 230 * Math.exp(-t / 0.016)) / SR; return Math.tanh(2.2 * Math.sin(TAU * p)) * Math.exp(-t / 0.075) + 0.16 * Math.exp(-t / 0.002); }; }); },
     k9(m, br, q, r) { return shot(0.5, 1, () => { let p = 0; return (t) => { p += (q.kick + 2 + 210 * Math.exp(-t / 0.02) + 700 * Math.exp(-t / 0.003)) / SR; return Math.tanh(2 * Math.sin(TAU * p)) * Math.exp(-t / 0.13) + 0.22 * (r.float() * 2 - 1) * Math.exp(-t / 0.0025); }; }); },
     /** Hard kick: the click and the punch are driven into the wall. */
-    khd(m, br, q, r) { return shot(0.5, 1, () => { let p = 0; return (t) => { p += (q.kick + 3 + 250 * Math.exp(-t / 0.021) + 900 * Math.exp(-t / 0.0028)) / SR; return Math.tanh(5 * Math.sin(TAU * p)) * Math.exp(-Math.max(0, t - 0.045) / 0.1) + 0.25 * (r.float() * 2 - 1) * Math.exp(-t / 0.002); }; }); },
+    khd(m, br, q, r) { const away = q.tight ? 0.07 * q.tight : 0.1; return shot(0.5, 1, () => { let p = 0; return (t) => { p += (q.kick + 3 + 250 * Math.exp(-t / 0.021) + 900 * Math.exp(-t / 0.0028)) / SR; return Math.tanh(5 * Math.sin(TAU * p)) * Math.exp(-Math.max(0, t - 0.045) / away) + 0.25 * (r.float() * 2 - 1) * Math.exp(-t / 0.002); }; }); },
     /** Hardstyle kick: the same, with a long distorted tail. */
     khs(m, br, q, r) { return shot(0.62, 1, () => { let p = 0; const lp = lowpass(0.3); return (t) => { p += (q.kick + 6 + 330 * Math.exp(-t / 0.03) + 1000 * Math.exp(-t / 0.003)) / SR; const x = Math.tanh(9 * (Math.sin(TAU * p) + 0.18 * Math.sin(2 * TAU * p))); return (0.72 * lp(x, 420 + 5200 * Math.exp(-t / 0.05)) + 0.45 * Math.sin(TAU * p)) * (t < 0.24 ? 1 : Math.exp(-(t - 0.24) / 0.045)) + 0.2 * (r.float() * 2 - 1) * Math.exp(-t / 0.002); }; }); },
     /** Tight, cracking snare for fast drums. */
@@ -210,9 +210,74 @@
     o9(m, br, q, r) { return metal(0.55, 0.15, 1, r); },
     rm() { return shot(0.08, 1, () => (t) => (Math.sin(TAU * 1720 * t) + 0.7 * Math.sin(TAU * 455 * t)) * Math.exp(-t / 0.011)); },
     tm9(m, br, q) { return shot(0.6, 1, () => { let p = 0; return (t) => { p += (98 + 70 * Math.exp(-t / 0.04)) / SR; return Math.tanh(1.4 * Math.sin(TAU * p)) * Math.exp(-t / 0.16); }; }); },
+    // ---- drums with weight, for songs since version 7
+    kbm(m, br, q, r) { return kick('kbm', m, br, q, r); },
+    kpn(m, br, q, r) { return kick('kpn', m, br, q, r); },
+    kun(m, br, q, r) { return kick('kun', m, br, q, r); },
+    snb(m, br, q, r) { return snare(q.body, 0.07, 3900, 0.12, 1.25, r); },
+    snc(m, br, q, r) { return snare(q.body * 1.1, 0.054, 5400, 0.1, 1.7, r); },
+    /** Claps with hands behind them: the middle of the sound, a little palm, and a room that closes quickly. */
+    cpb(m, br, q, r) {
+      const at = [0, 0.0095, 0.021, 0.031].map((x) => x * q.loose), hiss = crowd(r, 0.42, 0.45);
+      return shot(0.42, 2, (c) => { const lo = lowpass(0.1), hi = lowpass(0.1), last = at[3]; return (t, i) => { const x = hiss(c, i), y = lo(x, 3300), z = y - hi(y, 620); let e = 0; for (const a of at) if (t >= a) e = Math.exp(-(t - a) / (a === last ? 0.03 : 0.0042)); if (t > last) e = 0.66 * e + 0.34 * Math.exp(-(t - last) / 0.095); return z * e + 0.1 * Math.sin(TAU * 215 * t) * Math.exp(-t / 0.03); }; });
+    },
+    /** Rim: the stick on wood, not a beep. */
+    rmb(m, br, q, r) { const k = q.rim * (br ? 1.02 : 1); return shot(0.16, 1, () => { const lp = lowpass(0.1); return (t) => lp(Math.tanh(1.3 * (0.42 * Math.sin(TAU * 208 * k * t) * Math.exp(-t / 0.026) + Math.sin(TAU * 437 * k * t) * Math.exp(-t / 0.017) + 0.6 * Math.sin(TAU * 829 * k * t + 0.6) * Math.exp(-t / 0.011) + 0.22 * Math.sin(TAU * 1640 * k * t) * Math.exp(-t / 0.0055) + 0.25 * (r.float() * 2 - 1) * Math.exp(-t / 0.002))), 4800); }); },
+    h7(m, br, q, r) { return metal(br ? 0.075 : 0.12, br ? 0.017 : 0.025, q.tight ? q.hat : 0.95, r, 0.35); },
+    o7(m, br, q, r) { return metal(0.5, 0.13, q.tight ? q.hat : 0.95, r, 0.4); },
+    /** Shekere: beads that swing out and land on a gourd. */
+    skr(m, br, q, r) {
+      const hiss = crowd(r, 0.2, 0.4), land = [0.017, 0.024, 0.012][br] || 0.017, ring = [0.03, 0.02, 0.014][br] || 0.03;
+      return shot(0.2, 2, (c) => { const lo = lowpass(0.2), hi = lowpass(0.1); return (t, i) => { const y = lo(hiss(c, i), 6200), z = y - hi(y, 1900); return z * (t < land ? 0.3 * Math.pow(t / land, 2) : Math.exp(-(t - land) / ring)) + (t < land ? 0 : 0.12 * Math.sin(TAU * 410 * (t - land)) * Math.exp(-(t - land) / 0.012)); }; });
+    },
+    /** Talking drum: the strings are squeezed while the skin still sounds, so the note bends. br: 0 up, 1 down, 2 stays. */
+    tkd(m, br, q, r) {
+      const f = mtof(m), way = [[0.78, 1.16, 0.05], [1.2, 0.8, 0.07], [1.03, 1, 0.03]][br] || [1, 1, 0.05];
+      return shot(0.6, 1, () => { let p = 0; const lp = lowpass(0.1); return (t) => { const b = way[1] + (way[0] - way[1]) * Math.exp(-t / way[2]); p += (f * b) / SR; return lp(Math.tanh(1.4 * (Math.sin(TAU * p) + 0.42 * Math.sin(TAU * p * 1.94) * Math.exp(-t / 0.06) + 0.2 * Math.sin(TAU * p * 2.9) * Math.exp(-t / 0.03))) * Math.exp(-t / 0.15) + 0.3 * (r.float() * 2 - 1) * Math.exp(-t / 0.004), 3600); }; });
+    },
   };
-  /** Hi-hat: six clashing squares plus noise, high-passed. */
-  function metal(len, tau, k, r) {
+  /* A kick you feel. Measured on finished Afrobeats and hip-hop records: it arrives a little later than a click would, falls from about
+     95 to 50 Hz, is 20 dB down after a sixth of a second so that there is room for the next one, and the click is 26 dB below the boom.
+     ring, hold: how long the boom lasts and stays up (s); thump: the part felt in the chest; knock: the beater; fall, tau: how far the pitch falls (Hz) and how fast. */
+  const KICKS = {
+    kbm: { ring: 0.082, hold: 0.05, thump: 0.62, knock: 0.15, fall: 58, tau: 0.036, drive: 1.9 }, // deep and round
+    kpn: { ring: 0.058, hold: 0.036, thump: 0.8, knock: 0.24, fall: 88, tau: 0.026, drive: 2.1 }, // tighter, for four on the floor
+    kun: { ring: 0.07, hold: 0.034, thump: 0.12, knock: 0, fall: 34, tau: 0.03, drive: 1.2 }, // goes underneath a recorded kick drum
+  };
+  /** br: 0 an accent, 1 and 2 the lighter strokes in between, which are never quite the same. */
+  function kick(id, m, br, q, r) {
+    const o = KICKS[id], f = mtof(m), k = [1, 0.95, 1.05][br] || 1, ring = o.ring * q.boom * (br ? 0.9 : 1) * (q.tight || 1), hold = o.hold * (q.tight || 1), knock = o.knock * (br ? 0.6 : 1);
+    return shot(hold + ring * 6.5, 1, () => {
+      let p = 0, p2 = 0; const lp = lowpass(0.1), tick = lowpass(0.1);
+      return (t) => {
+        p += (f + o.fall * k * Math.exp(-t / o.tau)) / SR; p2 += (f * 2.05 + 70 * Math.exp(-t / 0.014)) / SR;
+        const up = t < 0.007 ? Math.sin((Math.PI / 2) * (t / 0.007)) : 1, x = Math.sin(TAU * p) * up * Math.exp(-Math.max(0, t - hold) / ring) + o.thump * k * Math.sin(TAU * p2) * Math.exp(-t / 0.042);
+        return lp(Math.tanh(o.drive * x), 2600) + knock * tick(r.float() * 2 - 1, 2400) * Math.exp(-t / 0.0045) * 2.2;
+      };
+    });
+  }
+  /** Noise for two ears: mostly the same in both, so that it sits in the middle. apart: how much each ear has of its own. */
+  function crowd(r, sec, apart) {
+    const n = Math.floor(sec * SR), all = [0, 1, 2].map(() => { const d = new Float32Array(n); for (let i = 0; i < n; i++) d[i] = r.float() * 2 - 1; return d; });
+    return (c, i) => all[2][i] + apart * all[c][i];
+  }
+  /** Snare with a body: the drum itself for as long as the wires, and wires that are not all hiss. open: how bright they are (Hz), much: how loud. */
+  function snare(f, body, open, ring, much, r) {
+    const hiss = crowd(r, 0.46, 0.45);
+    return shot(0.46, 2, (c) => {
+      const lo = lowpass(0.1), hi = lowpass(0.1), chest = lowpass(0.2);
+      return (t, i) => {
+        const x = hiss(c, i), y = lo(x, open * (0.75 + 0.5 * Math.exp(-t / 0.03))), wires = y - hi(y, 850), low = chest(x, 520);
+        return Math.tanh(1.35 * (0.95 * Math.sin(TAU * (f * t + 1.0 * (1 - Math.exp(-t / 0.017)))) * Math.exp(-t / body) + 0.36 * Math.sin(TAU * f * 1.62 * t) * Math.exp(-t / (body * 0.55)) + 0.5 * low * Math.exp(-t / 0.05) + much * wires * (0.55 * Math.exp(-t / 0.045) + 0.45 * Math.exp(-t / ring))));
+      };
+    });
+  }
+  /** Hi-hat: six clashing squares plus noise, high-passed. apart: how different the two ears are (as different as can be, if not said). */
+  function metal(len, tau, k, r, apart) {
+    if (apart != null) { // the same metal in both ears, the noise a little apart: in the middle, and without the sting above 9 kHz
+      const ph = [0, 1, 2, 3, 4, 5].map(() => r.float()), hiss = crowd(r, len, apart);
+      return shot(len, 2, (c) => { const o = [2050, 3040, 3695, 5220, 5400, 8000].map((f, i) => osc(f * k, true, (ph[i] + (c ? apart * 0.3 : 0)) % 1)), top = lowpass(0.1); let a = 0, b = 0; return (t, i) => { let x = 0; for (const z of o) x += z(1); x = top(x * 0.09 + hiss(c, i) * 0.5, 10500); a += 0.55 * (x - a); const h = x - a; b += 0.55 * (h - b); return (h - b) * Math.exp(-t / tau); }; });
+    }
     return shot(len, 2, () => { const o = [2050, 3040, 3695, 5220, 5400, 8000].map((f) => osc(f * k, true, r.float())); let a = 0, b = 0; return (t) => { let x = 0; for (const z of o) x += z(1); x = x * 0.09 + (r.float() * 2 - 1) * 0.6; a += 0.62 * (x - a); const h = x - a; b += 0.62 * (h - b); return (h - b) * Math.exp(-t / tau); }; });
   }
 
@@ -221,12 +286,13 @@
     if (song.made.recipe) return song.made.recipe;
     const r = new RNG(song.sig.seed, 'synths');
     return (song.made.recipe = {
-      full: !!song.fine, slope: r.range(0.9, 1.5), hollow: r.chance(0.35), cut: r.range(900, 2600), wide: r.range(16, 34), ooh: r.chance(0.5), lead: r.range(1.1, 1.9), square: r.chance(0.4),
+      full: !!song.fine, heavy: !!song.heavy, tight: song.clear ? song.tight || 1 : 0, slope: r.range(0.9, 1.5), hollow: r.chance(0.35), cut: r.range(900, 2600), wide: r.range(16, 34), ooh: r.chance(0.5), lead: r.range(1.1, 1.9), square: r.chance(0.4),
       open: r.range(0.7, 1.35), res: r.range(0.3, 0.78), detune: r.range(5, 14), pluck: r.range(0.09, 0.24), kick: r.range(44, 54), tick: r.range(2100, 3900),
+      body: r.range(172, 204), loose: r.range(0.85, 1.25), rim: r.range(0.92, 1.12), boom: r.range(0.85, 1.25), hat: r.range(0.86, 1.03),
     });
   }
   const isLoop = (inst) => !!LOOPS[inst];
-  const ONE = new Set(['k8', 'k8s', 'k9', 'khd', 'khs', 'sdn', 's8', 's9', 'str', 'clp', 'snp', 'h8', 'h9', 'o9', 'rm', 'tm9']);
+  const ONE = new Set(['k8', 'k8s', 'k9', 'khd', 'khs', 'sdn', 's8', 's9', 'str', 'clp', 'snp', 'h8', 'h9', 'o9', 'rm', 'tm9', 'snb', 'snc', 'cpb', 'o7']);
   const keyOf = (ev) => (ONE.has(ev.inst) ? ev.inst : isLoop(ev.inst) ? ev.inst + Math.round(ev.m / 3) * 3 : ev.inst + (ev.m || 0) + '/' + (ev.br || 0));
   function make(song, ev) {
     const q = recipe(song), key = keyOf(ev), r = new RNG(song.sig.seed, 'syn' + key);

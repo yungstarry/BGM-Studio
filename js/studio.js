@@ -115,8 +115,8 @@
     const { style, flavor } = t.settings;
     pickStyle({ title: `Turn “${t.name}” into`, say: 'It keeps its tune, its chords and its length.', any: ['Best match', 'The style that suits it most'], style, flavor, pick(k, f) { if (!T() || T().id !== t.id) open(t); ui.go('create'); view('track'); turnInto(k, f); } });
   }
-  /** The same song, notes and switched-off boxes and all, balanced and played like new ones are. The one it comes from stays as it is. */
-  const canRenew = (t) => t.settings.engine === M.FORMS && MG.engineFor(t.settings.style, t.settings.flavor) === 4;
+  /** The same tune, chords and switched-off boxes, with the drums, the bass and the sound that new songs get. The one it comes from stays as it is. */
+  const canRenew = (t) => t.settings.engine >= M.FORMS && t.settings.engine < M.NOW;
   function renew(t) {
     if (!canRenew(t)) return; if (!T() || T().id !== t.id) open(t); ui.go('create'); view('track'); player.unlock();
     edit({ engine: M.NOW }, 'Newer sound', null, true); ui.toast('Newer sound. The one you had is still there, under Versions.');

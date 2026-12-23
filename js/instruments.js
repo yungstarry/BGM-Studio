@@ -7,11 +7,11 @@
   // lanes list them in this order
   const GROUPS = [
     // drums
-    ['kick', 'kick', 'gkick lkick k8 k8s k9 khd khs skick'], ['snare', 'snare', 'gsnare lsnare snr ssnr sdn s8 s9 str'], ['rim', 'rimshot', 'rm gxstick lxstick'], ['clap', 'claps', 'clp clap'], ['snap', 'finger snaps', 'snp'],
-    ['hats', 'hats', 'ghat lhat gopen lopen h8 h9 o9 shat'], ['ride', 'ride cymbal', 'gride lride ride'], ['crash', 'crash cymbal', 'gcrash cym'], ['bowcym', 'bowed cymbal', 'bowcym'], ['swell', 'cymbal swells', 'swell2 swell4 swell8'],
-    ['shaker', 'shaker', 'shk shake'], ['tamb', 'tambourine', 'tambs tamb'], ['sleigh', 'sleigh bells', 'sleigh'], ['tri', 'triangle', 'tri'], ['tick', 'clock ticks', 'tick'],
+    ['kick', 'kick', 'gkick lkick k8 k8s k9 khd khs skick kbm kpn kun'], ['snare', 'snare', 'gsnare lsnare snr ssnr sdn s8 s9 str snb snc'], ['rim', 'rimshot', 'rm gxstick lxstick rmb'], ['clap', 'claps', 'clp clap cpb'], ['snap', 'finger snaps', 'snp'],
+    ['hats', 'hats', 'ghat lhat gopen lopen h8 h9 o9 shat h7 o7'], ['ride', 'ride cymbal', 'gride lride ride'], ['crash', 'crash cymbal', 'gcrash cym'], ['bowcym', 'bowed cymbal', 'bowcym'], ['swell', 'cymbal swells', 'swell2 swell4 swell8'],
+    ['shaker', 'shaker', 'shk shake'], ['shekere', 'shekere', 'skr'], ['tamb', 'tambourine', 'tambs tamb'], ['sleigh', 'sleigh bells', 'sleigh'], ['tri', 'triangle', 'tri'], ['tick', 'clock ticks', 'tick'],
     ['toms', 'toms', 'gtomh gtoml tm9 tom'], ['giant', 'giant drums', 'giant'], ['bassdrum', 'bass drum', 'gran granroll'], ['timpani', 'timpani', 'timp timproll'], ['gong', 'gong', 'gong'],
-    ['congas', 'congas', 'congh congl conga quinto'], ['bongos', 'bongos', 'bongh'], ['cajon', 'cajón', 'cajb cajs'], ['frame', 'frame drum', 'frame framem'], ['darbuka', 'darbuka', 'darhi darlo darsl'],
+    ['congas', 'congas', 'congh congl conga quinto'], ['bongos', 'bongos', 'bongh'], ['talking', 'talking drum', 'tkd'], ['cajon', 'cajón', 'cajb cajs'], ['frame', 'frame drum', 'frame framem'], ['darbuka', 'darbuka', 'darhi darlo darsl'],
     ['wood', 'woodblock', 'wood wood2'], ['claves', 'claves', 'claves'], ['cowbell', 'cowbell', 'cowbell'], ['agogo', 'agogô', 'agoh'], ['guiro', 'guiro', 'guiro'], ['metal', 'metal hits', 'anvil brake'], ['whip', 'whip', 'whip'],
     // bass
     ['ebass', 'electric bass', 'g_ebass'], ['upright', 'double bass', 'g_up upright'], ['basses', 'double basses', 'c_cb'], ['sbass', 'synth bass', 'sbass'], ['rbass', 'round bass', 'rbass'], ['b808', '808 bass', 'b808'], ['reese', 'growling bass', 'reese'],

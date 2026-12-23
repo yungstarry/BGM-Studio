@@ -251,7 +251,7 @@
   const trackMenu = (anchor, t, o = {}) => menu(anchor, [
     here.page !== 'create' && { label: 'Edit in Create', icon: 'edit', act: () => edit(t) },
     { label: 'Turn into…', hint: 'The same tune in another style', icon: 'turn', act: () => MG.studio.turn(t) },
-    MG.studio.canRenew(t) && { label: 'Newer sound', hint: 'The same song, better balanced', icon: 'take', act: () => MG.studio.renew(t) },
+    MG.studio.canRenew(t) && { label: 'Newer sound', hint: 'The same tune, deeper and fuller', icon: 'take', act: () => MG.studio.renew(t) },
     { label: M.lib.isSaved(t.id) ? 'Remove from library' : 'Save to library', icon: M.lib.isSaved(t.id) ? 'hearted' : 'heart', act: () => heart(t) },
     { label: 'Add to collection…', icon: 'collection', act: () => collect(t, anchor) },
     { label: 'Find similar tracks', icon: 'similar', act: () => similar(t) },

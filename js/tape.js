@@ -37,7 +37,7 @@
   function outline(song) {
     const n = Math.max(4, Math.floor(song.duration * 10)), p = new Float64Array(n).fill(1e-9), lv = HEARD[song.engine].map((x) => Math.pow(10, x / 10));
     for (const e of song.events) {
-      const drum = e.part === 'drums', w = lv[STEMS.indexOf(e.part)] * Math.pow(e.v, 2.6), a = Math.max(0, Math.floor(e.t * 10)), long = drum ? 2 : Math.max(1, Math.round(Math.min(e.d || 0.3, 8) * 10)), fade = drum ? 1.2 : Math.max(6, long);
+      const drum = e.part === 'drums', w = lv[STEMS.indexOf(e.part)] * Math.pow(e.v, 2.6) * (e.lv ? e.lv * e.lv : 1), a = Math.max(0, Math.floor(e.t * 10)), long = drum ? 2 : Math.max(1, Math.round(Math.min(e.d || 0.3, 8) * 10)), fade = drum ? 1.2 : Math.max(6, long);
       for (let i = 0; i < long && a + i < n; i++) p[a + i] += w * Math.exp(-i / fade);
     }
     return p;
@@ -50,7 +50,7 @@
     const n = Math.ceil(song.duration * FINE), held = new Float64Array(n), hits = new Float64Array(n), lv = HEARD[song.engine].map((v) => Math.pow(10, v / 10)), of = STEMS.map(() => new Float32Array(n));
     for (const e of song.events) {
       if (e.land) continue;
-      const drum = e.part === 'drums', to = drum ? hits : held, i0 = STEMS.indexOf(e.part), own = of[i0], w = lv[i0] * Math.pow(e.v, 2.6) * (drum ? 1.7 : 1), a = Math.max(0, Math.floor(e.t * FINE)), long = drum ? 16 : Math.max(4, Math.round(Math.min(e.d || 0.3, 8) * FINE)), fade = drum ? 4 : Math.max(22, long);
+      const drum = e.part === 'drums', to = drum ? hits : held, i0 = STEMS.indexOf(e.part), own = of[i0], w = lv[i0] * Math.pow(e.v, 2.6) * (e.lv ? e.lv * e.lv : 1) * (drum ? 1.7 : 1), a = Math.max(0, Math.floor(e.t * FINE)), long = drum ? 16 : Math.max(4, Math.round(Math.min(e.d || 0.3, 8) * FINE)), fade = drum ? 4 : Math.max(22, long);
       for (let i = 0; i < long && a + i < n; i++) { const v = w * Math.exp(-i / fade); to[a + i] += v; own[a + i] += v; }
     }
     // the last chord rings on in the room: a hall loses 20 dB in about 2.6 seconds, a studio in 1.2
@@ -91,7 +91,7 @@
     return out;
   }
   /** Two songs share a lane when nothing about it differs: then the recording can be reused as it is. */
-  const laneKey = (song, part) => JSON.stringify([song.events.filter((e) => e.part === part), song.duration, song.beatSec, song.hall, part === 'drums' ? song.seed : 0, song.events.some((e) => e.part === part && (e.inst === 'tex' || e.inst === 'sigp')) ? song.sig : 0, song.pal && song.pal.felt, song.mix, song.tone, song.sweep, song.wet, song.lofi, song.drive, song.style.concept, part === 'drums' || !song.pump ? 0 : [song.pump, song.kickTimes]]);
+  const laneKey = (song, part) => JSON.stringify([song.events.filter((e) => e.part === part), song.duration, song.beatSec, song.hall, part === 'drums' ? song.seed : 0, song.events.some((e) => e.part === part && (e.inst === 'tex' || e.inst === 'sigp')) ? song.sig : 0, song.pal && song.pal.felt, song.fine, song.mix, song.tone, song.sweep, song.wet, song.lofi, song.drive, song.style.concept, part === 'drums' || !song.pump ? 0 : [song.pump, song.kickTimes]]);
 
   /** Stretches [from, to] that touch become one. */
   const join = (list) => { const out = []; for (const [a, b] of list.sort((p, q) => p[0] - q[0])) { const l = out[out.length - 1]; if (l && a <= l[1]) l[1] = Math.max(l[1], b); else out.push([a, b]); } return out; };

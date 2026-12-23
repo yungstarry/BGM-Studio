@@ -46,6 +46,7 @@ const FILES = [
   'js/inst-panel.js',
   'js/energy.js',
   'js/fx-stage.js',
+  'js/fx-stack.js',
   'js/effects.js',
   'js/fx-panel.js',
   'js/timeline.js',

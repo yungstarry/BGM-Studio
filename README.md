@@ -26,22 +26,25 @@ Works on laptop, tablet and phone, and keeps working offline once loaded.
 - **Energy:** the third tab shows how strong the music is, a few seconds at a time. Drag a bar up and more instruments join in there and play harder, push it down and they leave. Draw across several, or start from a ready-made curve such as *Build to the end*, *Calm middle* or *Under a voice*
 - **Effects:** the fourth tab puts sound effects on the song. Drag them to where they should land (they snap to sections, beats and the big moment), or press **Add them for me**. They are tuned to the song, and the music steps back for a moment under a heavy hit. **New version** there keeps the song as it is and goes on with other effects, the same ones, or none
 - *Calmer, Bigger, Slower, Faster, Darker, Brighter, Another style, New tune:* each one makes a new version, and you can switch between all versions to compare
+- **⋯ → Newer sound:** songs made before the last change of the band keep their exact sound. This makes a version with the same notes, played and balanced like new songs are
 
 **Effects: sound effects on their own**
 - 274 effects in 19 groups: booms, sub bass, whooshes, words, zooms, risers, metal, granular, granular combo (grains together with booms, whooshes, choirs and more), drops, trailer hits, glitches, UI pops and clicks, everyday sounds, comedy, games, horror, nature and rooms
 - **Words:** 34 sounds for text that moves on screen: from the left, right, above or below, from anywhere, letter by letter, typed, stamped, underlined, torn off and more. A small preview shows a word moving in time with the sound, and you can type your own word
 - **Zooms:** punchy ones and slow ones, with the same kind of preview
 - **New version** makes the same effect again, differently. **Reverse** (R) plays it backwards
-- Three tabs change how it sounds. **Sound:** bass, punch, tone, pitch, grit, space, length. **Shape:** ready-made ones like Soft end, Strong end, Stops dead and Long tail, a slider each for the start, the hit, the end and the tail, and a volume line to draw on the picture. **Motion:** pitch, tone and side-to-side moves, flutter, echo
+- Four tabs change how it sounds. **Parts:** everything the sound is made of, by name (deep bass, drum, attack, metal, rumble…). Turn a part off, make it louder or quieter, or hear it alone: *Deep impact* without **Metal** is only the deep hit. Searching for “deep impact without metal” does the same. **Sound:** bass, punch, tone, pitch, grit, space, length. **Shape:** ready-made ones like Soft end, Strong end, Stops dead and Long tail, a slider each for the start, the hit, the end and the tail, and a volume line to draw on the picture. **Motion:** pitch, tone and side-to-side moves, flutter, echo
+- **Loop** (L) repeats an effect or a stack until you turn it off. Click the picture of an effect to play from there
 - The default is always there: **Hear the default** plays it next to yours, **Back to default** returns to it
 - The orange core in every picture is the bass. **Hear it on a phone speaker** tells you what is left of it on a small speaker
 - Every version you try is listed under *Tried*. **Clear** empties that list
-- Save the versions you like, download them as WAV or 24-bit / 48 kHz WAV, or add them to your song
+- **Stack:** the area below the list puts several effects on top of each other as one sound, for example a riser, a sub and a boom. Every effect has a row: drag it, turn it off, hear it alone, or press it to change its parts, sound, shape and level. Everything is lined up around the **Hit**, and the basses are tuned to one note, so they don't throb. The **⋯** of a row (or a right-click) duplicates it (Ctrl D), makes a new version of it or puts it on the hit. Drag the playhead to play from any place. Sixteen ready-made stacks to start from, for hits, words, cuts and moments in a story. Use the result as one file, as one file per effect, or on your song
+- Save the versions and stacks you like, download them as WAV or 24-bit / 48 kHz WAV, or add them to your song
 
 **Library: keep it**
 - Everything with a heart, everything you downloaded, and the last 100 tracks you played
 - Collections for clients or projects, which you can play or download in one go
-- The library is stored in this browser only. Use **⋯ → Back up my library** to save it as a file and restore it on another device
+- The library is stored in this browser only. Use **⋯ → Back up my library** to save it as a file, with your saved effects and stacks, and restore it on another device
 
 **Download**
 - WAV, a 24-bit / 48 kHz WAV for video editors, each instrument (and the effects) on its own, or 0:15, 0:30 and 1:00 versions that each have an ending
@@ -61,7 +64,7 @@ It is the same app in its own window, plus what only makes sense next to a timel
 - **Fit to it:** or do that in Create first: a song as long as the whole timeline, or as the part between your in and out points, to the frame
 - **Markers:** choose one, and the big moment of the song lands on it
 - **Swap:** a new song takes the place of one that is already there, at the same spot and with the same trims. Volume changes and fades you made on the old clip are not carried over
-- **Effects** land with their key moment on the playhead, or on every marker at once. A riser starts early enough to peak there
+- **Effects** land with their key moment on the playhead, or on every marker at once. A riser starts early enough to peak there. A stack goes on as one sound that lands with its hit, or with each effect on a track of its own
 - In Create, the cuts of your edit show up in the Effects tab, and effects snap to them
 - **Undo** in the message takes a sound off again. Your own clips are never moved or covered
 
@@ -132,7 +135,8 @@ There is no build step.
 Two composers share the work. Orchestral styles are written as a score: a theme that returns varied, 8-bar harmony with moving
 bass lines, separate string voices, and percussion that builds. Everything else (pop, hip-hop, house, afrobeats, funk, jazz, latin,
 rock and more) is played by a band: a hook written many times over with the best version kept, a drummer who swings, varies and
-fills, and a bass that follows the kick.
+fills, and a bass that follows the kick. Since version 6 every song is balanced from its own notes: the tune is kept in front of the
+chords, choruses rise above the verses, and softer strokes sound softer in tone too.
 
 Songs are built from sections with clear steps between them. The groups of instruments enter and leave together at those steps,
 and the chorus usually arrives within the first 20 seconds. How a track opens is chosen per track, so they don't all begin the same way.
@@ -158,7 +162,7 @@ A track starts playing while the rest of it is still being recorded, so it usual
 | `js/audio-out.js` | WAV files |
 | **Sound effects** | |
 | `js/fx-synth.js`, `js/fx-kinds.js`, `js/fx-more.js`, `js/fx-combo.js` | The workshop (oscillators, noise, filters, saturation, rooms) and the recipe of each effect. `fx-more.js` has the words, zooms, metal and granular ones, `fx-combo.js` the granular combos |
-| `js/fx-shape.js` | What can be done to any effect once it is made: start, hit, end, tail, volume line, reverse, moves, echo. An effect with none of it set is left exactly as it was |
+| `js/fx-shape.js` | What can be done to any effect once it is made: start, hit, end, tail, volume line, reverse, moves, echo. An effect with none of it set is left exactly as it was. The parts of an effect are named in its recipe (`as: 'metal'`); their short names and their order in `fx-synth.js` are stored in links: only add to the end |
 | `js/fx-desk.js` | Makes effects in the background and keeps the last ones ready |
 | `js/fx-song.js` | Effects on a song: tuning, placing, mixing, moving along when the song changes, suggestions |
 | `js/fx-looks.js` | The picture and length of the first version of every effect (written by a tool) |
@@ -170,6 +174,7 @@ A track starts playing while the rest of it is still being recorded, so it usual
 | `js/instruments.js`, `js/inst-panel.js` | The names of all instruments, and the Instruments tab of the Create page. The short names in the first file are stored in links and libraries: don't change them |
 | `js/energy.js`, `js/fx-panel.js` | The Energy and Effects tabs of the Create page |
 | `js/effects.js`, `js/fx-stage.js` | The Effects page, and its small screen on which words and zooms move |
+| `js/fx-stack.js` | The stack: several effects as one sound, and the area where they are lined up |
 | `js/library.js` | The Library page |
 | `js/describe.js` | Turns a description into settings |
 | `js/picture.js`, `js/blueprint.js` | Read a song's sections, times, loudness and lanes off a screenshot, and the dialog that shows and corrects them |

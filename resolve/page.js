@@ -84,12 +84,13 @@
       look();
     } catch (e) { if (!e.code) console.error(e); m.done(said(e)); look().catch(() => {}); } finally { busy.delete(t.id); }
   }
+  /** x: {name, make(): {file, lead}, or {files, lead}: several that start together, each for a track of its own}. places: where it should land, or else on the playhead. */
   async function putEffect(x, places) {
     if (busy.has(x.name)) return; busy.add(x.name);
     const m = ui.toast(`Putting ${x.name} on your timeline`, { stay: true });
     try {
-      const [s, made] = await Promise.all([look(true), x.make()]), spots = places ? places(s) : [s.timeline.head], early = Math.round(made.lead * s.timeline.fps), saved = await call('save', { files: [await bytes(made.file)], project: s.project }), f = saved.files[0];
-      const r = await call('place', { timeline: s.timeline.id, sounds: spots.map((p) => ({ file: f.file, seconds: f.seconds, at: p - early, track: 'BGM Effects' })) });
+      const [s, made] = await Promise.all([look(true), x.make()]), spots = places ? places(s) : [s.timeline.head], early = Math.round(made.lead * s.timeline.fps), list = made.files || [made.file], saved = await call('save', { files: await Promise.all(list.map(bytes)), project: s.project });
+      const r = await call('place', { timeline: s.timeline.id, sounds: spots.flatMap((p) => saved.files.map((f, i) => ({ file: f.file, seconds: f.seconds, at: p - early, track: i ? `BGM Effects ${i + 1}` : 'BGM Effects' }))) });
       m.off(); ui.toast(spots.length > 1 ? `${x.name} is at ${spots.length} markers` : `${x.name} lands at ${at(spots[0])}`, { act: undo(r) });
     } catch (e) { if (!e.code) console.error(e); m.done(said(e)); } finally { busy.delete(x.name); }
   }
@@ -111,10 +112,10 @@
         { label: 'Each instrument on its own track', hint: p.label, icon: 'create', act: () => putSong(t, { apart: true }) },
         ...same.map((x) => ({ label: `Swap with ${x.id === t.id ? 'the one' : `“${x.name}”`} at ${at(x.at)}`, hint: 'Takes its place on the timeline', icon: 'turn', act: () => putSong(t, { swap: x, apart: !!x.apart }) }))].filter(Boolean);
     },
-    effectActions(get) {
+    effectActions(get, several) {
       if (!S) return connect();
       const n = S.timeline.markers.length;
-      return [`On “${S.timeline.name}”`, { label: 'At the playhead', hint: 'Its key moment lands on it', icon: 'timeline', act: () => putEffect(get()) }, n > 0 && { label: n === 1 ? 'At the marker' : `At all ${n} markers`, hint: 'Lands on each one', icon: 'flag', act: () => putEffect(get(), (s) => s.timeline.markers.map((m) => m.at)) }].filter(Boolean);
+      return [`On “${S.timeline.name}”`, { label: 'At the playhead', hint: 'Its key moment lands on it', icon: 'timeline', act: () => putEffect(get()) }, n > 0 && { label: n === 1 ? 'At the marker' : `At all ${n} markers`, hint: 'Lands on each one', icon: 'flag', act: () => putEffect(get(), (s) => s.timeline.markers.map((m) => m.at)) }, several && { label: 'Each effect on its own track', hint: 'At the playhead, all lined up', icon: 'stack', act: () => putEffect(get(true)) }].filter(Boolean);
     },
     putEffect: (x) => putEffect(x),
     /** Where the picture changes, in seconds of the song in Create: known once the song has a place. */

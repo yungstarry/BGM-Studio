@@ -45,12 +45,15 @@
   }
   const stamp = () => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((x) => String(x).padStart(2, '0')).join('-'); };
   async function backUp() {
-    if (!L.saved().length && !L.downloaded().length) { ui.toast('There is nothing to back up yet. Save a track first.'); return; }
+    const fx = MG.effects.backup(); if (!L.saved().length && !L.downloaded().length && !fx.saved.length && !fx.stacks.length) { ui.toast('There is nothing to back up yet. Save a track or an effect first.'); return; }
     try { ui.toast(`Backup saved to ${await M.saveFiles([{ name: `BGM Studio library ${stamp()}.json`, blob: new Blob([L.backup()], { type: 'application/json' }) }])}`); } catch (e) { if (e.name !== 'AbortError') ui.toast('The backup could not be saved. Try again.'); }
   }
   function restore() {
     const f = document.createElement('input'); f.type = 'file'; f.accept = '.json,application/json';
-    f.addEventListener('change', async () => { const n = f.files[0] ? L.restore(await f.files[0].text()) : null; if (n != null) ui.toast(n < 0 ? 'That file isn’t a BGM Studio backup.' : n ? `${n} ${n === 1 ? 'track' : 'tracks'} restored` : 'Everything in that backup is already here.'); });
+    f.addEventListener('change', async () => {
+      if (!f.files[0]) return; const text = await f.files[0].text(), n = L.restore(text); if (n < 0) { ui.toast('That file isn’t a BGM Studio backup.'); return; }
+      const m = MG.effects.takeBack(JSON.parse(text).effects), said = [n && `${n} ${n === 1 ? 'track' : 'tracks'}`, m && `${m} ${m === 1 ? 'effect or stack' : 'effects and stacks'}`].filter(Boolean); ui.toast(said.length ? `Restored ${said.join(' and ')}` : 'Everything in that backup is already here.');
+    });
     f.click();
   }
   const EMPTY = {
@@ -92,7 +95,7 @@
       if (d.go) ui.go(d.go, { top: !b.matches('.back') });
       else if ('unfilter' in d) { $('.lib-find input', el).value = ''; set({ q: '', use: '' }); } else if ('sort' in d) ui.menu(b, Object.entries(SORTS).map(([k, label]) => ({ label, on: k === S.sort, act: () => set({ sort: k }) })), { label: 'Sort', end: true });
       else if ('use' in d) ui.menu(b, [{ label: 'Everything', on: !S.use, act: () => set({ use: '' }) }, ...JSON.parse(b.parentNode.dataset.uses).map((u) => ({ label: u, on: u === S.use, act: () => set({ use: u }) }))], { label: 'Made for', end: true });
-      else if ('playall' in d) { if (list.tracks.length) now.open(list.tracks[0], { queue: list.tracks }); } else if ('dlall' in d) ui.downloadAll(list.tracks); else if ('libmenu' in d) ui.menu(b, [{ label: 'Back up my library', hint: 'One small file with every saved track', icon: 'download', act: backUp }, { label: 'Restore a backup…', hint: 'On this or another device', icon: 'reset', act: restore }].concat(document.querySelector('.side-f').offsetParent ? [] : [{ label: 'Safe for YouTube?', hint: 'What you can use this music for', icon: 'help', act: () => ui.about() }]), { label: 'Library', end: true }); else if ('clearall' in d) { if (await ui.confirm('Clear recent tracks?', 'Saved and downloaded tracks stay. The rest are forgotten.', 'Clear', true)) L.clearRecent(); } else if ('colmenu' in d) {
+      else if ('playall' in d) { if (list.tracks.length) now.open(list.tracks[0], { queue: list.tracks }); } else if ('dlall' in d) ui.downloadAll(list.tracks); else if ('libmenu' in d) ui.menu(b, [{ label: 'Back up my library', hint: 'One small file with your saved tracks and effects', icon: 'download', act: backUp }, { label: 'Restore a backup…', hint: 'On this or another device', icon: 'reset', act: restore }].concat(document.querySelector('.side-f').offsetParent ? [] : [{ label: 'Safe for YouTube?', hint: 'What you can use this music for', icon: 'help', act: () => ui.about() }]), { label: 'Library', end: true }); else if ('clearall' in d) { if (await ui.confirm('Clear recent tracks?', 'Saved and downloaded tracks stay. The rest are forgotten.', 'Clear', true)) L.clearRecent(); } else if ('colmenu' in d) {
         ui.menu(b, [
           list.tracks.length && ui.narrow() && { label: 'Download all', hint: `${list.tracks.length} WAV ${list.tracks.length === 1 ? 'file' : 'files'}`, icon: 'download', act: () => ui.downloadAll(list.tracks) },
           { label: 'Rename…', icon: 'rename', act: async () => { const n = await ui.ask('Rename collection', { value: S.col, max: 40 }); if (n && n !== S.col) { const old = S.col; S.col = n; L.renameCollection(old, n); ui.go('library/c/' + encodeURIComponent(n), { replace: true }); } } },

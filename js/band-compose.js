@@ -202,7 +202,7 @@
     const st = MG.flavored(settings.style, settings.flavor), cx = st.band, seed = settings.seed, rs = settings.reseed || {};
     const R = (label, part) => new RNG(rs[part] ? seed + '.' + rs[part] : seed, 'band/' + settings.style + st.flavorIndex + '/' + label);
     const rA = R('arch'), rH = R('harmony', 'chords'), rP = R('palette');
-    const E = settings.energy, eShift = (E - 6) * 0.1;
+    const E = settings.energy, eShift = (E - 6) * 0.1, fine = !(settings.engine < 6), airy = fine && ['soft', 'bed', 'groove', 'pop'].includes(cx.kind); // fine: since version 6 songs are balanced, and played with more touch
 
     // ---------------- key and scale
     const SC = { major: 'ionian', minor: 'aeolian', dorian: 'dorian', mixolydian: 'mixolydian', lydian: 'lydian', phrygian: 'phrygian' };
@@ -551,7 +551,7 @@
       const [inst, way] = who, b0 = b * 16, s = secOf[b], k = b - s.start, cs = cuts(b), quiet = !(drawn && drawn[b] > 0 && L > 2.1) && (s.flat ? L < 1.5 || s.type === 'C' || s.way === 'hook' : s.type === 'C' || s.type === 'intro' || L < 1.5), h = handover[s.index];
       const stop = h && h.way === 'stop' && k === s.bars - 1 ? 16 - h.len : 16, ring = { ring: RING[inst] || 0.25 }, v0 = g * (0.6 + 0.09 * Math.min(4, L));
       const guitar = ['g_ag', 'g_eg', 'g_nyl', 'g_jg', 'g_dg'].includes(inst);
-      const strings = (c, from, pos, span) => { const v = fretted(GTR, c.pcs.length > 3 && pos === 0 ? c.pcs : c.pcs.slice(0, 4), c.root, from, pos, span); return v.length >= 3 ? v : T.voiceChord(c.triad, 62, null, 3); };
+      const rests = airy && s.bars > 3 && k % 4 === 3, strings = (c, from, pos, span) => { const v = fretted(GTR, c.pcs.length > 3 && pos === 0 ? c.pcs : c.pcs.slice(0, 4), c.root, from, pos, span); return v.length >= 3 ? v : T.voiceChord(c.triad, 62, null, 3); };
       if (way === 'hold') {
         for (const q of cs) {
           if (q.s0 >= stop) continue;
@@ -564,7 +564,7 @@
         for (const q of cs) {
           const lowN = 36 + mod12(q.c.root - 36), v = voicing(inst, q.c), per = L > 2.6 ? 2 : 2, order = L > 1.9 ? [0, 1, 2, 3, 2, 1, 2, 3] : [0, -1, 1, -1, 2, -1, 3, -1];
           add('chords', inst, b0 + q.s0, q.s1 - q.s0, lowN + (lowN < 38 ? 12 : 0), v0 * 0.72, ring); if (L > 2.5) add('chords', inst, b0 + q.s0, q.s1 - q.s0, lowN, v0 * 0.6, ring);
-          for (let i = 0; i < (q.s1 - q.s0) / per; i++) { const z = order[i % 8]; if (z >= 0) add('chords', inst, b0 + q.s0 + i * per, q.s1 - q.s0 - i * per, v[Math.min(z, v.length - 1)], v0 * (i % 4 === 0 ? 0.72 : 0.56) * (0.93 + 0.14 * rC.float()), Object.assign({ dt: rC.gauss() * 0.007 }, ring)); }
+          for (let i = 0; i < (q.s1 - q.s0) / per; i++) { const z = order[i % 8]; if (z >= 0) { const e = add('chords', inst, b0 + q.s0 + i * per, q.s1 - q.s0 - i * per, v[Math.min(z, v.length - 1)], v0 * (i % 4 === 0 ? 0.72 : 0.56) * (0.93 + 0.14 * rC.float()), Object.assign({ dt: rC.gauss() * 0.007 }, ring)); if (rests && q.s0 + i * per > 10) e.dead = true; } }
         }
         return;
       }
@@ -576,7 +576,7 @@
           const c = (cs[1] && q.s >= 8 ? cs[1] : cs[0]).c, tones = v[c.sym] || (v[c.sym] = voicing(inst, c)), sh = way === 'arp' ? arpSh : loopShape;
           const m = tones[sh[(i + (way === 'arp' ? k * seqs.length : 0)) % sh.length] % tones.length], nx = i + 1 < seqs.length ? seqs[i + 1].s : 16;
           if (way === 'loop' && i === 0) { tones.forEach((t, z) => add('chords', inst, b0, 7, t, v0 * 0.72, Object.assign({ dt: z * 0.008 }, ring))); return; }
-          add('chords', inst, b0 + q.s, way === 'arp' ? rate * 1.1 : Math.max(2, nx - q.s), m, v0 * 0.8 * q.v * (0.9 + 0.18 * rC.float()), Object.assign({ br: L > 2.9 ? 2 : L > 1.9 ? 1 : 0 }, ring));
+          const e = add('chords', inst, b0 + q.s, way === 'arp' ? rate * 1.1 : Math.max(2, nx - q.s), m, v0 * 0.8 * q.v * (0.9 + 0.18 * rC.float()), Object.assign({ br: L > 2.9 ? 2 : L > 1.9 ? 1 : 0 }, ring)); if (rests && way === 'arp' && q.s >= 12) e.dead = true;
         });
         return;
       }
@@ -584,7 +584,7 @@
         const c0 = cs[0].c, busy = !quiet && first !== false && cx.feel !== 'lazy' && (cx.feel === 'afro' || cx.feel === 'trop');
         const list = busy ? pick16 : [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ s: i * 2, v: i % 4 === 0 ? 1 : 0.8 })).filter((q) => !quiet || q.s % 4 === 0 || q.s === 6 || q.s === 14);
         const high = first === false || inst === 'g_eg' ? 5 : 0;
-        list.forEach((q, i) => { if (q.s >= stop) return; const c = (cs[1] && q.s >= 8 ? cs[1].c : c0), v = strings(c, high ? 1 : 0, high, 4), z = q.s === 0 ? 0 : pickA[(q.s >> 1) % 8]; add('chords', inst, b0 + q.s, Math.min(8, 16 - q.s), v[Math.min(z, v.length - 1)], v0 * 0.86 * q.v * (0.9 + 0.18 * rC.float()), Object.assign({ dt: rC.gauss() * 0.003 }, ring)); });
+        list.forEach((q, i) => { if (q.s >= stop) return; const c = (cs[1] && q.s >= 8 ? cs[1].c : c0), v = strings(c, high ? 1 : 0, high, 4), z = q.s === 0 ? 0 : pickA[((q.s >> 1) + (airy && k % 2 ? 4 : 0)) % 8], e = add('chords', inst, b0 + q.s, Math.min(8, 16 - q.s), v[Math.min(z, v.length - 1)], v0 * 0.86 * q.v * (0.9 + 0.18 * rC.float()), Object.assign({ dt: rC.gauss() * (fine && cx.feel === 'lazy' ? 0.007 : 0.003) }, ring)); if (rests && q.s > 10) e.dead = true; });
         return;
       }
       if (way === 'strum' || way === 'gypsy' || (guitar && way === 'four')) {
@@ -864,6 +864,14 @@
     }
 
     arrange(ev, tune, tm);
+    if (fine) {
+      touch(ev, secOf, kept, airy);
+      const lead = ['riff', 'down', 'power'].includes(pal.comp[1]);
+      const set = kept('balance', balance(ev, secOf, lead)); // changing the energy of one place leaves the balance of the song alone
+      for (const e of ev) { if (e.part !== 'melody' && e.part !== 'chords') continue; const s = secOf[clamp(Math.floor((e.s + 0.01) / 16), 0, bars - 1)], g = (set[s.type] || set.all)[e.part]; if (g) e.lv = db(g); }
+      song.fine = true;
+      if (cx.kind === 'soft') { song.mix = Object.assign({}, song.mix, { drums: (song.mix.drums || 0) + 3 }); for (const e of ev) if (e.inst === 'shk' || e.inst === 'tambs') e.v *= 0.74; } // the frame drum of calm songs was hardly there; the shaker was, and stays where it is
+    }
     const parts = settings.parts || {};
     song.kickTimes = ev.filter((e) => e.role === 'k' && !e.dead).map((e) => e.t).sort((a, b) => a - b);
     song.events = ev.filter((e) => !e.dead && parts[e.part] !== false && Number.isFinite(e.t) && Number.isFinite(e.m) && (e.t < settings.duration || e.land)).sort((a, b) => a.t - b.t);
@@ -890,6 +898,49 @@
     };
     return song;
   };
+
+  /* How loud every instrument comes out (dB), as the tune and as the chords. Fitted on 245 recorded passages of 123 styles: from the notes alone the loudness
+     of any passage can be told to within about 1.2 dB, so that a song can be balanced before a note of it is recorded. */
+  const LOUD = {
+    melody: { c_bsn: -22.7, c_clar: -21.1, c_flute: -20.3, c_harm: -23.2, c_horn: -20.4, c_marimba: -23.5, c_piano: -21.9, c_sax: -20.1, c_solo: -23.1, c_tpt: -20.7, c_vc: -20, c_vibes: -24, c_vln: -23, c_xylo: -25.7, chip: -24.1, cow: -22.7, dlead: -21.4, g_acc: -21.8, g_dg: -22.2, g_eg: -22.4, g_glock: -27.2, g_hang: -22.3, g_jg: -22.4, g_kal: -23.4, g_nyl: -24, g_oca: -20.7, g_steel: -21.7, org: -21.4, pluck: -23, rave: -21.7, sigp: -23.5, slead: -19.8, ssaw: -22.2, vox: -22.2 },
+    chords: { c_horn: -25.9, c_low: -28.1, c_marimba: -29.3, c_piano: -28.5, c_pizz: -28.9, c_stac: -24.6, c_vc: -28.7, c_vibes: -29.9, c_vla: -30.5, c_vln: -30.1, chip: -29.3, choir: -28.7, fme: -27.8, g_acc: -28.4, g_ag: -28.4, g_dg: -27.6, g_eg: -27.3, g_glock: -29.6, g_hang: -27.4, g_jg: -29.3, g_kal: -28.8, g_nyl: -31, g_rho: -27.4, g_uke: -29.4, org: -23.5, pad: -30, rave: -29.3, seq: -28.5, splk: -29.6, ssaw: -27.2 },
+  };
+  const HELD = new Set([...SUS, ...Object.values(WHO).filter((w) => w[3]).map((w) => w[0])]), db = (x) => Math.pow(10, x / 20), dB = (p) => 10 * Math.log10(p + 1e-12);
+  /** What one note adds to the loudness of its bar. */
+  function adds(e) {
+    const c = Math.pow(10, (LOUD[e.part][e.inst] == null ? (e.part === 'melody' ? -22.3 : -28.4) : LOUD[e.part][e.inst]) / 10) * (e.far ? 0.4 : 1);
+    return c * (HELD.has(e.inst) ? Math.pow(e.v * (e.x ? Math.max(...e.x.map((q) => q[1])) : 1), 2.9) * 0.8 * e.d : Math.pow(e.v, 2.5) * 0.9 * (1 - Math.exp((-2 * (e.d + Math.min(e.ring || 0, 1.2) * 0.5)) / 1.8)));
+  }
+  /** Balances a song like somebody at a mixing desk: the tune in front of the chords, though not far away from them, and a chorus that is fuller than the verse.
+      Gives the change (dB) of tune and chords for each kind of section. riff: the guitars are the song, so they may stand next to the tune. */
+  function balance(ev, secOf, riff) {
+    const sum = {}, set = {}, half = (x) => Math.round(x * 2) / 2;
+    for (const s of secOf) if (s.tag !== 'Z' && s.way !== 'hit') { const x = (sum[s.type] = sum[s.type] || { m: 0, c: 0, sung: new Set(), bars: 0 }); x.bars++; }
+    for (const e of ev) {
+      if (e.dead || (e.part !== 'melody' && e.part !== 'chords')) continue; const b = Math.floor((e.s + 0.01) / 16), s = secOf[b], x = s && s.tag !== 'Z' && s.way !== 'hit' && sum[s.type]; if (!x) continue;
+      if (e.part === 'melody') { x.m += adds(e); if (!e.far) x.sung.add(b); } else x.c += adds(e);
+    }
+    const both = ['A', 'B'].filter((t) => sum[t] && sum[t].m > 0 && sum[t].c > 0 && sum[t].sung.size > 1);
+    for (const t of both) {
+      const x = sum[t], ahead = dB(x.m / x.sung.size) - dB(x.c / x.bars), low = riff ? -0.5 : t === 'A' ? 2.6 : 2.4, high = 6.5, less = Math.max(0, low - ahead), more = Math.max(0, ahead - high);
+      set[t] = { melody: Math.min(2, less * 0.4) - Math.min(2, more * 0.5), chords: -Math.min(4, less * 0.6) + Math.min(2, more * 0.5) };
+    }
+    if (both.length === 2) { // a chorus has to lift
+      const level = (t) => dB((sum[t].m * Math.pow(10, set[t].melody / 10)) / sum[t].sung.size + (sum[t].c * Math.pow(10, set[t].chords / 10)) / sum[t].bars), d = clamp(2.4 - (level('B') - level('A')), 0, 3.4) / 2;
+      for (const p of ['melody', 'chords']) { set.B[p] += d; set.A[p] -= d; }
+    }
+    set.all = { melody: 0, chords: 0 }; for (const p of ['melody', 'chords']) { for (const t of both) set.all[p] += set[t][p] / both.length; for (const k in set) set[k][p] = half(set[k][p]); }
+    return set;
+  }
+  // Instruments with one or two recordings per note: a soft note was the loud one turned down, which no player can do. [how much duller a softer stroke gets]
+  const TOUCHY = { g_eg: 1, g_jg: 1, g_nyl: 1, g_ag: 1, g_uke: 0.8, g_dg: 0.4, g_kal: 0.8, g_hang: 0.8, g_steel: 0.7, g_glock: 0.6, c_vibes: 0.8, c_marimba: 0.9, c_xylo: 0.7, c_pizz: 0.8, g_ebass: 0.8, g_up: 0.8 };
+  /** How the notes are touched: softer strokes are rounder, and accompaniments swell and relax over every four bars. */
+  function touch(ev, secOf, kept, airy) {
+    if (airy) for (const e of ev) if (e.part === 'chords' && !e.dead && !e.held && !HELD.has(e.inst)) { const p = e.s / 16, s = secOf[Math.min(secOf.length - 1, Math.floor(p + 0.001))]; e.v = clamp(e.v * (0.94 + 0.11 * Math.sin((Math.PI * (((p - s.start) % 4) + 4) % 4) / 4)), 0.04, 1); }
+    const sum = {}; for (const e of ev) if (TOUCHY[e.inst] && !e.dead) { const x = (sum[e.part + e.inst] = sum[e.part + e.inst] || [0, 0]); x[0] += e.v; x[1]++; }
+    const mean = kept('touch', Object.fromEntries(Object.entries(sum).map(([k, x]) => [k, x[0] / x[1]])));
+    for (const e of ev) { const k = TOUCHY[e.inst]; if (!k || e.dead) continue; const y = Math.sin(e.s * 12.9898 + e.m * 78.233) * 43758.5453, own = ((y - Math.floor(y)) * 2 - 1) * 0.8, x = clamp((e.v - (mean[e.part + e.inst] || e.v)) * 17, -6, 2.5) * k + own * k; if (Math.abs(x) > 0.35) e.sh = Math.round(x * 10) / 10; }
+  }
 
   /** Goes over the finished song: at most a few drums at once, chords out of the way of the tune, one bass note at a time. */
   function arrange(ev, tune, tm) {

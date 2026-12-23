@@ -29,6 +29,7 @@
     for (const k in FORM) { const [d, a, b] = FORM[k], v = Math.round(+p[k]); if (p[k] != null && Number.isFinite(v) && v !== d && (!loop || LOOPS.includes(k))) out[k] = clamp(v, a, b); }
     if (!out.shake) delete out.pace; if (!out.echo) delete out.gap;
     if (!loop && LINE.test(p.line || '')) { const l = readLine(p.line); if (l.some((x) => x[1] !== 10) && l.every((x, i) => x[0] <= 200 && (!i || x[0] > l[i - 1][0]))) out.line = p.line; }
+    const mix = p.mix && FX.writeMix(FX.readMix(p.mix)); if (mix) out.mix = mix; // how loud each of its parts is
     return out;
   }
 

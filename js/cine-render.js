@@ -633,7 +633,7 @@
       if (z.le) { src.loop = true; src.loopStart = off + z.ls; src.loopEnd = off + z.le; }
       const g = ctx.createGain();
       const lev = (d) => {
-        const amp = Math.pow(d, 1.45);
+        const amp = Math.pow(d, 1.45) * (ev.lv || 1);
         if (role === 'only') return amp;
         const h = clamp((d - 0.34) / 0.5, 0, 1);
         return amp * (role === 'soft' ? Math.cos((h * Math.PI) / 2) : Math.sin((h * Math.PI) / 2));
@@ -660,7 +660,8 @@
       if (t < T0) enter(src, 0, off, rate); else src.start(at, off);
       shape(g.gain, [[t, v]], end, rel / 3);
       if (end != null) src.stop(end - T0 + rel * 2.2);
-      src.connect(g); g.connect(out);
+      if (ev && ev.sh) { const q = N.filt('highshelf', clamp(mtof(ev.m) * 3, 900, 3200), ev.sh); src.connect(q); q.connect(g); } else src.connect(g); // a softer stroke is a rounder one
+      g.connect(out);
     }
 
     function schedule(ev) {
@@ -677,11 +678,11 @@
       }
       if (SPERC[ev.inst]) { const z = song.made.syn.get(SYN.keyOf(ev)); strike(z.syn.buf, 0, 1, ev.t, ev.d > 0 ? ev.d : null, 0.05, Math.pow(ev.v, 1.4) * SPERC[ev.inst] * drumLv(ev), chan(ev.part, SCH[ev.inst] || 'sperc')); return; }
       if (!s) return;
-      const out = chan(ev.part, ev.inst, ev.div);
+      const out = chan(ev.part, ev.inst, ev.div), lv = ev.lv || 1; // lv: set by whoever balanced the song
       if (SYN.has(ev.inst)) {
         const z = song.made.syn.get(SYN.keyOf(ev));
         if (SYN.isLoop(ev.inst)) sustain(ev, z, 'only', s, out);
-        else strike(z.syn.buf, 0, 1, ev.t, ev.d, ev.inst === 'braam' ? 0.7 : ev.ring > 0.3 ? Math.min(ev.ring, 0.6) : s.rel || 0.12, Math.pow(ev.v, 1.35), out, ev);
+        else strike(z.syn.buf, 0, 1, ev.t, ev.d, ev.inst === 'braam' ? 0.7 : ev.ring > 0.3 ? Math.min(ev.ring, 0.6) : s.rel || 0.12, Math.pow(ev.v, 1.35) * lv, out, ev);
         return;
       }
       if (ev.inst === 'c_sub') {
@@ -701,14 +702,14 @@
         src.connect(g); g.connect(out); src.stop(end + 2 - T0);
         return;
       }
-      if (ev.inst === 'sigp') { const b = song.made.sigp.get(ev.m); if (b) strike(b, 0, 1, ev.t, ev.ring ? ev.d + 1 : ev.d, ev.ring || 0.6, Math.pow(ev.v, 1.3) * (ev.far ? 0.6 : 0.9), out); return; }
+      if (ev.inst === 'sigp') { const b = song.made.sigp.get(ev.m); if (b) strike(b, 0, 1, ev.t, ev.ring ? ev.d + 1 : ev.d, ev.ring || 0.6, Math.pow(ev.v, 1.3) * (ev.far ? 0.6 : 0.9) * lv, out); return; }
       if (ev.inst === 'revpiano') { const b = song.made.rev.get(ev.m); if (b) strike(b, 0, 1, ev.t - b.duration, null, 0.1, Math.pow(ev.v, 1.2), out); return; }
       const zs = zonesFor(ev);
       if (s.hit) {
         const [z] = zs[0], { buf, off } = decoded.get(z);
         const soft = s.piano && z.l === 0 ? 0.92 : 1;
         // spiccato and pizzicato ring out by themselves; piano notes are held by the pedal, then damped
-        strike(buf, off, Math.pow(2, (ev.m - z.n) / 12), ev.t, s.piano || ev.ring || ev.part === 'bass' ? ev.d : null, ev.ring || s.rel || (ev.part === 'bass' ? 0.1 : 0.3), Math.pow(ev.v, band ? 1.25 : 1.5) * soft, out, ev);
+        strike(buf, off, Math.pow(2, (ev.m - z.n) / 12), ev.t, s.piano || ev.ring || ev.part === 'bass' ? ev.d : null, ev.ring || s.rel || (ev.part === 'bass' ? 0.1 : 0.3), Math.pow(ev.v, band ? 1.25 : 1.5) * soft * lv, out, ev);
       } else for (const [z, role] of zs) sustain(ev, z, role, s, out);
     }
 

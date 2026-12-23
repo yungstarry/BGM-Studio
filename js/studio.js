@@ -35,7 +35,7 @@
     if (!V.length) cur = -1;
   }
   /** The controls that belong to a track that came from somewhere else. */
-  const briefOf = (t) => { const s = t.settings, e = M.energyOf(s.style, s.flavor); return Object.assign(blank(), { style: s.style, flavor: s.flavor, energy: s.energy === e ? null : s.energy, duration: s.duration, frameRate: s.frameRate, key: s.key, scale: s.scale, ending: s.ending, intro: s.intro, lift: s.lift, shape: s.engine < M.NOW && s.shape === MG.FORM.first(s) ? null : s.shape, form: s.form, start: s.start, lead: s.lead, hit: s.hit }); };
+  const briefOf = (t) => { const s = t.settings, e = M.energyOf(s.style, s.flavor); return Object.assign(blank(), { style: s.style, flavor: s.flavor, energy: s.energy === e ? null : s.energy, duration: s.duration, frameRate: s.frameRate, key: s.key, scale: s.scale, ending: s.ending, intro: s.intro, lift: s.lift, shape: s.engine < M.FORMS && s.shape === MG.FORM.first(s) ? null : s.shape, form: s.form, start: s.start, lead: s.lead, hit: s.hit }); };
 
   // ------------------------------------------------------------------ tracks and versions
   const snapshot = () => { past.push({ V: V.slice(), cur, B: Object.assign({}, B, V[cur] && V[cur].brief, { say: B.say, off: B.off }) }); // the settings this version was written with, not the one that is being changed right now
@@ -77,6 +77,8 @@
   const add = (v) => { V = V.concat(v); if (V.length > MAX) V = [V[0]].concat(V.slice(2)); cur = V.length - 1; };
   /** Puts a sound effect on a song: from the Effects page. */
   function addFx(t, c) { if (!T() || T().id !== t.id) open(t); ui.go('create'); view('track'); tl.setMode('fx'); tl.fx.put(c); ui.toast(`Added to ${t.name}. Drag it to where it should land.`); }
+  /** Puts all the effects of a stack on a song: each stays a clip of its own, in the same places around the moment they land on. */
+  function addStack(t, l) { if (!T() || T().id !== t.id) open(t); ui.go('create'); view('track'); tl.setMode('fx'); const at = tl.fx.putAll(l); if (at != null) ui.toast(`Added ${l.length} ${l.length === 1 ? 'effect' : 'effects'} to ${t.name}, around ${M.fmtTenths(at)}`, { act: { label: 'Undo', fn: undo } }); }
   /** Rewrites the current track with some settings changed. kind: moving the same control again replaces the last version. play: also if it was paused. */
   function edit(change, label, kind, play) {
     const was = T();
@@ -113,6 +115,12 @@
     const { style, flavor } = t.settings;
     pickStyle({ title: `Turn “${t.name}” into`, say: 'It keeps its tune, its chords and its length.', any: ['Best match', 'The style that suits it most'], style, flavor, pick(k, f) { if (!T() || T().id !== t.id) open(t); ui.go('create'); view('track'); turnInto(k, f); } });
   }
+  /** The same song, notes and switched-off boxes and all, balanced and played like new ones are. The one it comes from stays as it is. */
+  const canRenew = (t) => t.settings.engine === M.FORMS && MG.engineFor(t.settings.style, t.settings.flavor) === 4;
+  function renew(t) {
+    if (!canRenew(t)) return; if (!T() || T().id !== t.id) open(t); ui.go('create'); view('track'); player.unlock();
+    edit({ engine: M.NOW }, 'Newer sound', null, true); ui.toast('Newer sound. The one you had is still there, under Versions.');
+  }
   function undo(back = true) {
     const from = back ? past : future, to = back ? future : past;
     if (!from.length) return;
@@ -125,7 +133,7 @@
   /** What "Auto" stands for in the current track. */
   function settle(p) {
     const s = T() ? T().settings : null, o = Object.assign({}, p);
-    if (['shape', 'form', 'start'].some((k) => k in p)) Object.assign(o, { engine: M.NOW, shape: B.shape, form: B.form, start: B.start }); // a track from an earlier version gets this version's forms with its new one
+    if (['shape', 'form', 'start'].some((k) => k in p)) Object.assign(o, { engine: s && s.engine >= M.FORMS ? s.engine : M.NOW, shape: B.shape, form: B.form, start: B.start }); // a track from an earlier version gets this version's forms with its new one
     if (!s) return o;
     if (p.form && B.bpm == null) o.bpm = speed(s.style, s.flavor);
     if ('bpm' in p && p.bpm == null) { const a = V[0].t.settings; o.bpm = s.theme ? M.turned(s, s.style, s.flavor).bpm : a.style === s.style && a.flavor === s.flavor ? a.bpm : speed(s.style, s.flavor); }
@@ -268,7 +276,7 @@
     edit({ calmer: () => e(-2), bigger: () => e(2), slower: () => b(0.92), faster: () => b(1.08), darker: () => c('minor'), brighter: () => c('major') }[k](), LABELS[k]);
   }
   /** Another tune and other chords in the same style. */
-  const newTune = (seed, label = 'New tune') => edit({ seed, theme: null, reseed: null }, label);
+  const newTune = (seed, label = 'New tune') => edit({ engine: M.NOW, seed, theme: null, reseed: null }, label); // a new tune gets this version's sound, whatever it replaces
   function newTake(part, label) {
     const s = T().settings, reseed = Object.assign({}, s.reseed), heard = (x) => JSON.stringify([x.events.filter((e) => e.part === part), part === 'extras' ? x.sig : 0]), was = heard(M.song(s));
     for (let k = 0; k < 12; k++) { // the next take that isn't in the list yet and really sounds different
@@ -422,5 +430,5 @@
     if (/^[1-5]$/.test(k)) { tl.toggle(M.PARTS[k - 1]); return true; }
     return false;
   }
-  MG.studio = { title: 'Create', init, show, key, open, compose, fromForm, fit, turn, addFx, pickStyle, artOf: styleArt, describe(q) { ui.go('create'); setTimeout(() => describe(q), 0); }, get track() { return T(); }, get brief() { return B; }, get versions() { return V; }, get mix() { return mix(); }, undo };
+  MG.studio = { title: 'Create', init, show, key, open, compose, fromForm, fit, turn, renew, canRenew, addFx, addStack, pickStyle, artOf: styleArt, describe(q) { ui.go('create'); setTimeout(() => describe(q), 0); }, get track() { return T(); }, get brief() { return B; }, get versions() { return V; }, get mix() { return mix(); }, undo };
 })();

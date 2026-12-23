@@ -4,7 +4,7 @@
   'use strict';
   const MG = window.MG, C = MG.CINE, PARTS = MG.STEMS;
   const TOUCH = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-  const NOW = 5; // this version's way of composing; tracks made with an earlier one keep their old form and sound
+  const NOW = 6, FORMS = 5; // this version's way of composing, and the first one with today's forms; tracks made with an earlier one keep their old form and sound
   const SHAPE_IDS = Object.keys(C.SHAPES), LEAD_IDS = Object.keys(C.LEADS), START_IDS = Object.keys(MG.FORM.STARTS); // positions are part of the track codes: new entries go at the end
   const FRAME_RATES = [24, 25, 30, 50, 60], MIN = 10, MAX = 300; // seconds
   const LANES = { drums: 'Drums', bass: 'Bass', chords: 'Chords', melody: 'Melody', extras: 'Extras' };
@@ -141,9 +141,9 @@
     const style = MG.STYLES[h.style] ? h.style : 'upbeat', n = MG.STYLES[style].flavors.length, frameRate = fpsOf(h.frameRate), duration = fitLength(h.duration, frameRate), reseed = {};
     if (h.reseed) PARTS.forEach((p) => { const v = +h.reseed[p]; if (v > 0 && v < 36) reseed[p] = v; });
     const flavor = Number.isInteger(h.flavor) && h.flavor > 0 && h.flavor < n ? h.flavor : 0, last = lastHit(duration), seed = +h.seed || 1;
-    const form = MG.FORM.unpack(h.form) ? h.form : null, old = h.engine > 0 && h.engine < NOW && !h.start && !form && (!h.shape || MG.FORM.ARCS[h.shape]);
+    const form = MG.FORM.unpack(h.form) ? h.form : null, old = h.engine > 0 && h.engine < FORMS && !h.start && !form && (!h.shape || MG.FORM.ARCS[h.shape]);
     return {
-      engine: old ? MG.engineFor(style, flavor) : NOW, style, flavor, seed, bpm: int(h.bpm, 50, 180, 110), energy: int(h.energy, 1, 10, 6), duration, frameRate,
+      engine: old ? MG.engineFor(style, flavor) : h.engine > 0 && h.engine < NOW ? FORMS : NOW, style, flavor, seed, bpm: int(h.bpm, 50, 180, 110), energy: int(h.energy, 1, 10, 6), duration, frameRate,
       extensionChain: cleanChain(h.extensionChain, duration),
       key: Number.isInteger(h.key) && h.key >= 0 && h.key < 12 ? h.key : null, scale: SCALE_CH[h.scale] ? h.scale : null,
       ending: ['natural', 'fade', 'stinger'].includes(h.ending) ? h.ending : 'auto',
@@ -281,7 +281,7 @@
   /** What has to change to turn a track into another style: its tune, its chords, its key, its name and its length stay. */
   function turned(s, style, flavor) {
     const h = song(s).theme(), v = MG.THEME.turn(h, style, flavor), o = { engine: NOW, style, flavor, theme: v.theme, bpm: v.bpm, energy: energyOf(style, flavor), lead: null, scale: null, reseed: null, extensionChain: [] };
-    if (s.engine < NOW) o.shape = null;
+    if (s.engine < FORMS) o.shape = null;
     if (h.style === style && h.flavor === flavor) { const home = Object.assign({}, o, { theme: null, bpm: Math.round(h.bpm) }); if (own(s, home, v.theme.slice(2))) return redrawn(s, home); } // back where it came from
     if (s.form) { // a speed near it at which the given sections fall on whole bars
       const [lo, hi] = MG.flavored(style, flavor).bpm; let best = Infinity;
@@ -377,8 +377,8 @@
     renameCollection(a, b) { cols = [...new Set(cols.map((c) => (c === a ? b : c)))]; store.set(COLS, cols); shelf.forEach((e) => { e.cols = [...new Set(e.cols.map((c) => (c === a ? b : c)))]; }); touch(); },
     dropCollection(name) { cols = cols.filter((c) => c !== name); store.set(COLS, cols); shelf.forEach((e) => { e.cols = e.cols.filter((c) => c !== name); }); touch(); },
     /** Everything saved, downloaded or in a collection, as the text of a backup file. */
-    backup: () => JSON.stringify({ app: 'bgm-studio', library: 1, made: new Date().toISOString(), collections: cols, tracks: rows().filter((r) => r.saved || r.dl) }),
-    /** Adds a backup to this library; nothing here is lost. Returns how many tracks are new, or -1 if it isn't a backup. */
+    backup: () => JSON.stringify({ app: 'bgm-studio', library: 1, made: new Date().toISOString(), collections: cols, tracks: rows().filter((r) => r.saved || r.dl), effects: MG.effects ? MG.effects.backup() : null }),
+    /** Adds a backup to this library; nothing here is lost. Returns how many tracks are new, or -1 if it isn't a backup. Its effects are for effects.js. */
     restore(text) {
       let b = null;
       try { b = JSON.parse(text); } catch (e) { /* not even JSON */ }
@@ -495,7 +495,7 @@
 
   loadLibrary();
   MG.model = {
-    PARTS, LANES, TOUCH, MIN, MAX, FRAME_RATES, SHAPE_IDS, LEAD_IDS, START_IDS, NOW, gaps, clamp, int, any, randSeed, store, soon, flush, on, emit,
+    PARTS, LANES, TOUCH, MIN, MAX, FRAME_RATES, SHAPE_IDS, LEAD_IDS, START_IDS, NOW, FORMS, gaps, clamp, int, any, randSeed, store, soon, flush, on, emit,
     fmt, fmtFrames, fmtLen, fmtTenths, parseTime, ago, whole, fitLength, fpsOf, lastHit, cleanChain,
     newMix, cleanMix, audible, sounds, sift, gain, gains, plainMix, holes, moveCut,
     norm, codeOf, parseCode, song, draft, tape, tapeId, track, turned, turnsTo, scaled, kept, fitted, slim, revive, tagsOf, peakOf, catalogue, lib,

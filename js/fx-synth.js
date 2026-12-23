@@ -24,15 +24,15 @@
     return x;
   }
   /** Adds up sounds of one channel: [sound, level]... */
-  function sum(...list) { const d = new Float32Array(Math.max(...list.map(([x]) => x.length))); for (const [x, g] of list) for (let i = 0; i < x.length; i++) d[i] += x[i] * g; return d; }
+  function sum(...list) { const d = new Float32Array(Math.max(...list.map(([x]) => x.length))); for (const [x, g] of list) for (let i = 0; i < x.length; i++) d[i] += x[i] * g; return like(d, list[0][0]); }
   /** White noise, a value at a time. */
   const hiss = (r) => { let s = (r.float() * 4294967295) >>> 0 || 1; return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 2147483648 - 1; }; };
   /** Noise with as much weight in every octave, like wind or surf. */
   function pink(sec, r) {
     const h = hiss(r); let a = 0, b = 0, c = 0, d = 0, e = 0, f = 0;
-    return make(sec, () => { const w = h(); a = 0.99886 * a + w * 0.0555179; b = 0.99332 * b + w * 0.0750759; c = 0.969 * c + w * 0.153852; d = 0.8665 * d + w * 0.3104856; e = 0.55 * e + w * 0.5329522; const x = a + b + c + d + e + f + w * 0.5362; f = w * 0.115926; return x * 0.16; });
+    return as('noise', make(sec, () => { const w = h(); a = 0.99886 * a + w * 0.0555179; b = 0.99332 * b + w * 0.0750759; c = 0.969 * c + w * 0.153852; d = 0.8665 * d + w * 0.3104856; e = 0.55 * e + w * 0.5329522; const x = a + b + c + d + e + f + w * 0.5362; f = w * 0.115926; return x * 0.16; }));
   }
-  const white = (sec, r) => { const h = hiss(r); return make(sec, h); };
+  const white = (sec, r) => { const h = hiss(r); return as('noise', make(sec, h)); };
   /** A slow random wave between -1 and 1 that changes its mind `hz` times a second. */
   function wander(r, hz, sec) {
     const v = Array.from({ length: Math.ceil(sec * hz) + 4 }, () => r.float() * 2 - 1);
@@ -64,6 +64,21 @@
     const hi = db(amount) - 1, lo = db(-amount * 0.6) - 1, a = 1 - Math.exp((-TAU * 2000) / SR), b = 1 - Math.exp((-TAU * 400) / SR);
     return each(x, (d) => { let p = 0, q = 0; for (let i = 0; i < d.length; i++) { p += a * (d[i] - p); q += b * (d[i] - q); d[i] += hi * (d[i] - p) + lo * q; } return d; });
   }
+  // ------------------------------------------------------------------ parts: what a listener would call the layers of an effect
+  /** Every name a layer can have. In links a part goes by its place in this list, so new ones go to the end. */
+  const PARTS = { bass: 'Deep bass', drum: 'Drum', snap: 'Attack', metal: 'Metal', cym: 'Cymbals', crack: 'Crack', wood: 'Wood', bell: 'Bells', glass: 'Glass', air: 'Air', rumble: 'Rumble', noise: 'Noise', bits: 'Debris', grain: 'Grains', synth: 'Synth', tone: 'Tone', voice: 'Voices', strings: 'Strings', brass: 'Brass', water: 'Water', ring: 'Ringing', main: 'Main sound', tick: 'Clicks', land: 'Landing', hit: 'Hit', splint: 'Splinters', hum: 'Hum', breath: 'Breath', crackle: 'Crackle' };
+  const PART_IDS = Object.keys(PARTS), TAKES = {}, tags = new WeakMap(); // TAKES: which part a recording is, by its name
+  for (const [part, ids] of [['drum', 'giant gran tom toml tomh timp kick frame snr snare'], ['cym', 'gong cym crash bowcym'], ['metal', 'anvil brake'], ['crack', 'whip clap'], ['wood', 'wood claves'], ['strings', 'spic trem'], ['brass', 'low stac'], ['bell', 'tree belltree vibra sleigh sleighhit church handbell']]) for (const id of ids.split(' ')) TAKES[id] = part;
+  /** Says which part a sound (or the list of what rings in it) belongs to. */
+  const as = (part, x) => { tags.set(x, part); if (Array.isArray(x)) for (const d of x) if (d instanceof Float32Array) tags.set(d, part); return x; };
+  const partOf = (x) => tags.get(x) || (Array.isArray(x) ? tags.get(x[0]) : undefined);
+  /** A new sound made from others is still the same part. */
+  const like = (x, from) => { const p = partOf(from); if (p) tags.set(x, p); return x; };
+  const PART_MIX = /^(?:[0-9a-z][0-9a-k]){1,36}$/;
+  /** How loud each part was set, from two characters each: which one, and 0 (off) to 20, where 10 is as it was made. */
+  const readMix = (s) => { const out = {}; if (PART_MIX.test(s || '')) for (const x of s.match(/../g)) { const id = PART_IDS[parseInt(x[0], 36)], v = parseInt(x[1], 36); if (id && v !== 10) out[id] = v; } return out; };
+  const writeMix = (m) => PART_IDS.map((id, i) => (m[id] == null || m[id] === 10 ? '' : i.toString(36) + Math.max(0, Math.min(20, Math.round(m[id]))).toString(36))).join('');
+
   const peak = (x) => { let m = 0; each(x, (d) => { for (let i = 0; i < d.length; i++) { const v = Math.abs(d[i]); if (v > m) m = v; } return d; }); return m; };
   /** Overdrive: the louder, the flatter. The result peaks at 1. */
   function push(x, amount) {
@@ -87,7 +102,7 @@
       p += Math.max(27, moving ? hz(t) : hz) / SR;
       d[i] = (Math.tanh(a * e * (Math.sin(TAU * p) + 0.14 * Math.sin(2 * TAU * p))) / Math.tanh(a)) * e * (i > end ? (d.length - i) / 200 : 1);
     }
-    return d;
+    return as('tone', d);
   }
   /** A deep hit: it falls from `from` to its pitch f within `drop` seconds (too fast to be heard as a slide), stays, then fades. */
   const sub = ({ f, from = f * 3.6, drop = 0.018, hold = 0.1, fade = 0.4, drive = 1.7, rise = 0.002 }) => tone(rise + hold + fade * 7, (t) => f + (from - f) * Math.exp(-t / drop), (t) => Math.min(1, t / rise) * Math.exp(-Math.max(0, t - hold) / fade), drive);
@@ -106,12 +121,12 @@
         d[i] += v * g;
       }
     }
-    return d;
+    return as('synth', d);
   }
   /** A pure tone. bend: a second tone that shakes it, [ratio, strength (number or function of time)]. */
   function sine(sec, hz, env, bend) {
     const moving = typeof hz === 'function', live = bend && typeof bend[1] === 'function'; let p = 0, q = 0;
-    return make(sec, (t) => { const f = (moving ? hz(t) : hz) / SR; p += f; let a = 0; if (bend) { q += f * bend[0]; a = (live ? bend[1](t) : bend[1]) * Math.sin(TAU * q); } return Math.sin(TAU * p + a) * env(t); });
+    return as('tone', make(sec, (t) => { const f = (moving ? hz(t) : hz) / SR; p += f; let a = 0; if (bend) { q += f * bend[0]; a = (live ? bend[1](t) : bend[1]) * Math.sin(TAU * q); } return Math.sin(TAU * p + a) * env(t); }));
   }
   /** Something solid that was struck: each part of it rings at its own pitch. modes: [Hz, level, seconds until it has died away]. */
   function ring(modes, r, sec = 0) {
@@ -124,7 +139,7 @@
       for (let i = 2; i < n; i++) { const y = c * y1 - qq * y2; y2 = y1; y1 = y; d[i] += y; }
     }
     for (let i = 0; i < 14 && i < d.length; i++) d[i] *= i / 14; // no digital click at the very start
-    return d;
+    return as(partOf(modes) || (d.length < 0.065 * SR ? 'tick' : 'ring'), d);
   }
   // how the overtones of different bodies lie
   const BODY = {
@@ -137,12 +152,13 @@
     disc: [[1, 1, 1], [1.72, 0.8, 0.8], [2.36, 0.6, 0.7], [3.1, 0.5, 0.5], [4.02, 0.35, 0.4]], // coins
   };
   /** A body of that kind at a pitch. long: seconds the lowest part rings. off: how far the parts may stray (0.02 = 2%). */
-  const body = (name, f, long, r, off = 0) => BODY[name].map(([k, g, t]) => [f * k * (off ? 1 + (r.float() * 2 - 1) * off : 1), g, long * t]);
+  const body = (name, f, long, r, off = 0) => as(OF[name], BODY[name].map(([k, g, t]) => [f * k * (off ? 1 + (r.float() * 2 - 1) * off : 1), g, long * t]));
+  const OF = { bar: 'bell', bell: 'bell', glass: 'glass', wood: 'wood', marimba: 'wood', tine: 'bell', disc: 'metal' };
   /** A metal plate: dozens of parts, closer together the higher they are. */
   function plate(r, f, long, n = 26) {
     const a = r.range(0.35, 0.9), out = [];
     for (let i = 1; i < 9; i++) for (let j = 1; j < 9; j++) out.push((f * (i * i + a * j * j)) / (1 + a));
-    return out.sort((x, y) => x - y).slice(0, n).map((x) => [x * (1 + (r.float() - 0.5) * 0.03), Math.pow(x / f, -0.45) * r.range(0.35, 1), long * Math.pow(f / x, 0.62) * r.range(0.6, 1.2)]);
+    return as('metal', out.sort((x, y) => x - y).slice(0, n).map((x) => [x * (1 + (r.float() - 0.5) * 0.03), Math.pow(x / f, -0.45) * r.range(0.35, 1), long * Math.pow(f / x, 0.62) * r.range(0.6, 1.2)]));
   }
 
   // ------------------------------------------------------------------ noise with a shape
@@ -153,7 +169,7 @@
     const x = pair(() => { const h = hiss(r); let i = 0; return make(n, () => (both ? shared * both[i++] : 0) + own * h()); });
     if (lo > 25) filter(x, 'hp', lo);
     filter(x, 'lp', close ? (t) => lo * 1.6 + (hi - lo * 1.6) * Math.exp(-t / close) : hi);
-    push(x, drive || 0.4);
+    push(x, drive || 0.4); as(!env && !sec && fade < 0.03 ? 'snap' : hi < 3200 ? 'rumble' : 'noise', x); // so short that it is heard as an edge
     return by(x, env || ((t) => Math.min(1, t / rise) * Math.exp(-Math.max(0, t - rise) / fade)));
   }
   /** Air rushing past: it gets louder and brighter up to its nearest point `at` (0 to 1), then falls off again.
@@ -167,10 +183,10 @@
       const t = i / SR, p = t / sec, e = near(p) * (1 - shake * (0.5 + 0.5 * w(t))), a = ((mix(pan[0], pan[1], smooth(p)) + 1) * Math.PI) / 4;
       x[0][i] *= e * Math.cos(a) * Math.SQRT2; x[1][i] *= e * Math.sin(a) * Math.SQRT2;
     }
-    return x;
+    return as('air', x);
   }
   /** A bubble: a short tone that rises while it dies. */
-  const bubble = (f, fade, up = 0.35) => { let p = 0; return make(0.001 + fade * 7, (t) => { p += (f * (1 + up * Math.min(3, t / (fade * 2)))) / SR; return Math.sin(TAU * p) * Math.min(1, t / 0.0008) * Math.exp(-t / fade); }); };
+  const bubble = (f, fade, up = 0.35) => { let p = 0; return as('water', make(0.001 + fade * 7, (t) => { p += (f * (1 + up * Math.min(3, t / (fade * 2)))) / SR; return Math.sin(TAU * p) * Math.min(1, t / 0.0008) * Math.exp(-t / fade); })); };
 
   // ------------------------------------------------------------------ recordings
   /** Reads a sound at another speed. rate: number or function of time; from: seconds to skip; back: reads it backwards from there. */
@@ -183,7 +199,7 @@
       if (j >= 1 && j < x.length - 2) { const a = x[j - 1], b = x[j], c = x[j + 1], e = x[j + 2]; d[i] = b + 0.5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - e + f * (3 * (b - c) + e - a))); }
       p += back ? -k : k;
     }
-    return d;
+    return like(d, x);
   }
   /** Makes a held note longer: its middle (ls to le, in seconds) is repeated, each time blending into the next. */
   function stretch(x, ls, le, sec) {
@@ -260,14 +276,18 @@
   /** Where a recipe puts its layers. low: the deep tone; top: everything above it; wet: what the room hears; held: in a sound that
       repeats, whatever has to go round exactly (single events, steady tones), while the noise in `top` blends into itself. */
   class Stage {
-    constructor(k, r, S) { Object.assign(this, { k, r, S, log: null, low: new Reel(1), top: new Reel(2), wet: new Reel(2), held: new Reel(2), heldWet: new Reel(2), at: 0, lead: 0, floor: 0, hall: null, end: 0, cut: false, beats: [] }); }
+    constructor(k, r, S) { Object.assign(this, { k, r, S, log: null, mix: null, only: null, parts: {}, part: null, low: new Reel(1), top: new Reel(2), wet: new Reel(2), held: new Reel(2), heldWet: new Reel(2), at: 0, lead: 0, floor: 0, hall: null, end: 0, cut: false, beats: [] }); }
     /** Something happens on the screen here (a letter lands, a step of a zoom). For the preview on the Effects page. */
     beat(at, pan = 0) { this.beats.push([Math.round((this.at + at) * 1000) / 1000, Math.round(pan * 100) / 100]); }
-    /** Lays a layer down, or, while there is a log, only notes it, so that each can still be changed (fx-shape.js). */
-    lay(to, c, x, at, g) { if (this.log) this.log.push([to, c, Float32Array.from(x), at, g]); else to.add(c, x, at, g); }
+    /** Lays a layer down, or, while there is a log, only notes it, so that each can still be changed (fx-shape.js). What a part was set to, it is here. */
+    lay(to, c, x, at, g) {
+      const p = this.part; if (p) { if (g && to !== this.wet && to !== this.heldWet) { let e = 0; for (let i = 0; i < x.length; i += 8) e += x[i] * x[i]; this.parts[p] = (this.parts[p] || 0) + e * g * g; } if (this.only) { if (p !== this.only) { if (to === this.low) this.deep = true; return; } } else if (this.mix && this.mix[p] != null) { g *= this.mix[p]; if (!g) { if (to === this.low) this.deep = true; return; } } }
+      if (this.log) this.log.push([to, c, Float32Array.from(x), at, g]); else to.add(c, x, at, g);
+    }
     /** The deep tone. Obeys the Bass control. */
-    bass(x, at = 0, g = 1) { this.lay(this.low, 0, x, this.at + at, g * this.k.bass); }
-    put(x, at = 0, g = 1, { pan = 0, wet = 0, held = false } = {}) {
+    bass(x, at = 0, g = 1) { this.part = 'bass'; this.lay(this.low, 0, x, this.at + at, g * this.k.bass); }
+    put(x, at = 0, g = 1, { pan = 0, wet = 0, held = false, as: part } = {}) {
+      this.part = part || partOf(x) || 'main';
       const two = Array.isArray(x), a = ((clamp(pan, -1, 1) + 1) * Math.PI) / 4, to = held ? this.held : this.top;
       [Math.cos(a) * Math.SQRT2, Math.sin(a) * Math.SQRT2].forEach((p, c) => { const d = two ? x[c] : x; this.lay(to, c, d, this.at + at, g * p); if (wet && this.k.space) this.lay(held ? this.heldWet : this.wet, c, d, this.at + at, g * p * wet); });
     }
@@ -280,7 +300,7 @@
       const z = this.S(id, take == null ? this.r.int(0, 99) : take, note), k = note != null ? Math.pow(2, (note - z.n) / 12) : 1, q = typeof rate === 'function' ? (t) => rate(t) * k : rate * k;
       const x = z.ch.map((d) => play(long && z.ls ? stretch(d, z.ls, z.le, long) : d, q, { from, sec, back }));
       if (hp) steep(x, 'hp', hp); if (lp) filter(x, 'lp', lp);
-      return x;
+      return as(TAKES[id] || 'main', x);
     }
   }
   /** The hit under a hit: the deep tone, and an octave above it a short knock that lands exactly on its overtone. */
@@ -293,7 +313,7 @@
     const { r } = o;
     for (let i = 0; i < n; i++) {
       const p = even ? r.float() : Math.pow(r.float(), 2.2), f = lo * Math.pow(hi / lo, r.float()), long = r.range(...fade), h = hiss(r), x = make(long * 8 + 0.002, (t) => h() * Math.min(1, t / 0.0003) * Math.exp(-t / long));
-      filter(x, 'bp', f, q); push(x, 0.5);
+      filter(x, 'bp', f, q); push(x, 0.5); as('bits', x);
       o.put(x, from + (to - from) * p, g * (even ? 1 : Math.pow(1 - p, 1.2)) * Math.pow(r.float(), 1.6), { pan: r.range(-0.9, 0.9), wet });
     }
   }
@@ -301,10 +321,13 @@
   // ------------------------------------------------------------------ the controls
   // Every control goes from 0 to 10, and 5 is the effect as it was designed. Pitch is in semitones.
   const KNOBS = { bass: 5, punch: 5, tone: 5, pitch: 0, grit: 5, space: 5 };
-  /** The controls of an effect as numbers a recipe can use. root: the note (0 = C) a song is in; everything with a pitch then fits it. */
+  /** The controls of an effect as numbers a recipe can use. root: the note (0 = C) a song is in; everything with a pitch then fits it.
+      deep: the pitch, in Hz, that another effect has down there. Then this one is tuned to it and stays the same version otherwise:
+      two deep tones next to each other would throb. */
   function controls(kind, spec, r) {
-    const p = Object.assign({}, KNOBS, spec.p), step = (v, per) => (v <= 0 ? 0 : db((v - 5) * per)), size = r.range(0.84, 1.2), sec = clamp(+spec.n || kind.sec[1] * (kind.loop ? 1 : size), kind.sec[0], kind.sec[2]), exact = Math.pow(2, p.pitch / 12), tune = exact * Math.pow(2, r.range(-3, 3) / 12), given = spec.root != null, pc = given ? spec.root : r.int(0, 11); // every version has its own size, pitch and colour
+    const p = Object.assign({}, KNOBS, spec.p), step = (v, per) => (v <= 0 ? 0 : db((v - 5) * per)), size = r.range(0.84, 1.2), sec = clamp(+spec.n || kind.sec[1] * (kind.loop ? 1 : size), kind.sec[0], kind.sec[2]), exact = Math.pow(2, p.pitch / 12), tune = exact * Math.pow(2, r.range(-3, 3) / 12), given = spec.root != null, base = given ? 0 : +spec.deep || 0, at = base ? 69 + 12 * Math.log2(base / 440) : 0, own = given ? spec.root : r.int(0, 11), pc = base ? ((Math.round(at) % 12) + 12) % 12 : own, off = base ? at - Math.round(at) : 0; // every version has its own size, pitch and colour
     return {
+      used: { low: 0, note: false }, tuned: base > 0,
       bass: kind.family === 'bass' ? db((p.bass - 5) * 1.8) : step(p.bass, 1.8), // where bass is all there is, 0 means quiet, not silent
       punch: step(p.punch, 1.8), space: step(p.space, 2.4), far: Math.pow(2, (p.space - 5) / 7), grit: p.grit / 5, tone: (p.tone - 5) / 5 + r.range(-0.22, 0.22), tune, sec, len: sec / kind.sec[1], pc, minor: spec.minor == null ? null : !!spec.minor,
       /** More drive with more grit, for the deep tone. */
@@ -313,16 +336,21 @@
       fit: (hz) => Math.max(1, Math.round(hz * sec)) / sec,
       /** The pitch of the deep tone, in Hz: anywhere in this range, or the song's own note (or its fifth) where a song is given. */
       low(lo, hi) {
-        if (!given) return r.range(lo, hi) * exact;
+        if (!given) { let f = r.range(lo, hi); if (base) { let b = base; while (b < f / Math.SQRT2) b *= 2; while (b >= f * Math.SQRT2) b /= 2; f = b; } if (!this.used.low) this.used.low = f * exact; return f * exact; }
         const mid = Math.sqrt(lo * hi), near = (m) => { let f = mtof(m); while (f < mid / Math.SQRT2) f *= 2; while (f >= mid * Math.SQRT2) f /= 2; return f; }, a = near(pc), b = near(pc + 7);
         return (Math.abs(Math.log2(a / mid)) <= Math.abs(Math.log2(b / mid)) + 0.2 ? a : b) * exact;
       },
       /** The note nearest to `m` that is `step` semitones above the keynote. */
-      note(m, step = 0) { const d = (((pc + step - m) % 12) + 18) % 12 - 6; return m + d + p.pitch; },
+      note(m, step = 0) { const d = (((pc + step - m) % 12) + 18) % 12 - 6; this.used.note = true; return m + d + p.pitch + off; },
     };
   }
 
   // ------------------------------------------------------------------ finishing
+  /** Sets the level and rounds off the peaks. */
+  function cap(out, n, g) {
+    const knee = 0.62;
+    out.forEach((d) => { for (let i = 0; i < n; i++) { const x = (d[i] * g) / CEIL, a = Math.abs(x); d[i] = CEIL * (a <= knee ? x : Math.sign(x) * (knee + (1 - knee) * Math.tanh((a - knee) / (1 - knee)))); } });
+  }
   /** Sums everything, sets its level and rounds off the peaks. form: how it is shaped (fx-shape.js), or null. */
   function finish(o, kind, form) {
     const { k } = o, loop = !!kind.loop, sec = k.sec, room = o.hall;
@@ -335,7 +363,7 @@
     }
     const top = o.top.ch.map((d) => d.subarray(0, o.top.n));
     if (o.top.n) {
-      if (o.low.n && o.floor !== null) steep(top, 'hp', o.floor || 85); // the deep tone has this range to itself
+      if ((o.low.n || o.deep) && o.floor !== null) steep(top, 'hp', o.floor || 85); // the deep tone has this range to itself
       const c = Math.exp((-TAU * 18) / SR), steady = (d) => { let x = 0, y = 0; for (let i = 0; i < d.length; i++) { y = c * (y + d[i] - x); x = d[i]; d[i] = y; } }; top.forEach(steady); // nothing below hearing
       if (k.grit > 1.05) { const m = peak(top); push(top, (k.grit - 1) * 3.2); top.forEach((d) => { for (let i = 0; i < d.length; i++) d[i] *= m; }); }
       if (kind.top) { const g = db(kind.top); top.forEach((d) => { for (let i = 0; i < d.length; i++) d[i] *= g; }); }
@@ -362,15 +390,15 @@
     const pk = peak(out) || 1, K = MG.audio.kernel;
     const pw = K.weigh(out[0], out[1], SR), want = kind.lufs != null ? kind.lufs : HOT; let most = 1e-9;
     if (loop && kind.lufs != null) most = Math.pow(10, (K.loud(pw) + 0.691) / 10); else for (let i = 0; i < pw.length; i++) { let s = 0; for (let j = 0; j < 4; j++) s += pw[i + j] || 0; most = Math.max(most, s / 4); }
-    const g = Math.min(db(want + 0.691 - 10 * Math.log10(most)), (CEIL / pk) * db(kind.push != null ? kind.push : kind.lufs != null ? 0 : 2.2));
-    const knee = 0.62;
-    out.forEach((d) => { for (let i = 0; i < n; i++) { const x = (d[i] * g) / CEIL, a = Math.abs(x); d[i] = CEIL * (a <= knee ? x : Math.sign(x) * (knee + (1 - knee) * Math.tanh((a - knee) / (1 - knee)))); } });
+    const own = Math.min(db(want + 0.691 - 10 * Math.log10(most)), (CEIL / pk) * db(kind.push != null ? kind.push : kind.lufs != null ? 0 : 2.2));
+    cap(out, n, o.fixed || own);
+    let lows = 0; { const l = o.low.ch[0]; for (let i = 0; i < o.low.n; i += 8) lows += l[i] * l[i]; }
     if (!loop) { // ends where nothing is left to hear
       const th = peak(out) * 0.0009; let e = n - 1; while (e > 0 && Math.abs(out[0][e]) < th && Math.abs(out[1][e]) < th) e--;
       const end = z ? 0 : o.end; n = Math.min(n, Math.max(e + N(0.02), end ? N(end) : 0, 256)); if (end) n = Math.min(n, Math.max(N(end), 256));
       out = out.map((d) => d.slice(0, n)); const f = Math.min(N(0.2), Math.floor(n * 0.15)); if (!(z || o).cut) out.forEach((d) => { for (let i = 0; i < f; i++) d[n - 1 - i] *= Math.sin(((i / f) * Math.PI) / 2); }); else out.forEach((d) => { for (let i = 0; i < 90; i++) d[n - 1 - i] *= i / 90; });
     }
-    const x = { L: out[0], R: out[1], n, sec: n / SR, lead: Math.min((z || o).lead, n / SR), loop, beats: (z || o).beats, long: z ? z.sec : k.sec };
+    const x = { L: out[0], R: out[1], n, sec: n / SR, lead: Math.min((z || o).lead, n / SR), loop, beats: (z || o).beats, long: z ? z.sec : k.sec, parts: PART_IDS.filter((p) => o.parts[p]), gain: own, deep: k.used.low, note: k.used.note ? k.pc : null, lows: lows * 8 * own * own };
     if (z && z.own) x.own = z.own.map((t) => Math.min(t, x.sec));
     return x;
   }
@@ -390,13 +418,27 @@
 
   // ------------------------------------------------------------------ what the pages use
   const KINDS = {}, FAMILIES = [];
-  /** spec: {k: kind, s: seed, n: seconds (or null), p: {controls that are not in the middle}, root, minor}. Returns {L, R, n, sec, lead, loop}. */
+  /** spec: {k: kind, s: seed, n: seconds (or null), p: {controls that are not in the middle}, root, minor, deep}. Returns {L, R, n, sec, lead, loop}.
+      only: a part to hear by itself, and gain: how loud everything together was, so that it is as loud as it is in there. */
   function render(spec) {
-    const kind = KINDS[spec.k], r = new RNG(spec.s, 'fx/' + spec.k), k = controls(kind, spec, r), o = new Stage(k, r, S), form = MG.fx.tidy(spec.p, kind.loop), any = Object.keys(form).length > 0;
+    const kind = KINDS[spec.k], r = new RNG(spec.s, 'fx/' + spec.k), k = controls(kind, spec, r), o = new Stage(k, r, S), form = MG.fx.tidy(spec.p, kind.loop), set = readMix(form.mix); delete form.mix; const any = Object.keys(form).length > 0;
+    if (Object.keys(set).length) { o.mix = {}; for (const id in set) o.mix[id] = MG.fx.line.gain(set[id]); } if (spec.only) { o.only = spec.only; o.fixed = +spec.gain || 0; }
     if (form.hit != null) o.log = [];
     kind.make(o, k, r);
     if (o.log) MG.fx.land(o, kind, form.hit);
     return finish(o, kind, any ? form : null);
+  }
+  /** Several finished effects as one sound. list: {x, at (second it starts), g (how loud), sec (how long, if it repeats)}. The seconds may be
+      negative: 0 is the moment they are put together around, and `lead` says where that is in the finished sound. */
+  function blend(list) {
+    const long = (o) => (o.x.loop ? o.sec : o.x.sec), from = Math.min(0, ...list.map((o) => o.at)), n = N(Math.max(0.05, ...list.map((o) => o.at + long(o))) - from), out = pair(() => new Float32Array(n));
+    for (const o of list) {
+      const a = Math.round((o.at - from) * SR), m = o.x.loop ? N(o.sec) : o.x.n, x = [o.x.L, o.x.R], fin = o.x.loop ? N(Math.min(0.5, o.sec / 4)) : 0, fout = o.x.loop ? N(Math.min(1, o.sec / 3)) : 0;
+      for (let c = 0; c < 2; c++) { const d = out[c], y = x[c]; for (let i = 0; i < m && a + i < n; i++) { let g = o.g; if (i < fin) g *= i / fin; if (m - i < fout) g *= (m - i) / fout; d[a + i] += y[i % o.x.n] * g; } }
+    }
+    const pk = peak(out) || 1, pw = MG.audio.kernel.weigh(out[0], out[1], SR); let most = 1e-9; for (let i = 0; i < pw.length; i++) { let s = 0; for (let j = 0; j < 4; j++) s += pw[i + j] || 0; most = Math.max(most, s / 4); }
+    const gain = Math.min(1, db(HOT + 0.691 - 10 * Math.log10(most)), (CEIL / pk) * db(2.2)); cap(out, n, gain); // one that is loud on its own stays that loud; together they never get louder than one can be
+    return { L: out[0], R: out[1], n, sec: n / SR, lead: -from, loop: false, beats: [], gain };
   }
   /** How strong the lows, the middle and the highs are, in `cols` columns: three lists from 0 to 1. For drawing. */
   function look(x, cols) {
@@ -411,9 +453,9 @@
     return out;
   }
   MG.fx = {
-    SR, KINDS, FAMILIES, KNOBS, pack, ready, render, look, keep,
+    SR, KINDS, FAMILIES, KNOBS, PARTS, PART_IDS, readMix, writeMix, pack, ready, render, blend, look, keep,
     /** for the recipes */
-    kit: { SR, TAU, clamp, mix, db, N, smooth, mtof, make, pair, each, by, sum, hiss, pink, white, wander, filter, steep, tilt, peak, push, crush, tone, sub, saws, sine, ring, body, plate, puff, rush, bubble, play, stretch, hall, echo, thump, debris },
+    kit: { as, like, partOf, SR, TAU, clamp, mix, db, N, smooth, mtof, make, pair, each, by, sum, hiss, pink, white, wander, filter, steep, tilt, peak, push, crush, tone, sub, saws, sine, ring, body, plate, puff, rush, bubble, play, stretch, hall, echo, thump, debris },
   };
   }
   window.MG.fxCode = [workshop];

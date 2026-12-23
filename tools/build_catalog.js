@@ -6,7 +6,7 @@ const fs = require('fs'), path = require('path'), vm = require('vm'), { Worker, 
 const js = path.join(__dirname, '..', 'js') + path.sep;
 const w = { console, Math }; w.window = w;
 const ctx = vm.createContext(w);
-for (const f of ['core', 'band-data', 'styles', 'forms', 'cine-layers', 'cine-compose', 'band-compose', 'names', 'covers']) vm.runInContext(fs.readFileSync(js + f + '.js', 'utf8'), ctx);
+for (const f of ['core', 'band-data', 'styles', 'forms', 'tone', 'cine-layers', 'cine-compose', 'band-compose', 'names', 'covers']) vm.runInContext(fs.readFileSync(js + f + '.js', 'utf8'), ctx);
 const { MG } = w, LENGTHS = [60, 90, 120, 75, 150, 105, 180, 60, 135, 90], SHAPES = Object.keys(MG.CINE.SHAPES), STARTS = Object.keys(MG.FORM.STARTS);
 // 6 tracks of each Cinematic, Action and Podcast trailer style and 4 of every other style, interleaved so neighbours in the list differ
 const styles = MG.STYLE_ORDER.flatMap((style, mood) => MG.STYLES[style].flavors.map((f, flavor) => ({ style, mood, flavor }))), jobs = [];

@@ -64,11 +64,11 @@
     }
     const choose = (i) => { if (i === sel) return; sel = i; $$('.fc', row).forEach((b, j) => { b.classList.toggle('on', j === i); b.setAttribute('aria-pressed', j === i); b.tabIndex = j === Math.max(0, i) ? 0 : -1; }); paintSide(); };
     /** Plays one effect by itself; while the song plays, it is heard there. */
-    function hear(i, always, asMade) {
+    function hear(i, always, asMade, part = '') {
       const o = runs[i]; if (!o || (player.playing && !always)) return;
-      player.unlock(); const spec = F.specOf(asMade ? Object.assign({}, list[i], { p: {} }) : list[i], c.song); hear.last = spec;
+      player.unlock(); const spec = F.specOf(asMade ? Object.assign({}, list[i], { p: {} }) : list[i], c.song); hear.last = spec; E.paintLone(c.side, part);
       if (player.playing) player.pause();
-      desk.get(spec).then((x) => { if (x && hear.last === spec) desk.play(x, { gain: Math.min(1, Math.pow(list[i] ? list[i].g / 100 : 1, 2)), key: 'clip' }); }).catch((e) => { console.error(e); ui.toast('That effect could not be made. Check your connection and try again.'); });
+      desk.get(spec).then((x) => (x && part ? desk.get(Object.assign({}, spec, { only: part, gain: x.gain })) : x)).then((x) => { if (x && hear.last === spec) { desk.play(x, { gain: Math.min(1, Math.pow(list[i] ? list[i].g / 100 : 1, 2)), key: 'clip' }); E.paintLone(c.side, part); } }).catch((e) => { console.error(e); ui.toast('That effect could not be made. Check your connection and try again.'); });
     }
 
     // ---------------------------------------------------------------- where a new one goes
@@ -82,6 +82,11 @@
       const kind = KINDS[x.k]; if (kind.loop && !x.n) x = Object.assign({}, x, { n: clamp(kind.sec[1], 1, c.song.duration - t) });
       if (F.rises(x.k) && !x.n && t > 1) { const bar = c.song.barSec, n = [4, 2, 1].find((b) => b * bar <= Math.min(t, kind.sec[2], 8.5)); if (n) x = Object.assign({}, x, { n: n * bar }); } // whole bars, so that it starts on a beat
       const y = Object.assign({ g: 100, p: {}, n: null }, x, { t }), l = c.mix.fx.concat(y); shown = ''; send(l, '+ ' + kind.name, l.length - 1);
+    }
+    /** Several at once, placed around a moment (0). Returns that moment, or null if there is no room for them. */
+    function putAll(l, t = spot()) {
+      if (c.mix.fx.length + l.length > F.MOST) { ui.toast(`A song can have up to ${F.MOST} effects`); return null; }
+      t = clamp(t, Math.max(0, ...l.map((x) => -x.t)), c.song.duration - 0.1); send(c.mix.fx.concat(l.map((x) => Object.assign({}, x, { t: clamp(t + x.t, 0, c.song.duration - 0.05), n: KINDS[x.k].loop ? Math.min(x.n || KINDS[x.k].sec[1], c.song.duration - t - x.t) : x.n }))), `+ ${l.length} effects`, null); return t;
     }
     const pick = (t) => E.pick({ title: 'Add an effect', say: `It lands at ${time(t)}. You can drag it afterwards.`, ok: 'Add it', song: c.song, at: t, pick: (x) => put(x, t) });
     function auto(all) {
@@ -114,7 +119,9 @@
     c.side.addEventListener('input', (e) => { if (e.target.id === 'fxlv') { list = list.slice(); list[sel] = Object.assign({}, list[sel], { g: +e.target.value }); paintSide(); } });
     c.side.addEventListener('change', (e) => { if (e.target.id === 'fxlv') { change({ g: +e.target.value }, 'Effect level'); hear(sel); } });
     c.side.addEventListener('dblclick', (e) => { if (e.target.id === 'fxlv') change({ g: 100 }, 'Effect level'); });
-    E.bindDials(c.side, () => list[sel], (x, done) => { if (done) { change(x); hear(sel); } else { list = list.slice(); list[sel] = Object.assign({}, list[sel], x); } }, { plain: () => hear(sel, true, true), reset: () => { change({ p: {} }, 'Back to the default'); hear(sel); } });
+    E.bindDials(c.side, () => list[sel], (x, done) => { if (done) { change(x); hear(sel); } else { list = list.slice(); list[sel] = Object.assign({}, list[sel], x); } }, { plain: () => hear(sel, true, true), lone: (p) => { if (c.side.lone === p) { hear.last = null; desk.stop(); E.paintLone(c.side, ''); } else hear(sel, true, false, p); }, reset: () => { change({ p: {} }, 'Back to the default'); hear(sel); } });
+
+    desk.on(() => { if (c.side.lone && !desk.now() && hear.sounded) E.paintLone(c.side, ''); hear.sounded = !!desk.now(); });
 
     const X = (e) => e.clientX - map.getBoundingClientRect().left, S = (px) => (px / c.width) * c.song.duration;
     /** The best moment near this one: a section, the big moment, a cut in the picture, where the video stands, or a beat. */
@@ -161,7 +168,7 @@
       e.preventDefault(); e.stopPropagation();
     });
     now.on('fx', () => { if (mode === 'on' && !drag && now.is(c.track && c.track.id)) show(); }); // finished ones show how they really look
-    return { show(draft) { mode = 'on'; show(draft); }, hide() { mode = ''; if (desk.now() && desk.now().key === 'clip') desk.stop(); }, put };
+    return { show(draft) { mode = 'on'; show(draft); }, hide() { mode = ''; if (desk.now() && desk.now().key === 'clip') desk.stop(); }, put, putAll };
   }
   MG.fxPanel = panel;
 })();

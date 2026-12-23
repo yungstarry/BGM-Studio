@@ -17,7 +17,7 @@
   function wrap(x) {
     const buf = new AudioBuffer({ numberOfChannels: 2, length: x.n, sampleRate: SR });
     buf.copyToChannel(x.L, 0); buf.copyToChannel(x.R, 1);
-    return { buf, n: x.n, sec: x.sec, lead: x.lead, loop: x.loop, look: x.look, power: x.power, beats: x.beats || [], long: x.long, own: x.own || null, get L() { return buf.getChannelData(0); }, get R() { return buf.getChannelData(1); } };
+    return { buf, n: x.n, sec: x.sec, lead: x.lead, loop: x.loop, look: x.look, power: x.power, beats: x.beats || [], long: x.long, own: x.own || null, parts: x.parts || [], gain: x.gain || 1, deep: x.deep || 0, note: x.note == null ? null : x.note, lows: x.lows || 0, get L() { return buf.getChannelData(0); }, get R() { return buf.getChannelData(1); } };
   }
 
   // ------------------------------------------------------------------ the workers
@@ -56,7 +56,7 @@
   // ------------------------------------------------------------------ asking for an effect
   const shelf = new Map(), asked = new Map(); // finished ones, the latest last; and the ones on their way
   /** The same effect always has the same name, whatever order its settings are in. */
-  function keyOf(spec) { const p = spec.p || {}, f = FX.tidy(p, FX.KINDS[spec.k].loop); return [spec.k, spec.s, spec.n || '', Object.keys(FX.KNOBS).map((k) => (p[k] == null || p[k] === FX.KNOBS[k] ? '' : p[k])).join(), spec.root == null ? '' : spec.root + (spec.minor ? 'm' : '')].concat(Object.keys(f).length ? [...Object.keys(FX.FORM).map((k) => (f[k] == null ? '' : f[k])), f.line || ''].join() : []).join('/'); }
+  function keyOf(spec) { const p = spec.p || {}, f = FX.tidy(p, FX.KINDS[spec.k].loop); return [spec.k, spec.s, spec.n || '', Object.keys(FX.KNOBS).map((k) => (p[k] == null || p[k] === FX.KNOBS[k] ? '' : p[k])).join(), spec.root == null ? '' : spec.root + (spec.minor ? 'm' : '')].concat(Object.keys(f).length ? [...Object.keys(FX.FORM).map((k) => (f[k] == null ? '' : f[k])), f.line || '', f.mix || ''].join() : []).concat(spec.deep ? 'd' + spec.deep.toFixed(2) : [], spec.only ? `${spec.only}@${(+spec.gain || 0).toFixed(5)}` : []).join('/'); }
   function file(key, x) {
     shelf.set(key, x); let sum = 0;
     for (const [k, y] of [...shelf].reverse()) { sum += y.sec; if (sum > ROOM && k !== key) shelf.delete(k); }
@@ -92,21 +92,25 @@
     try { r.src.stop(t + 0.1); } catch (e) { /* over already */ }
     tell();
   }
-  /** Plays a finished effect through the player's volume. o: gain; phone: as a phone's little speaker would play it; key: a name for it. */
+  /** Plays a finished effect through the player's volume. o: gain; phone: as a phone's little speaker would play it; key: a name for it; from: second to start at; loop: over and over, from there to its end (one that is made to repeat does so anyway, unless this is false). */
   function play(x, o = {}) {
     const player = MG.now.player, ctx = player.unlock();
     stop(true);
     const src = ctx.createBufferSource(), gain = ctx.createGain(); let end = src;
-    src.buffer = x.buf; src.loop = !!x.loop; gain.gain.value = o.gain == null ? 1 : o.gain;
+    const round = o.loop == null ? !!x.loop : !!o.loop;
+    src.buffer = x.buf; src.loop = round; gain.gain.value = o.gain == null ? 1 : o.gain;
     if (o.phone) for (const [type, f] of [['highpass', 330], ['highpass', 330], ['lowpass', 9000]]) { const q = ctx.createBiquadFilter(); q.type = type; q.frequency.value = f; end.connect(q); end = q; }
     end.connect(gain); gain.connect(player.out);
-    const at = ctx.currentTime + 0.02; src.start(at);
-    const mine = (run = { ctx, src, gain, x, at, key: o.key });
+    const from = Math.min(o.from || 0, Math.max(0, x.sec - 0.05)), at = ctx.currentTime + 0.02 - from, lo = x.loop ? 0 : from; src.loopStart = lo; src.loopEnd = x.sec; src.start(at + from, from);
+    const mine = (run = { ctx, src, gain, x, at, key: o.key, lo, round });
     src.onended = () => { if (run === mine) { run = null; tell(); } setTimeout(() => gain.disconnect(), 50); };
     tell();
   }
   /** What is being tried out: {key, x, p (0 to 1)}, or null. */
-  const now = () => { if (!run) return null; const t = Math.max(0, run.ctx.currentTime - run.at); return { key: run.key, x: run.x, p: run.x.loop ? (t / run.x.sec) % 1 : Math.min(1, t / run.x.sec) }; };
+  const secondOf = (r) => { const t = Math.max(0, r.ctx.currentTime - r.at), end = r.x.sec; return r.round && t >= end ? r.lo + ((t - r.lo) % (end - r.lo)) : Math.min(end, t); };
+  const now = () => (run ? { key: run.key, x: run.x, p: secondOf(run) / run.x.sec, round: run.round } : null);
+  /** Whether what is sounding starts over at its end. Can be changed while it plays. */
+  function loop(on) { if (!run || run.round === !!on) return; const t = secondOf(run); run.round = run.src.loop = !!on; run.at = run.ctx.currentTime - t; tell(); }
 
-  MG.desk = { get, peek, keyOf, play, stop, now, on: (fn) => ears.add(fn), get workers() { return none ? 0 : crew.length; } };
+  MG.desk = { get, peek, wrap, facts, keyOf, play, stop, loop, now, on: (fn) => ears.add(fn), get workers() { return none ? 0 : crew.length; } };
 })();

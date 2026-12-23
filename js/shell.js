@@ -251,6 +251,7 @@
   const trackMenu = (anchor, t, o = {}) => menu(anchor, [
     here.page !== 'create' && { label: 'Edit in Create', icon: 'edit', act: () => edit(t) },
     { label: 'Turn into…', hint: 'The same tune in another style', icon: 'turn', act: () => MG.studio.turn(t) },
+    MG.studio.canRenew(t) && { label: 'Newer sound', hint: 'The same song, better balanced', icon: 'take', act: () => MG.studio.renew(t) },
     { label: M.lib.isSaved(t.id) ? 'Remove from library' : 'Save to library', icon: M.lib.isSaved(t.id) ? 'hearted' : 'heart', act: () => heart(t) },
     { label: 'Add to collection…', icon: 'collection', act: () => collect(t, anchor) },
     { label: 'Find similar tracks', icon: 'similar', act: () => similar(t) },
@@ -402,7 +403,7 @@
       <h3>Two rules to keep it that way</h3>
       <ul><li>Don’t register these tracks with a music distributor or Content ID. That is how other people’s videos get claimed.</li><li>Keep the track’s link in your notes. It recreates the track, so you can always show how you made it.</li></ul>`, { cls: 'about' });
   }
-  const KEYS = [['Space', 'Play or pause'], ['← →', 'Back or forward 5 seconds'], ['N', 'Next track'], ['P', 'Previous track'], ['L', 'Loop'], ['M', 'Mute'], ['S', 'Save to library'], ['E', 'Edit in Create'], ['T', 'Turn it into another style'], ['/', 'Search'], ['C', 'Compose a new track'], ['1 to 5', 'Instruments on or off, in Create'], ['V', 'New version of a sound effect'], ['R', 'Reverse a sound effect'], ['Ctrl Z', 'Undo the last change, in Create'], ['Ctrl V', 'Use a picture of a song you copied'], ['?', 'This list']];
+  const KEYS = [['Space', 'Play or pause'], ['← →', 'Back or forward 5 seconds'], ['N', 'Next track'], ['P', 'Previous track'], ['L', 'Loop'], ['M', 'Mute'], ['S', 'Save to library'], ['E', 'Edit in Create'], ['T', 'Turn it into another style'], ['/', 'Search'], ['C', 'Compose a new track'], ['1 to 5', 'Instruments on or off, in Create'], ['V', 'New version of a sound effect'], ['R', 'Reverse a sound effect'], ['Ctrl Z', 'Undo the last change, in Create and in a stack of effects'], ['Ctrl D', 'Duplicate an effect in a stack'], ['Ctrl V', 'Use a picture of a song you copied'], ['?', 'This list']];
   function shortcuts() { dialog(`<h2>Keyboard shortcuts</h2><dl class="keys">${KEYS.map(([k, v]) => `<dt>${k.split(' ').map((x) => (x === 'to' ? x : `<kbd>${esc(x)}</kbd>`)).join(' ')}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`, { cls: 'small' }); }
   let keyed = false; // whether the person gets around with the keyboard. The browser's own :focus-visible turns true with any key, also right after a mouse click
   addEventListener('pointerdown', () => { keyed = false; }, true); addEventListener('keydown', (e) => { if (/^(Tab|Arrow|Enter|Home|End)/.test(e.key)) keyed = true; }, true);

@@ -145,7 +145,8 @@
     shat(m, br, q, r) { return shot(0.12, 2, () => { let l1 = 0, l2 = 0; return (t) => { const x = r.float() * 2 - 1, h = x - 1.7 * l1 + 0.75 * l2; l2 = l1; l1 = x; return h * Math.exp(-t / (0.016 + 0.012 * q.open)); }; }); },
     tick(m, br, q, r) { const f = (m ? 0.8 : 1) * q.tick; return shot(0.09, 1, () => (t) => (Math.sin(TAU * f * t) + 0.5 * Math.sin(TAU * f * 2.41 * t) + 0.35 * (r.float() * 2 - 1) * Math.exp(-t / 0.002)) * Math.exp(-t / 0.011)); },
     // ---- basses
-    rbass(m, br, q) { const f = mtof(m); return shot(3.2, 1, () => { const lp = lowpass(0.1), o = osc(f, false, 0); return (t) => Math.tanh(1.25 * (0.85 * Math.sin(TAU * f * t) + 0.5 * lp(o(1), 160 + (br ? 700 : 380) * Math.exp(-t / 0.12)))) * Math.exp(-t / 1.6); }); },
+    // (full: with more of its second and third harmonic, so that it is still there on a laptop or a phone)
+    rbass(m, br, q) { const f = mtof(m), [low, own, more, base] = q.full ? [0.8, 0.7, 1.45, 200] : [0.85, 0.5, 1.25, 160]; return shot(3.2, 1, () => { const lp = lowpass(0.1), o = osc(f, false, 0); return (t) => Math.tanh(more * (low * Math.sin(TAU * f * t) + own * lp(o(1), base + (br ? 700 : 380) * Math.exp(-t / 0.12)))) * Math.exp(-t / 1.6); }); },
     fmb(m, br) { const f = mtof(m); return shot(2.2, 1, () => (t) => Math.tanh(1.2 * Math.sin(TAU * f * t + (br ? 3 : 2) * Math.exp(-t / 0.13) * Math.sin(TAU * f * 2 * t) + 0.7 * Math.exp(-t / 0.05) * Math.sin(TAU * f * 5 * t))) * Math.exp(-t / 0.8)); },
     b808(m, br) { const f = mtof(m); return shot(3.4, 1, () => { let p = 0; return (t) => { p += (f * (1 + 1.6 * Math.exp(-t / 0.018))) / SR; const s = Math.sin(TAU * p); return Math.tanh((br ? 2.5 : 1.8) * (s + 0.12 * Math.sin(2 * TAU * p))) * Math.exp(-Math.max(0, t - 0.15) / 1.25); }; }); },
     logd(m, br) { const f = mtof(m); return shot(1.5, 1, () => { let p = 0; return (t) => { p += (f * (1 + 0.55 * Math.exp(-t / 0.03))) / SR; return Math.tanh(1.9 * Math.sin(TAU * p + 1.1 * Math.exp(-t / 0.05) * Math.sin(TAU * p * 2)) + 0.25 * Math.sin(TAU * p * 3) * Math.exp(-t / 0.06)) * Math.exp(-t / 0.42); }; }); },
@@ -220,7 +221,7 @@
     if (song.made.recipe) return song.made.recipe;
     const r = new RNG(song.sig.seed, 'synths');
     return (song.made.recipe = {
-      slope: r.range(0.9, 1.5), hollow: r.chance(0.35), cut: r.range(900, 2600), wide: r.range(16, 34), ooh: r.chance(0.5), lead: r.range(1.1, 1.9), square: r.chance(0.4),
+      full: !!song.fine, slope: r.range(0.9, 1.5), hollow: r.chance(0.35), cut: r.range(900, 2600), wide: r.range(16, 34), ooh: r.chance(0.5), lead: r.range(1.1, 1.9), square: r.chance(0.4),
       open: r.range(0.7, 1.35), res: r.range(0.3, 0.78), detune: r.range(5, 14), pluck: r.range(0.09, 0.24), kick: r.range(44, 54), tick: r.range(2100, 3900),
     });
   }

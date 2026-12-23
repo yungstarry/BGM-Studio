@@ -402,13 +402,15 @@
       <h3>Two rules to keep it that way</h3>
       <ul><li>Don’t register these tracks with a music distributor or Content ID. That is how other people’s videos get claimed.</li><li>Keep the track’s link in your notes. It recreates the track, so you can always show how you made it.</li></ul>`, { cls: 'about' });
   }
-  const KEYS = [['Space', 'Play or pause'], ['← →', 'Back or forward 5 seconds'], ['N', 'Next track'], ['P', 'Previous track'], ['L', 'Loop'], ['M', 'Mute'], ['S', 'Save to library'], ['E', 'Edit in Create'], ['T', 'Turn it into another style'], ['/', 'Search'], ['C', 'Compose a new track'], ['1 to 5', 'Instruments on or off, in Create'], ['V', 'New version of a sound effect'], ['Ctrl Z', 'Undo the last change, in Create'], ['Ctrl V', 'Use a picture of a song you copied'], ['?', 'This list']];
+  const KEYS = [['Space', 'Play or pause'], ['← →', 'Back or forward 5 seconds'], ['N', 'Next track'], ['P', 'Previous track'], ['L', 'Loop'], ['M', 'Mute'], ['S', 'Save to library'], ['E', 'Edit in Create'], ['T', 'Turn it into another style'], ['/', 'Search'], ['C', 'Compose a new track'], ['1 to 5', 'Instruments on or off, in Create'], ['V', 'New version of a sound effect'], ['R', 'Reverse a sound effect'], ['Ctrl Z', 'Undo the last change, in Create'], ['Ctrl V', 'Use a picture of a song you copied'], ['?', 'This list']];
   function shortcuts() { dialog(`<h2>Keyboard shortcuts</h2><dl class="keys">${KEYS.map(([k, v]) => `<dt>${k.split(' ').map((x) => (x === 'to' ? x : `<kbd>${esc(x)}</kbd>`)).join(' ')}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`, { cls: 'small' }); }
+  let keyed = false; // whether the person gets around with the keyboard. The browser's own :focus-visible turns true with any key, also right after a mouse click
+  addEventListener('pointerdown', () => { keyed = false; }, true); addEventListener('keydown', (e) => { if (/^(Tab|Arrow|Enter|Home|End)/.test(e.key)) keyed = true; }, true);
   addEventListener('keydown', (e) => {
     const plain = e.target.matches('input[type=range]') ? !/^(Arrow|Page|Home|End)/.test(e.key) : e.target.matches('input[type=checkbox], input[type=radio]') && e.code !== 'Space' && !/^Arrow/.test(e.key); // a slider that was just moved takes no letters
     if (e.defaultPrevented || (!plain && e.target.closest('input, textarea, select, [contenteditable]')) || (e.target.closest('dialog') && !e.target.closest('.full')) || pop) return;
     const k = e.key.toLowerCase(), t = now.track;
-    if (e.code === 'Space' && e.target.closest('button, a, [role=slider]') && !e.target.closest('[data-do=play], .scrub') && e.target.matches(':focus-visible')) return; // someone is working with the keyboard: the button gets it
+    if (e.code === 'Space' && e.target.closest('button, a, [role=slider]') && !e.target.closest('[data-do=play], .scrub') && keyed) return; // someone is working with the keyboard: the button gets it
     if (pages[here.page].key && pages[here.page].key(e, k)) { e.preventDefault(); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'Space') { if (t) { e.preventDefault(); player.unlock(); player.toggle(); } return; }

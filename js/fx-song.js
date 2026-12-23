@@ -13,30 +13,37 @@
     'quiet fan cabin city machine vinyl projector under ship ' +
     'wleft wright wbelow wabove wrandom wacross wout wsplit wjoin wpop wbounce wspin wshake wstretch wstamp wletters wtyped wwords wwave wfall wflip wscramble wglitch wcount wunder whigh wcircle wcross wwipe wtear wfade wglow wneon wdust ' +
     'zpunch zsnap zsteps zbass zwhip zout zcrash zglitch zlens zthrough zmap zslow zslowout zcreep zdream zvertigo zendless mriser mscream mbow mchain mgears mswell mcable mspring msheet mping mblade mpipe manvil mtank munfold mvault mhull mgrind griser gcloud gfreeze gburst gshards gstretch ggun gswarm gdust grewind gmelt gvoices gapart gfocus gcuts gliquid ' +
-    'gshred short arpup gated choirup heartup glassup whippan tonal thereback pullback page dive triple suckboom distant reese pressure hover toggle swipe scroll open close unlock locked loading refresh').split(' ');
+    'gshred short arpup gated choirup heartup glassup whippan tonal thereback pullback page dive triple suckboom distant reese pressure hover toggle swipe scroll open close unlock locked loading refresh ' +
+    'cboom ciron cdust cbraam cstrings cfreeze cdrop cwhoosh czoom cout cword cember cbuild cback cchoir cclock cstorm cportal csignal cdrone cwater').split(' ');
   // how loud each family sits next to music when its level is at 100% (dB)
-  const BASE = { boom: -2.5, bass: -2.5, whoosh: -8, words: -9, zoom: -6.5, riser: -8, steel: -7, grain: -8, fall: -6, hit: -5, glitch: -9, ui: -9, life: -7, fun: -7, game: -9, horror: -7, nature: 1, room: 3 };
+  const BASE = { boom: -2.5, bass: -2.5, whoosh: -8, words: -9, zoom: -6.5, riser: -8, steel: -7, grain: -8, combo: -5, fall: -6, hit: -5, glitch: -9, ui: -9, life: -7, fun: -7, game: -9, horror: -7, nature: 1, room: 3 };
 
   const facts = (k) => { const l = MG.fxLooks[k] || ['', 2, 0, 3]; return { sec: l[1], lead: l[2], long: !!(l[3] & 1), keyed: !!(l[3] & 2) }; };
   /** The longest an effect can be on a song: one that repeats lasts as long as you like. */
   const range = (k) => { const x = KINDS[k]; return x.loop ? [1, 300] : [x.sec[0], x.sec[2]]; };
   /** Kinds that lead up to their key moment: their length is the way there. */
-  const rises = (k) => KINDS[k].family === 'riser' || ['swell', 'suck', 'drumroll', 'bombfall', 'powerup', 'mriser', 'mscream', 'mbow', 'mchain', 'mgears', 'mswell', 'griser', 'grewind', 'pullback', 'zslow', 'zcreep', 'zvertigo'].includes(k);
+  const rises = (k) => KINDS[k].family === 'riser' || ['swell', 'suck', 'drumroll', 'bombfall', 'powerup', 'mriser', 'mscream', 'mbow', 'mchain', 'mgears', 'mswell', 'griser', 'grewind', 'pullback', 'cclock', 'zslow', 'zcreep', 'zvertigo'].includes(k);
   function clean(list) {
     const out = [];
     for (const c of Array.isArray(list) ? list : []) {
       if (!c || !KINDS[c.k] || !Number.isFinite(+c.t) || out.length >= MOST) continue;
-      const [lo, hi] = range(c.k), p = {}; for (const k of KEYS) { const v = c.p && c.p[k] != null ? Math.round(+c.p[k]) : KNOBS[k]; if (Number.isFinite(v) && v !== KNOBS[k]) p[k] = k === 'pitch' ? clamp(v, -12, 12) : clamp(v, 0, 10); }
+      const [lo, hi] = range(c.k), p = FX.tidy(c.p, KINDS[c.k].loop); for (const k of KEYS) { const v = c.p && c.p[k] != null ? Math.round(+c.p[k]) : KNOBS[k]; if (Number.isFinite(v) && v !== KNOBS[k]) p[k] = k === 'pitch' ? clamp(v, -12, 12) : clamp(v, 0, 10); }
       out.push({ k: c.k, s: clamp(Math.round(+c.s) || 1, 1, 46655), t: round(clamp(+c.t, 0, 300), 100), n: c.n > 0 && facts(c.k).long ? round(clamp(+c.n, lo, hi), 10) : null, g: c.g == null || !Number.isFinite(+c.g) ? 100 : Math.round(clamp(+c.g, 0, 120) / 5) * 5, p });
     }
     return out.sort((a, b) => a.t - b.t);
   }
 
-  // ------------------------------------------------------------------ in links: 17 characters each
+  // ------------------------------------------------------------------ in links: 17 characters each, then what is shaped about some of them
   const two = (v) => B36[Math.floor(v / 36)] + B36[v % 36], three = (v) => B36[Math.floor(v / 1296)] + two(v % 1296), num = (t) => parseInt(t, 36);
   const packLen = (n) => (n == null ? 0 : n <= 90 ? Math.round(n * 10) : Math.min(1295, 900 + Math.round((n - 90) / 0.6))), openLen = (v) => (!v ? null : v <= 900 ? v / 10 : 90 + (v - 900) * 0.6);
-  const code = (list) => list.map((c) => two(ORDER.indexOf(c.k)) + three(c.s) + three(Math.round(c.t * 100)) + B36[c.g / 5] + two(packLen(c.n)) + KEYS.map((k) => B36[(c.p[k] == null ? KNOBS[k] : c.p[k]) + (k === 'pitch' ? 12 : 0)]).join('')).join('');
-  const parse = (text) => clean((String(text || '').match(/.{17}/g) || []).map((x) => ({ k: ORDER[num(x.slice(0, 2))], s: num(x.slice(2, 5)), t: num(x.slice(5, 8)) / 100, g: num(x[8]) * 5, n: openLen(num(x.slice(9, 11))), p: Object.fromEntries(KEYS.map((k, i) => [k, num(x[11 + i]) - (k === 'pitch' ? 12 : 0)])) })));
+  const FORMS = Object.keys(FX.FORM); // each by its letter: its place in that list, then its value
+  const formText = (p) => FORMS.map((k, i) => (p[k] == null ? '' : B36[10 + i] + B36[p[k] - FX.FORM[k][1]])).join('') + (p.line ? 'z' + p.line : '');
+  const openForm = (t) => { const p = {}, m = /^((?:[a-y][0-9a-z])*)(?:z([0-9a-z]+))?$/.exec(t); if (!m) return p; for (const x of m[1].match(/../g) || []) { const k = FORMS[num(x[0]) - 10]; if (k) p[k] = num(x[1]) + FX.FORM[k][1]; } if (m[2]) p.line = m[2]; return p; };
+  const code = (list) => list.map((c) => two(ORDER.indexOf(c.k)) + three(c.s) + three(Math.round(c.t * 100)) + B36[c.g / 5] + two(packLen(c.n)) + KEYS.map((k) => B36[(c.p[k] == null ? KNOBS[k] : c.p[k]) + (k === 'pitch' ? 12 : 0)]).join('')).join('') + list.map((c, i) => { const t = formText(c.p); return t && '_' + two(i) + t; }).join('');
+  function parse(text) {
+    const [all, ...forms] = String(text || '').split('_'), form = {}; for (const f of forms) form[num(f.slice(0, 2))] = openForm(f.slice(2));
+    return clean((all.match(/.{17}/g) || []).map((x, j) => ({ k: ORDER[num(x.slice(0, 2))], s: num(x.slice(2, 5)), t: num(x.slice(5, 8)) / 100, g: num(x[8]) * 5, n: openLen(num(x.slice(9, 11))), p: Object.assign(Object.fromEntries(KEYS.map((k, i) => [k, num(x[11 + i]) - (k === 'pitch' ? 12 : 0)])), form[j]) })));
+  }
 
   // ------------------------------------------------------------------ on the song
   /** The keynote of a song at a moment (0 = C): a lifted last chorus is higher. */

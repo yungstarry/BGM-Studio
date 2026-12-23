@@ -39,6 +39,7 @@
     under: (c) => ({ line: 'M8 80Q50 74 92 79', draw: c.t / (c.T * 0.94) }), circle: (c) => ({ line: 'M70 20C30 8 2 30 5 52C9 88 60 96 86 74C106 54 88 20 44 18', draw: c.t / c.T }),
     cross: (c) => ({ line: 'M12 24L88 78|M88 22L12 80', draw: c.t < c.T * 0.5 ? c.t / (c.T * 0.4) / 2 : 0.5 + (c.t - c.T * 0.52) / (c.T * 0.4) / 2 }), high: (c) => ({ mark: clamp(c.t / c.T) }),
     wipe: (c) => ({ clip: smooth(c.t / (c.T * 0.92)) }), fade: (c) => ({ w: { o: smooth(c.t / c.L), b: 6 * (1 - smooth(c.t / c.L)) } }),
+    gather: (c) => ({ l: (i) => { const d = Math.pow(1 - clamp(c.t / c.L), 1.6); return { x: (luck(i, 7) - 0.5) * 1.5 * d, y: (luck(i, 9) - 0.5) * 1.3 * d, r: (luck(i, 4) - 0.5) * 1.5 * d, s: 1 - 0.6 * d, o: 1 - 0.75 * d }; }, w: c.t < c.L ? null : { s: 1 + 0.05 * spring(c.t - c.L, 8, 0.09) } }),
     glow: (c) => ({ l: (i) => { const d = (c.t / (c.T * 0.75)) * 1.3 - 0.15 - i / Math.max(1, c.n - 1); return { o: 0.3 + 0.7 * smooth(d * 3 + 0.5), glow: Math.exp(-Math.pow(d / 0.16, 2)) }; } }),
     flicker: (c) => { const j = lastBeat(c), on = j >= 0 && (c.t >= c.L || c.t - c.B[j][0] < 0.05); return { w: { o: on ? 1 : 0.14 }, glowAll: on ? 0.7 : 0 }; },
     dust: (c) => ({ l: (i) => { const d = clamp((c.t / (c.T * 0.8) - (0.35 * i) / Math.max(1, c.n - 1)) / 0.65), e = d * d; return { x: 0.6 * e * (0.6 + luck(i)), y: -0.45 * e * (0.3 + luck(i, 1)) + 0.1 * Math.sin(9 * d + i) * d, r: 0.3 * e * (luck(i, 2) - 0.3), o: 1 - d, b: 7 * d, s: 1 - 0.3 * d }; } }),

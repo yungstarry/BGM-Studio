@@ -17,7 +17,7 @@
   function wrap(x) {
     const buf = new AudioBuffer({ numberOfChannels: 2, length: x.n, sampleRate: SR });
     buf.copyToChannel(x.L, 0); buf.copyToChannel(x.R, 1);
-    return { buf, n: x.n, sec: x.sec, lead: x.lead, loop: x.loop, look: x.look, power: x.power, beats: x.beats || [], long: x.long, get L() { return buf.getChannelData(0); }, get R() { return buf.getChannelData(1); } };
+    return { buf, n: x.n, sec: x.sec, lead: x.lead, loop: x.loop, look: x.look, power: x.power, beats: x.beats || [], long: x.long, own: x.own || null, get L() { return buf.getChannelData(0); }, get R() { return buf.getChannelData(1); } };
   }
 
   // ------------------------------------------------------------------ the workers
@@ -56,7 +56,7 @@
   // ------------------------------------------------------------------ asking for an effect
   const shelf = new Map(), asked = new Map(); // finished ones, the latest last; and the ones on their way
   /** The same effect always has the same name, whatever order its settings are in. */
-  function keyOf(spec) { const p = spec.p || {}; return [spec.k, spec.s, spec.n || '', Object.keys(FX.KNOBS).map((k) => (p[k] == null || p[k] === FX.KNOBS[k] ? '' : p[k])).join(), spec.root == null ? '' : spec.root + (spec.minor ? 'm' : '')].join('/'); }
+  function keyOf(spec) { const p = spec.p || {}, f = FX.tidy(p, FX.KINDS[spec.k].loop); return [spec.k, spec.s, spec.n || '', Object.keys(FX.KNOBS).map((k) => (p[k] == null || p[k] === FX.KNOBS[k] ? '' : p[k])).join(), spec.root == null ? '' : spec.root + (spec.minor ? 'm' : '')].concat(Object.keys(f).length ? [...Object.keys(FX.FORM).map((k) => (f[k] == null ? '' : f[k])), f.line || ''].join() : []).join('/'); }
   function file(key, x) {
     shelf.set(key, x); let sum = 0;
     for (const [k, y] of [...shelf].reverse()) { sum += y.sec; if (sum > ROOM && k !== key) shelf.delete(k); }

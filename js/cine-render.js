@@ -11,18 +11,18 @@
   const STEMS = MG.STEMS;
   // Level corrections (dB) for band songs, measured per instrument and role so that every sound sits at the loudness its job needs.
   const BAND_LV = {
-    bass: { acid: 0, b808: -3.8, chip: 7.4, dbass: 2.5, fmb: 1, g_ebass: 6, g_up: 2.6, logd: -1.1, rbass: -0.6, reese: 12.2, sbass: 2.1 },
+    bass: { acid: 0, b808: -3, chip: 7.4, dbass: 2.5, fmb: 1, g_ebass: 6, g_up: 2.6, logd: -1.1, rbass: -0.6, reese: 12.2, sbass: 2.1 },
     chords: { c_low: 0.8, c_marimba: -4.6, c_piano: -5.2, c_pizz: -1, c_stac: -0.9, c_vibes: -3.8, c_vla: -3.4, c_vln: 0.1, chip: 5, choir: 4.9, fme: -3, g_acc: 4.6, g_ag: -0.4, g_dg: -1.5, g_eg: -0.5, g_glock: 1.9, g_hang: 0.6, g_jg: -2.9, g_kal: -0.9, g_nyl: -5.1, g_rho: -0.3, g_uke: -4.3, org: 13.5, pad: 6.4, rave: -3, seq: 2.3, sigp: -1.1, splk: -0.7, ssaw: 9 },
     drums: { agoh: 3, bongh: -3.1, cajb: -1.1, cajs: 0.4, clap: -0.7, claves: 3.7, clp: -0.1, congh: -0.9, congl: -1.7, cowbell: 6.3, frame: 0.6, gcrash: 0.2, ghat: 1, gkick: -0.6, gopen: 1.1, gride: 0.3, gsnare: 1.8, gtomh: -0.4, gtoml: 1.4, guiro: 2.9, gxstick: 0.8, h8: -0.1, h9: -0.2, k8: -0.5, k8s: 5, k9: 1.9, khd: 1.5, khs: 0, sdn: -1, lhat: -2.6, lkick: -1, lsnare: -0.3, lxstick: 3.3, o9: 2.5, rm: 5.2, s8: 1.5, s9: 1.1, shk: -2.5, snp: 1.7, str: -1.1, tambs: 1.6, tm9: 8.4, tri: 5.7, wood: 1.2, lopen: -1.9, lride: 0.3 },
     extras: { c_vln: 5.8, pluck: -3.7, rise: 8.3, seq: -1.4, sigp: 1.9, tex: 1.2 },
-    melody: { c_bsn: 7.7, c_clar: 5.9, c_flute: 8.1, c_harm: 6.5, c_horn: 5.3, c_marimba: -0.7, c_piano: -0.9, c_sax: 5.4, c_solo: 4.1, c_tpt: 4.5, c_vc: 8, c_vibes: 4.5, c_vln: 8, c_xylo: 1, chip: 11.8, cow: 12.7, dlead: -2, g_acc: 10.9, g_dg: 7.6, g_eg: -0.8, g_glock: 3.1, g_hang: 2.7, g_jg: -1.2, g_kal: 3.1, g_oca: 7.5, g_rho: 4.9, g_steel: 3.5, org: 14.4, pluck: 0.2, rave: 1, sigp: 3.8, slead: 7.3, ssaw: 13, vox: -1.7 },
+    melody: { c_bsn: 7.7, c_clar: 5.9, c_flute: 8.1, c_harm: 5.9, c_horn: 5.3, c_marimba: 0.5, c_piano: -0.9, c_sax: 3.8, c_solo: 4.1, c_tpt: 3.7, c_vc: 8, c_vibes: 2.5, c_vln: 8, c_xylo: 1, chip: 9.8, cow: 11.1, dlead: -0.8, g_acc: 9.6, g_dg: 6.5, g_eg: 5, g_glock: 4.6, g_hang: 2.7, g_jg: 2.8, g_kal: 4.9, g_oca: 8.5, g_rho: 4.9, g_steel: 3.5, org: 14.4, pluck: 1.1, rave: 1, sigp: 3.8, slead: 7.8, ssaw: 12, vox: -0.9 },
   };
   /* The tone of the finished song. It was set by measuring songs of every kind against the average of 772 number one singles
      (Pestana et al., AES 135, 2013): from there a little warmer and calmer, because this music sits under a voice or a picture.
-     The last filter, how open the top is, depends on the kind of music (TONE in band-compose.js). */
+     How open the top is depends on the kind of music (TONE in band-compose.js), and every style has its own small correction (tone.js). */
   const TONE = {
     3: [['highpass', 27, null, 0.7], ['lowshelf', 48, -3.5], ['peaking', 190, 1.4, 0.6], ['highshelf', 8500, 2]],
-    4: [['highpass', 27, null, 0.7], ['lowshelf', 52, -5], ['peaking', 190, 0.8, 0.6]],
+    4: [['highpass', 27, null, 0.7], ['lowshelf', 54, -7], ['peaking', 190, 0.8, 0.6]],
   };
   const BAND_TRIM = { drums: 0, bass: 0, chords: -1.4, melody: 0.8, extras: 0 }; // the chords fill the middle, the tune stays 2 dB in front
   const db = (x) => Math.pow(10, x / 20);
@@ -81,9 +81,11 @@
     g_ebass: { pack: 'g_ebass', g: -6, pan: 0, room: 0.03, hall: 0, hp: 32, eq: [['peaking', 240, -2, 1], ['peaking', 900, 1.5, 0.8]], hit: true },
     g_up: { pack: 'g_up', g: -5, pan: 0, room: 0.12, hall: 0.03, hp: 36, eq: [['peaking', 220, -2, 1]], hit: true },
     g_ag: { pack: 'g_ag', g: -7, pan: -0.28, pan2: 0.34, room: 0.16, hall: 0.12, hp: 95, eq: [['peaking', 230, -1.5, 1]], hit: true },
-    g_eg: { pack: 'g_eg', g: -7, pan: 0.32, pan2: -0.32, room: 0.14, hall: 0.16, echo: 0.08, hp: 110, eq: [['peaking', 2200, -1, 0.8]], hit: true },
-    g_jg: { pack: 'g_jg', g: -7, pan: 0.22, room: 0.18, hall: 0.1, hp: 90, eq: [['peaking', 2600, -2, 0.8]], hit: true },
-    g_dg: { pack: 'g_dg', g: -9, pan: -0.72, pan2: 0.72, room: 0.14, hall: 0.05, hp: 85, eq: [['peaking', 400, -1, 1], ['highshelf', 4500, -3.5]], hit: true },
+    // The electric guitars were recorded straight from the pickup at the bridge, which bites: their overtones around 2.5 kHz are as loud as
+    // the note. eq is the amplifier and speaker they would be heard through; amp: where a lead rolls off in calm music, tone knob turned down.
+    g_eg: { pack: 'g_eg', g: -7, pan: 0.32, pan2: -0.32, room: 0.14, hall: 0.16, echo: 0.08, hp: 90, eq: [['peaking', 210, 2, 0.8], ['peaking', 1450, -3, 1], ['peaking', 2600, -8, 0.7], ['lowpass', 4600, null, 0.6]], amp: 1800, hit: true },
+    g_jg: { pack: 'g_jg', g: -7, pan: 0.22, room: 0.18, hall: 0.1, hp: 90, eq: [['peaking', 210, 1.5, 0.8], ['peaking', 2600, -6, 0.7], ['lowpass', 4000, null, 0.6]], amp: 1700, hit: true },
+    g_dg: { pack: 'g_dg', g: -9, pan: -0.72, pan2: 0.72, room: 0.14, hall: 0.05, hp: 85, eq: [['peaking', 160, 2, 0.8], ['peaking', 2800, -5, 0.7], ['lowpass', 4800, null, 0.7], ['lowpass', 6000, null, 0.6]], hit: true },
     g_nyl: { pack: 'g_nyl', g: -7, pan: -0.2, pan2: 0.25, room: 0.18, hall: 0.14, hp: 80, eq: [], hit: true },
     g_uke: { pack: 'g_uke', g: -7, pan: -0.26, pan2: 0.3, room: 0.16, hall: 0.08, hp: 180, eq: [], hit: true },
     g_hang: { pack: 'g_hang', g: -7, pan: 0.12, room: 0.2, hall: 0.35, echo: 0.06, hp: 90, eq: [], hit: true },
@@ -95,7 +97,7 @@
     g_kal: { pack: 'g_kal', g: -8, pan: 0.16, room: 0.15, hall: 0.22, echo: 0.1, hp: 150, eq: [], hit: true },
     rbass: { g: -9, pan: 0, room: 0, hall: 0, hp: 28, eq: [], rel: 0.07 },
     fmb: { g: -11, pan: 0, room: 0, hall: 0, hp: 30, eq: [], rel: 0.06 },
-    b808: { g: -8, pan: 0, room: 0, hall: 0, hp: 24, eq: [], rel: 0.09 },
+    b808: { g: -8, pan: 0, room: 0, hall: 0, hp: 24, eq: [['lowshelf', 50, -3], ['peaking', 120, 4, 0.8]], rel: 0.09 },
     logd: { g: -9, pan: 0, room: 0.05, hall: 0.03, hp: 28, eq: [], rel: 0.08 },
     reese: { g: -11, pan: 0, room: 0, hall: 0, hp: 30, eq: [['peaking', 300, -2, 1]], rel: 0.1 },
     dbass: { g: -11, pan: 0, room: 0.02, hall: 0, hp: 30, eq: [['peaking', 280, -2, 1]], rel: 0.05 },
@@ -536,7 +538,7 @@
         node.connect(f); node = f;
       }
       const sp = ctx.createChannelSplitter(2);
-      for (const f of TONE[song.engine === 4 ? 4 : 3].concat([['highshelf'].concat(song.tone || [2000, 2])])) { const b = N.filt(...f); node.connect(b); node = b; }
+      for (const f of TONE[song.engine === 4 ? 4 : 3].concat([['highshelf'].concat((song.tone || [2000, 2]).slice(0, 2))], song.tone && song.tone[2] ? [['lowshelf', 50, song.tone[2][0]], ['peaking', 3600, song.tone[2][1], 0.6], ['highshelf', 8000, song.tone[2][2]]].filter((f) => f[2]) : [])) { const b = N.filt(...f); node.connect(b); node = b; }
       node.connect(sp); sp.connect(merge, 0, ch); sp.connect(merge, 1, ch + 1);
     };
     const bus = N.gain(0.5);
@@ -591,6 +593,7 @@
       chain(N.filt('highpass', s.hp, null, 0.6));
       for (const [type, f, gain, q] of s.eq) chain(N.filt(type, f, gain, q));
       if (part === 'chords') chain(N.filt('peaking', 2400, -2.5, 0.7)); // space for the tune
+      if (s.amp && part === 'melody' && song.tone && song.tone[1] > 2.2) { chain(N.filt('lowpass', s.amp, null, 0.5)); chain(N.gain(1.1)); }
       if (band && song.drive && (part === 'drums' || part === 'bass')) { const k = 0.6 + 0.55 * song.drive, w = ctx.createWaveShaper(); w.curve = curve(k); w.oversample = '2x'; chain(N.gain(2)); chain(w); chain(N.gain(0.5 / (1 + 0.16 * song.drive))); }
       if (s.piano && song.pal.felt) { chain(N.filt('lowpass', part === 'melody' ? 2600 : 1700, null, 0.4)); chain(N.gain(1.35)); }
       if (name === 'tex') {

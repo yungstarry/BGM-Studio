@@ -3,12 +3,12 @@
    drawings and the controls are also used by the Effects tab of a song (fx-panel.js). */
 (function () {
   'use strict';
-  const MG = window.MG, M = MG.model, FX = MG.fx, desk = MG.desk, stage = MG.stage, now = MG.now, ui = MG.ui, { esc, $, $$ } = ui, { icon } = MG, { KINDS, FAMILIES, KNOBS } = FX, { facts } = MG.fxSong;
+  const MG = window.MG, M = MG.model, FX = MG.fx, desk = MG.desk, stage = MG.stage, now = MG.now, ui = MG.ui, { esc, $, $$ } = ui, { icon } = MG, { KINDS, FAMILIES, KNOBS, FORM, LOOPS, line: LINE } = FX, { facts } = MG.fxSong;
   const KEY = 'bgm.fx.v1', FIRST = 1;
   /** Headings within a long group: the effect each one starts at. */
-  const PARTS = { words: { wleft: 'Coming and going', wpop: 'Landing on the spot', wletters: 'Letters and words', wunder: 'Pens, light and paper' }, zoom: { zpunch: 'Punchy', zslow: 'Slow' }, steel: { mriser: 'Metal rising', mcable: 'Struck, bent and torn' } };
+  const PARTS = { words: { wleft: 'Coming and going', wpop: 'Landing on the spot', wletters: 'Letters and words', wunder: 'Pens, light and paper' }, zoom: { zpunch: 'Punchy', zslow: 'Slow' }, steel: { mriser: 'Metal rising', mcable: 'Struck, bent and torn' }, combo: { cboom: 'Hits', cwhoosh: 'Moves', cbuild: 'Builds', csignal: 'Textures' } };
   const SAY = {
-    boom: 'For titles, cuts and reveals', bass: 'Clean and tight, felt more than heard', whoosh: 'For transitions and fast moves', words: 'For text that moves: each one sounds the way the word goes', zoom: 'Punchy ones that land, slow ones that pull you in', riser: 'They build up to the moment that matters', steel: 'Risers, scrapes, cables, blades and heavy doors', grain: 'Sounds cut into splinters and put together anew', fall: 'For endings, fails and sudden silence', hit: 'Brass, strings and drums in one blow', glitch: 'Screens, errors and bad signals',
+    boom: 'For titles, cuts and reveals', bass: 'Clean and tight, felt more than heard', whoosh: 'For transitions and fast moves', words: 'For text that moves: each one sounds the way the word goes', zoom: 'Punchy ones that land, slow ones that pull you in', riser: 'They build up to the moment that matters', steel: 'Risers, scrapes, cables, blades and heavy doors', grain: 'Sounds cut into splinters and put together anew', combo: 'Grains together with bass, metal, glass, voices and fire', fall: 'For endings, fails and sudden silence', hit: 'Brass, strings and drums in one blow', glitch: 'Screens, errors and bad signals',
     ui: 'For buttons, menus and pop-ups', life: 'Things everyone recognizes', fun: 'Cartoon and comedy', game: 'Lasers, coins and other worlds', horror: 'Creaks, breath and bad news', nature: 'Weather and wildlife', room: 'What silence sounds like somewhere',
   };
 
@@ -28,14 +28,18 @@
   // ------------------------------------------------------------------ finding one by what it is called or what it is for
   const FILLER = new Set('a an the for and with of to in on my some sound sounds effect effects sfx fx noise please like video'.split(' '));
   // words that say how it should be, not what it is
-  const HOW = { big: { bass: 7, space: 7 }, huge: { bass: 8, space: 8 }, massive: { bass: 8, space: 8 }, heavy: { bass: 8 }, bassy: { bass: 8 }, small: { space: 3, bass: 3 }, dark: { tone: 2 }, bright: { tone: 8 }, dull: { tone: 2 }, dry: { space: 1 }, echo: { space: 9 }, distorted: { grit: 9 }, dirty: { grit: 8 }, clean: { grit: 2 }, low: { pitch: -5 }, high: { pitch: 5 }, hard: { punch: 8 }, punchy: { punch: 8 }, soft: { punch: 2, tone: 3 }, short: { n: 0.4 }, quick: { n: 0.4 }, long: { n: 2.2 }, slow: { n: 1.8 } };
+  const HOW = { big: { bass: 7, space: 7 }, huge: { bass: 8, space: 8 }, massive: { bass: 8, space: 8 }, heavy: { bass: 8 }, bassy: { bass: 8 }, small: { space: 3, bass: 3 }, dark: { tone: 2 }, bright: { tone: 8 }, dull: { tone: 2 }, dry: { space: 1 }, echo: { space: 9 }, distorted: { grit: 9 }, dirty: { grit: 8 }, clean: { grit: 2 }, low: { pitch: -5 }, high: { pitch: 5 }, hard: { punch: 8 }, punchy: { punch: 8 }, soft: { punch: 2, tone: 3 }, short: { n: 0.4 }, quick: { n: 0.4 }, long: { n: 2.2 }, slow: { n: 1.8 },
+    reversed: { back: 1 }, backwards: { back: 1 }, reverse: { back: 1 }, echoing: { echo: 6 }, repeating: { echo: 7 }, wobbly: { shake: 5 }, xsoftend: { way: 'softend' }, xstrongend: { way: 'strongend' }, xdead: { way: 'dead' }, xtail: { way: 'tail' }, xsoftstart: { way: 'softstart' }, xnohit: { way: 'nohit' } };
+  // two words that belong together: “soft end”
+  const END = '(end|ending|finish|landing|stop)', PHRASES = [[`(soft|softer|gentle|smooth|quiet|fading) ${END}`, 'xsoftend'], [`(hard|harder|strong|stronger|sharp|big) ${END}`, 'xstrongend'], [`(sudden|abrupt|dead|short) ${END}|stops dead|cut off`, 'xdead'], ['long (tail|ending|end|fade)|fade out|fades out', 'xtail'], ['(soft|softer|gentle|slow|smooth) (start|beginning)|fade in|fades in', 'xsoftstart'], ['(no|without|without a) hit', 'xnohit']].map(([a, b]) => [new RegExp(`\\b(?:${a})\\b`, 'g'), b]);
   const text = {};
   for (const f of FAMILIES) for (const k of f.kinds) { const x = KINDS[k], w = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' '); text[k] = { name: w(x.name), say: w(x.say), words: w(x.words), family: w(f.name) }; }
   const near = (list, w) => { const s = w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w; return list.some((x) => x === w || x === s) ? 1 : w.length > 2 && list.some((x) => x.startsWith(s) || (x.length > 3 && s.startsWith(x))) ? 0.7 : 0; };
   const hits = (k, w) => { const t = text[k]; return Math.max(near(t.name, w) * 5, near(t.words, w) * 3, near(t.family, w) * 2.5, near(t.say, w) * 1.5) + (k === w ? 0.5 : 0); }; // “glass” is first of all glass breaking
   /** {list: kinds, best first; said: the words that describe how it should be} */
   function find(q) {
-    const words = q.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter((w) => w && !FILLER.has(w)), all = FAMILIES.flatMap((f) => f.kinds);
+    let t = q.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); for (const [a, b] of PHRASES) t = t.replace(a, b);
+    const words = t.split(' ').filter((w) => w && !FILLER.has(w)), all = FAMILIES.flatMap((f) => f.kinds);
     const said = words.filter((w) => HOW[w] && words.some((v) => v !== w && !HOW[v] && all.some((k) => hits(k, v)))), what = words.filter((w) => !said.includes(w));
     const score = (k) => { const l = what.map((w) => hits(k, w)), all = l.reduce((a, b) => a + b, 0), n = l.every(Boolean) ? all : all / 10; return n && n + said.reduce((a, w) => a + hits(k, w) * 0.9, 0) * (l.every(Boolean) ? 1 : 0.1); }; // “slow zoom”: first the ones that are slow by nature
     const ranked = all.map((k, i) => [score(k), i, k]).filter((x) => x[0]).sort((a, b) => b[0] - a[0] || a[1] - b[1]), whole = ranked.some((x) => x[0] >= 1.5);
@@ -43,38 +47,121 @@
   }
 
   // ------------------------------------------------------------------ the controls of an effect
-  const signed = (v, d) => (v === d ? 'Normal' : (v > d ? '+' : '−') + Math.abs(v - d));
+  const signed = (v, d) => (v === d ? 'Normal' : (v > d ? '+' : '−') + Math.abs(v - d)), either = (less, more, d = 0, same = 'Normal') => (v) => (v === d ? same : `${v < d ? less : more} ${Math.abs(v - d)}`), hz = (v) => { const x = FX.flutter(v); return `${x < 9.5 ? x.toFixed(1) : Math.round(x)} a second`; };
   const DIAL = {
     bass: ['Bass', (v) => (v === 0 ? 'Off' : signed(v, 5))], punch: ['Punch', (v) => (v === 0 ? 'Off' : signed(v, 5))], tone: ['Tone', (v) => (v === 5 ? 'Normal' : v < 5 ? 'Darker ' + (5 - v) : 'Brighter ' + (v - 5))],
     pitch: ['Pitch', (v) => (v ? `${v > 0 ? '+' : '−'}${Math.abs(v)} ${Math.abs(v) === 1 ? 'semitone' : 'semitones'}` : 'Normal')], grit: ['Grit', (v) => (v === 0 ? 'Clean' : signed(v, 5))], space: ['Space', (v) => (v === 0 ? 'Dry' : signed(v, 5))],
+    start: ['Start', either('Softer', 'Sharper', 5)], swell: ['Swell before it', (v) => (v ? '+' + v : 'None')], hit: ['Hit', either('Softer', 'Harder', 5)], end: ['End', (v) => (v === 10 ? 'Stops dead' : either('Softer', 'Harder', 5)(v))], tail: ['Tail', (v) => (v ? '+' + v : 'Normal')],
+    bend: ['Pitch moves', either('Falls', 'Rises', 0, 'Stays')], open: ['Tone moves', either('Closes', 'Opens', 0, 'Stays')], side: ['Side to side', either('To the left', 'To the right', 0, 'Stays')], shake: ['Flutter', (v) => (v ? '+' + v : 'Off')], pace: ['Flutter speed', hz], echo: ['Echo', (v) => (v ? '+' + v : 'Off')], gap: ['Echo gap', (v) => `${FX.pause(v).toFixed(2)} s`],
   };
+  const SHAPE = ['start', 'swell', 'hit', 'end', 'tail'], MOTION = ['bend', 'open', 'side', 'shake', 'pace', 'echo', 'gap'], baseOf = (id) => (id in FORM ? FORM[id][0] : KNOBS[id]);
+  /** Where its key moment is: it starts with its hit, it leads up to one, or it goes there and on. */
+  const build = (k) => { const f = facts(k); return f.lead < 0.06 ? 'hit' : MG.fxSong.rises(k) || f.lead > 0.72 * f.sec ? 'rise' : 'mid'; };
+  /** Ready-made shapes. keys: what they set, or take back. */
+  const WAYS = [
+    { id: 'softend', name: 'Soft end', say: 'Fades away gently instead of landing hard', keys: ['hit', 'end'], p: (b) => (b === 'hit' ? { end: 0 } : { hit: 1, end: 1 }) },
+    { id: 'strongend', name: 'Strong end', say: 'Lands harder', keys: ['hit', 'end'], p: (b) => b !== 'hit' && { hit: 10, end: 7 } },
+    { id: 'dead', name: 'Stops dead', say: 'Nothing rings on', keys: ['hit', 'end'], p: () => ({ end: 10 }) },
+    { id: 'nohit', name: 'No hit', say: 'Only the way there', keys: ['hit', 'end'], p: (b) => b === 'mid' && { hit: 0 } },
+    { id: 'tail', name: 'Long tail', say: 'Rings on in a big room', keys: ['tail'], p: () => ({ tail: 6 }) },
+    { id: 'softstart', name: 'Soft start', say: 'Comes in gently', keys: ['start', 'swell'], p: () => ({ start: 0 }) },
+    { id: 'straight', name: 'Straight in', say: 'Without the way there', keys: ['start', 'swell'], p: (b) => b !== 'hit' && { start: 10 } },
+    { id: 'swell', name: 'Swells in', say: 'Its own echo leads up to it, backwards', keys: ['start', 'swell'], p: () => ({ swell: 6 }) },
+    { id: 'echo', name: 'Echoes', say: 'Repeats, and dies away', keys: ['echo', 'gap'], p: () => ({ echo: 6 }) },
+  ];
+  const wayOf = (id, k) => (KINDS[k].loop ? null : WAYS.find((w) => w.id === id).p(build(k)) || null), fits = (w, c) => { const p = wayOf(w.id, c.k); return !!p && w.keys.every((k) => (c.p[k] == null ? FORM[k][0] : c.p[k]) === (p[k] == null ? FORM[k][0] : p[k])); };
+  const edited = (c) => !!(c.n || Object.keys(c.p).length);
   const lenAt = (k, p) => { const [a, , b] = KINDS[k].sec; return Math.round(a * Math.pow(b / a, p / 100) * 100) / 100; }, lenTo = (k, n) => { const [a, , b] = KINDS[k].sec; return Math.round((Math.log(M.clamp(n, a, b) / a) / Math.log(b / a)) * 100); };
   const seconds = (n) => (n >= 60 ? M.fmt(n) : (n < 1 ? n.toFixed(2) : n.toFixed(1)) + ' s');
   let ids = 0;
-  /** Sliders for whatever shapes this kind. c: {k, n, p}. skip: controls that stand somewhere else. */
-  function dials(c, skip = []) {
-    const kind = KINDS[c.k], uid = 'fxd' + ++ids, row = (id, label, more) => `<div class="ctl" data-dial="${id}"><div class="ctl-h"><label for="${uid}${id}">${label}</label><span class="v"></span><button class="auto" title="Back to how it was made" hidden>Reset</button></div><input type="range" id="${uid}${id}" ${more}></div>`;
-    return kind.knobs.filter((k) => !skip.includes(k)).map((k) => row(k, DIAL[k][0], k === 'pitch' ? 'min="-12" max="12" step="1"' : 'min="0" max="10" step="1"')).join('') + (facts(c.k).long && !skip.includes('n') ? row('n', 'Length', 'min="0" max="100" step="1"') : '');
+  const tabOf = (k) => (KINDS[k].loop && S.tab === 'shape' ? 'sound' : S.tab);
+  /** Everything that can be changed about this kind, on three tabs. c: {k, n, p}. skip: controls that stand somewhere else. own: with a picture of its own to draw the volume on. */
+  function dials(c, skip = [], own = false) {
+    const kind = KINDS[c.k], uid = 'fxd' + ++ids, row = (id, label, more) => `<div class="ctl" data-dial="${id}"${id === 'pace' || id === 'gap' ? ' hidden' : ''}><div class="ctl-h"><label for="${uid}${id}">${label}</label><span class="v"></span><button class="auto" title="Back to how it was made" hidden>Reset</button></div><input type="range" id="${uid}${id}" ${more}></div>`;
+    const form = (list) => list.filter((k) => !kind.loop || LOOPS.includes(k)).map((k) => row(k, DIAL[k][0], `min="${FORM[k][1]}" max="${FORM[k][2]}" step="1"`)).join(''), pane = (id, html) => `<div class="fxp-k" data-in="${id}">${html}</div>`;
+    const tabs = [['sound', 'Sound'], ['shape', 'Shape'], ['motion', 'Motion']].filter(([id]) => id !== 'shape' || !kind.loop);
+    return `<div class="fxd"><button data-w="plain" title="Hear it as it was, without losing your changes">Hear the default</button><button data-w="reset">Back to default</button></div>
+      <div class="fxt" role="tablist" aria-label="What to change">${tabs.map(([id, name]) => `<button role="tab" data-tab="${id}">${name}<i></i></button>`).join('')}</div>`
+      + pane('sound', kind.knobs.filter((k) => !skip.includes(k)).map((k) => row(k, DIAL[k][0], k === 'pitch' ? 'min="-12" max="12" step="1"' : 'min="0" max="10" step="1"')).join('') + (facts(c.k).long && !skip.includes('n') ? row('n', 'Length', 'min="0" max="100" step="1"') : ''))
+      + (kind.loop ? '' : pane('shape', `<div class="fxy" role="group" aria-label="Ready-made shapes">${WAYS.filter((w) => wayOf(w.id, c.k)).map((w) => `<button data-way="${w.id}" title="${w.say}">${w.name}</button>`).join('')}</div>${own ? `<div class="fxl-b"><span class="fxl-w"></span>${LINES}</div>` : ''}<div class="ctl fxl-h"><div class="ctl-h"><span class="lab">Volume line</span><button class="auto" data-w="line" title="Back to how it was made" hidden>Reset</button></div><p>${M.TOUCH ? 'Drag' : 'Drag the dots or click'} in the picture: up is louder, down is quieter.</p></div>${form(SHAPE)}`))
+      + pane('motion', form(MOTION));
   }
-  function paintDials(box, c) {
+  function paintDials(box, c, x) {
+    const tab = tabOf(c.k), on = { sound: !!c.n || Object.keys(c.p).some((k) => k in KNOBS), shape: SHAPE.some((k) => c.p[k] != null) || !!c.p.line, motion: MOTION.some((k) => c.p[k] != null) };
+    $$('[data-tab]', box).forEach((b) => { b.setAttribute('aria-selected', b.dataset.tab === tab); b.classList.toggle('has', on[b.dataset.tab]); }); $$('[data-in]', box).forEach((d) => { d.hidden = d.dataset.in !== tab; }); box.classList.toggle('shaping', tab === 'shape');
+    const bar = $('.fxd', box); if (bar) bar.classList.toggle('on', edited(c) && (Object.keys(c.p).length > 0 || !bar.closest('.fxs')));
+    $$('[data-way]', box).forEach((b) => b.setAttribute('aria-pressed', fits(WAYS.find((w) => w.id === b.dataset.way), c)));
+    $$('[data-w=back]', box).forEach((b) => b.setAttribute('aria-pressed', !!c.p.back)); $$('[data-w=line]', box).forEach((b) => { b.hidden = !c.p.line; });
     $$('[data-dial]', box).forEach((d) => {
-      const id = d.dataset.dial, r = $('input', d), base = id === 'n' ? null : KNOBS[id], v = id === 'n' ? c.n : c.p[id] == null ? base : c.p[id], at = id === 'n' ? lenTo(c.k, v || KINDS[c.k].sec[1]) : v;
+      const id = d.dataset.dial; if (id === 'pace' || id === 'gap') d.hidden = !c.p[id === 'pace' ? 'shake' : 'echo'];
+      const r = $('input', d), base = id === 'n' ? null : baseOf(id), v = id === 'n' ? c.n : c.p[id] == null ? base : c.p[id], at = id === 'n' ? lenTo(c.k, v || KINDS[c.k].sec[1]) : v;
       if (!r.matches(':active')) r.value = at;
       r.style.setProperty('--p', ((r.value - r.min) / (r.max - r.min)) * 100 + '%');
       const say = id === 'n' ? (v ? seconds(v) : 'Auto') : DIAL[id][1](v); $('.v', d).textContent = say; r.setAttribute('aria-valuetext', say); $('.auto', d).hidden = v === base;
     });
+    paintLine(box, c, x);
   }
-  /** Listens to the sliders. get(): the effect; set(change, done): what was changed in it. */
-  function bindDials(box, get, set) {
-    const put = (d, v, done) => { const id = d.dataset.dial, c = get(); if (!c) return; if (id === 'n') set({ n: v }, done); else { const p = Object.assign({}, c.p); if (v == null || v === KNOBS[id]) delete p[id]; else p[id] = v; set({ p }, done); } paintDials(box, get()); };
+
+  // ---------------------------------------------------------------- the volume line: drawn over the picture of the sound
+  const LINES = '<div class="fxl" role="group" aria-label="Volume from moment to moment" hidden><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="z" d="M0 50H100"/><path class="n"/></svg><output hidden></output></div>';
+  /** Where in the picture the sound itself starts, lands and ends, in seconds. */
+  const frameOf = (c, x) => { const f = facts(c.k), sec = x ? x.sec : f.sec, own = (x && x.own) || [0, sec]; return { a: own[0], b: Math.max(own[1], own[0] + 0.02), lead: clampTo(x ? x.lead : f.lead, own), sec }; }, clampTo = (t, [a, b]) => M.clamp(t, a, b);
+  /** The points of the line; where nothing was drawn yet, five in a row to start with, one of them on the hit. */
+  function pointsOf(c, f) {
+    if (c.p.line) return LINE.read(c.p.line);
+    const { a, b, lead } = f, p = (lead - a) / (b - a), at = p > 0.14 && p < 0.86 ? [a, (a + lead) / 2, lead, (lead + b) / 2, b] : [0, 0.25, 0.5, 0.75, 1].map((q) => a + (b - a) * q);
+    return at.map((t) => [Math.round(LINE.place(t, a, lead, b)), 10]).filter(([u], i, l) => !i || u > l[i - 1][0]);
+  }
+  const loud = (y) => `${Math.round(LINE.gain(y) * 100)}%`;
+  function paintLine(box, c, x) {
+    const el = $('.fxl', box); if (!el) return; el.hidden = tabOf(c.k) !== 'shape' || !!KINDS[c.k].loop; if (x !== undefined) el.x = x; if (el.hidden) return;
+    const f = frameOf(c, el.x), l = pointsOf(c, f), X = (u) => (LINE.time(u, f.a, f.lead, f.b) / f.sec) * 100, Y = (y) => 93 - y * 4.3, dots = $$('button', el);
+    $('.n', el).setAttribute('d', `M${X(l[0][0]).toFixed(2)} ${Y(l[0][1])}` + l.slice(1).map(([u, y]) => `L${X(u).toFixed(2)} ${Y(y)}`).join('')); el.classList.toggle('on', !!c.p.line);
+    while (dots.length > l.length) dots.pop().remove(); while (dots.length < l.length) { const b = document.createElement('button'); b.setAttribute('role', 'slider'); b.setAttribute('aria-valuemin', 0); b.setAttribute('aria-valuemax', 20); el.append(b); dots.push(b); }
+    l.forEach(([u, y], i) => { const t = LINE.time(u, f.a, f.lead, f.b), b = dots[i]; b.style.left = X(u) + '%'; b.style.top = Y(y) + '%'; b.setAttribute('aria-label', `Volume at ${t.toFixed(2)} s`); b.setAttribute('aria-valuenow', y); b.setAttribute('aria-valuetext', loud(y)); });
+  }
+  /** Drag a dot, or press anywhere to put one there. Double-click takes it away. */
+  function bindLine(box, get, set) {
+    let d = null; const el = () => $('.fxl', box);
+    const put = (l, done) => { const c = get(), p = Object.assign({}, c.p); if (l.every((q) => q[1] === 10)) delete p.line; else p.line = LINE.write(l); set({ p }, done); paintDials(box, get()); };
+    box.addEventListener('pointerdown', (e) => {
+      const at = e.target.closest('.fxl'), c = get(); if (!at || !c || e.button) return;
+      const r = at.getBoundingClientRect(), f = frameOf(c, at.x), l = pointsOf(c, f).map((q) => q.slice()), dot = e.target.closest('button'); let i = dot ? $$('button', at).indexOf(dot) : -1; const place = () => { const t = M.clamp(((e.clientX - r.left) / r.width) * f.sec, f.a, f.b); return Math.round(LINE.place(t, f.a, f.lead, f.b)); };
+      d = { el: at, r, f, l, i, moved: false }; at.setPointerCapture(e.pointerId); e.preventDefault(); e.stopPropagation();
+      if (i < 0) { const u = place(), near = l.reduce((a, q, j) => (Math.abs(q[0] - u) < Math.abs(l[a][0] - u) ? j : a), 0); if (l.length >= 9 || Math.abs(l[near][0] - u) < 3) i = near; else { i = l.findIndex((q) => q[0] > u); if (i < 0) i = l.length - 1; l.splice(i, 0, [u, 10]); d.moved = true; } d.i = i; go(e); }
+      const b = $$('button', at)[d.i]; if (b) b.focus({ preventScroll: true });
+    });
+    function go(e) {
+      const { r, f, l, i } = d, q = l[i], y = M.clamp(Math.round((93 - ((e.clientY - r.top) / r.height) * 100) / 4.3), 0, 20); let u = q[0];
+      if (i && i < l.length - 1) u = M.clamp(Math.round(LINE.place(M.clamp(((e.clientX - r.left) / r.width) * f.sec, f.a, f.b), f.a, f.lead, f.b)), l[i - 1][0] + 1, l[i + 1][0] - 1);
+      if (u === q[0] && y === q[1]) return; l[i] = [u, y]; d.moved = true; put(l, false);
+      const o = $('output', d.el), t = LINE.time(u, f.a, f.lead, f.b); o.hidden = false; o.textContent = loud(y); o.style.left = M.clamp((t / f.sec) * 100, 9, 91) + '%'; o.style.top = 93 - y * 4.3 + '%'; o.classList.toggle('low', y > 13);
+    }
+    box.addEventListener('pointermove', (e) => { if (d) go(e); });
+    const up = (e) => { if (!d) return; const { l, moved } = d; $('output', d.el).hidden = true; d = null; if (moved) put(l, true); }; box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up);
+    const drop = (b) => { const c = get(), l = pointsOf(c, frameOf(c, el().x)), i = $$('button', el()).indexOf(b); if (i > 0 && i < l.length - 1) { l.splice(i, 1); put(l, true); } };
+    box.addEventListener('dblclick', (e) => { const b = e.target.closest('.fxl button'); if (b) { e.stopPropagation(); drop(b); } });
+    box.addEventListener('keydown', (e) => {
+      const b = e.target.closest('.fxl button'); if (!b || e.ctrlKey || e.metaKey || e.altKey) return; const way = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-3, 0], ArrowRight: [3, 0] }[e.key], out = e.key === 'Delete' || e.key === 'Backspace'; if (!way && !out) return;
+      e.preventDefault(); e.stopPropagation(); if (out) { drop(b); return; } const c = get(), l = pointsOf(c, frameOf(c, el().x)).map((q) => q.slice()), i = $$('button', el()).indexOf(b), q = l[i]; q[1] = M.clamp(q[1] + way[1], 0, 20); if (i && i < l.length - 1) q[0] = M.clamp(q[0] + way[0], l[i - 1][0] + 1, l[i + 1][0] - 1); put(l, true);
+    });
+  }
+  /** Listens to everything in `dials`. get(): the effect; set(change, done): what was changed in it. more: plain() plays the default, reset() goes back to it. */
+  function bindDials(box, get, set, more = {}) {
+    const put = (d, v, done) => { const id = d.dataset.dial, c = get(); if (!c) return; if (id === 'n') set({ n: v }, done); else { const p = Object.assign({}, c.p); if (v == null || v === baseOf(id)) delete p[id]; else p[id] = v; if (!p.shake) delete p.pace; if (!p.echo) delete p.gap; set({ p }, done); } paintDials(box, get()); };
     const on = (e, done) => { const d = e.target.closest('[data-dial]'); if (!d) return; const r = e.target; put(d, d.dataset.dial === 'n' ? lenAt(get().k, +r.value) : +r.value, done); };
     box.addEventListener('input', (e) => on(e, false)); box.addEventListener('change', (e) => on(e, true));
     box.addEventListener('click', (e) => { const b = e.target.closest('.auto'); if (b && b.closest('[data-dial]')) put(b.closest('[data-dial]'), null, true); });
+    box.addEventListener('click', (e) => {
+      const b = e.target.closest('button'), c = b && get(); if (!c) return; const w = b.dataset.w, p = Object.assign({}, c.p);
+      if (b.dataset.tab) { S.tab = b.dataset.tab; keep(); paintDials(box, c); if (more.tab) more.tab(); } else if (b.dataset.way) { const way = WAYS.find((x) => x.id === b.dataset.way), was = fits(way, c); way.keys.forEach((k) => delete p[k]); if (!was) Object.assign(p, wayOf(way.id, c.k)); set({ p }, true); paintDials(box, get()); } else if (w === 'back') { if (p.back) delete p.back; else p.back = 1; set({ p }, true); paintDials(box, get()); } else if (w === 'line') { delete p.line; set({ p }, true); paintDials(box, get()); } else if (w === 'plain') more.plain(); else if (w === 'reset') more.reset();
+    });
+    bindLine(box, get, set);
     box.addEventListener('dblclick', (e) => { const d = e.target.matches('input[type=range]') && e.target.closest('[data-dial]'); if (d) put(d, null, true); });
   }
 
   // ------------------------------------------------------------------ what is chosen, changed and saved
-  let S = { k: 'impact', made: {}, saved: [], phone: false, key: null, up: false, word: '' };
+  let S = { k: 'impact', made: {}, saved: [], phone: false, key: null, up: false, word: '', tab: 'shape' };
   const word = () => S.word || 'Your word';
   const keep = () => M.soon('effects', () => M.store.set(KEY, S));
   const okay = (c) => c && KINDS[c.k] && +c.s > 0;
@@ -83,13 +170,15 @@
     if (KINDS[was.k]) S.k = was.k;
     for (const k in was.made || {}) if (KINDS[k]) { const c = one({ k, ...was.made[k] }); S.made[k] = { s: c.s, n: c.n, p: c.p, t: (was.made[k].t || []).filter((x) => x > 0).slice(-8) }; }
     S.saved = (was.saved || []).filter(okay).map((c) => Object.assign(one(c), { r: Number.isInteger(c.r) ? c.r : null, m: !!c.m }));
-    S.phone = !!was.phone; S.up = !!was.up; S.word = String(was.word || '').slice(0, 24); S.key = was.key && Number.isInteger(was.key.r) ? was.key : null;
+    S.tab = ['sound', 'shape', 'motion'].includes(was.tab) ? was.tab : 'shape'; S.phone = !!was.phone; S.up = !!was.up; S.word = String(was.word || '').slice(0, 24); S.key = was.key && Number.isInteger(was.key.r) ? was.key : null;
   }
   /** An effect with every value in range. */
   const one = (c) => { const x = MG.fxSong.clean([Object.assign({}, c, { t: 0 })])[0]; return { k: x.k, s: x.s, n: c.n > 0 && facts(c.k).long ? M.clamp(+c.n, KINDS[c.k].sec[0], KINDS[c.k].sec[2]) : null, p: x.p }; };
   const madeOf = (k) => S.made[k] || { s: FIRST, n: null, p: {}, t: [] };
   /** The effect of this kind as it stands: its version, and what the controls were set to. */
   const current = (k) => { const m = madeOf(k), c = { k, s: m.s, n: m.n, p: m.p }; if (S.key && facts(k).keyed) { c.root = S.key.r; c.minor = S.key.m; } return c; };
+  /** This version of it with nothing changed. */
+  const asMade = (k) => Object.assign(current(k), { n: null, p: {} });
   const specOf = (c) => { const s = { k: c.k, s: c.s, n: c.n, p: c.p }; const r = c.root != null ? c.root : c.r; if (r != null) { s.root = r; s.minor = c.root != null ? c.minor : c.m; } return s; };
   function change(k, x) { const m = Object.assign({}, madeOf(k), x); delete S.made[k]; if (m.s !== FIRST || m.n || Object.keys(m.p).length || m.t.length > 1) S.made[k] = m; const all = Object.keys(S.made); if (all.length > 80) delete S.made[all[0]]; keep(); }
   const same = (a, b) => desk.keyOf(specOf(a)) === desk.keyOf(specOf(b));
@@ -98,11 +187,12 @@
   const fileOf = (c) => M.safeName(`${titleOf(c)} #${c.s}${Object.keys(c.p).length || c.n ? ' (edited)' : ''}`);
 
   // ------------------------------------------------------------------ the page
+  let plain = false; // the default is being heard, next to what was made of it
   let el, list, side, Q = { f: '', q: '' }, said = [], turn = 0, waitFor = '', shown = '';
   const NOTES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
   /** The song effects would be added to: the one in Create, or else the one that is loaded. */
   const songNow = () => MG.studio.track || now.track;
-  const pad = (c, i, own) => { const x = desk.peek(specOf(c)), k = KINDS[c.k], loop = k.loop; return `<div class="fx" data-k="${c.k}"${own ? ` data-own="${i}"` : ''}><button class="fx-b" aria-label="Play ${esc(k.name)}. ${esc(k.say)}">${wave(c.k, x)}<i class="fx-at"></i><b>${esc(k.name)}${own ? ` <em>#${c.s}</em>` : ''}</b><small>${esc(k.say.replace(/\. Loops$/, ''))}</small></button>${loop ? `<span class="fx-loop" title="It repeats without a seam">${icon('loop')}</span>` : ''}<button class="ib fx-d" data-dice tabindex="-1" aria-label="New version of ${esc(k.name)}" title="New version (V)">${icon('dice')}</button></div>`; };
+  const pad = (c, i, own) => { const x = desk.peek(specOf(c)), k = KINDS[c.k], loop = k.loop; return `<div class="fx" data-k="${c.k}"${own ? ` data-own="${i}"` : ''}><button class="fx-b" aria-label="Play ${esc(k.name)}. ${esc(k.say)}">${wave(c.k, x)}<i class="fx-at"></i><b>${esc(k.name)}${own ? ` <em>#${c.s}${edited(c) ? ', changed' : ''}</em>` : ''}</b><small>${esc(k.say.replace(/\. Loops$/, ''))}</small></button>${loop ? `<span class="fx-loop" title="It repeats without a seam">${icon('loop')}</span>` : ''}<button class="ib fx-d" data-dice tabindex="-1" aria-label="New version of ${esc(k.name)}" title="New version (V)">${icon('dice')}</button></div>`; };
   function drawList() {
     const f = Q.f, q = Q.q.trim(); said = [];
     $$('.fx-cats button', el).forEach((b) => b.setAttribute('aria-pressed', !q && b.dataset.f === f)); $('.fx-cats [data-f=saved] small', el).textContent = S.saved.length || '';
@@ -124,15 +214,16 @@
 
   /** The chosen effect with its controls. all: draw the panel anew, for another kind. */
   function drawSide(all) {
-    const c = current(S.k), kind = KINDS[c.k], x = desk.peek(specOf(c)), f = facts(c.k), song = songNow(), t = madeOf(c.k).t;
+    const c = plain ? asMade(S.k) : current(S.k), kind = KINDS[c.k], x = desk.peek(specOf(c)), f = facts(c.k), song = songNow(), t = madeOf(c.k).t;
     if (all || shown !== c.k) {
       shown = c.k;
       side.innerHTML = `<div class="fxp-h"><div><h2>${esc(kind.name)}</h2><p>${esc(kind.say)}</p></div><button class="ib" data-a="heart"></button><button class="ib fxp-up" data-a="up" aria-label="Controls" aria-expanded="false">${icon('edit')}</button></div>
         ${stage.html(kind, word())}
-        <button class="fxp-w" data-a="play" aria-label="Play"><span class="w0"></span><span class="w1"></span><i class="fx-at"></i></button>
-        <div class="fxp-r"><button class="playb" data-a="play" aria-label="Play"></button><button class="btn" data-a="new" title="The same effect, made differently (V)">${icon('dice')}New version</button><span class="fxp-t"></span></div>
-        <div class="fxp-b"><div class="fxp-v" role="group" aria-label="Versions you tried" hidden></div>
-          <div class="fxp-k">${dials(c)}</div>
+        <div class="fxp-w"><button data-a="play" aria-label="Play"><span class="w0"></span><span class="w1"></span><i class="fx-at"></i></button>${LINES}</div>
+        <div class="fxp-r"><button class="playb" data-a="play" aria-label="Play"></button><button class="btn" data-a="new" title="The same effect, made differently (V)">${icon('dice')}New version</button><button class="btn" data-w="back" aria-pressed="false" title="Play it backwards (R)">${icon('back')}Reverse</button></div>
+        <p class="fxp-t"></p>
+        <div class="fxp-b"><div class="fxp-q"><button class="btn" data-a="new">${icon('dice')}New version</button><button class="btn" data-w="back" aria-pressed="false">${icon('back')}Reverse</button></div><div class="fxp-v" role="group" aria-label="Versions you tried" hidden></div>
+          ${dials(c)}
           ${kind.move ? '<label class="ctl fxp-key"><span class="lab">Word shown</span><input class="field fxp-word" maxlength="24" placeholder="Your word" autocomplete="off" spellcheck="false"></label>' : ''}
           ${f.keyed ? '<label class="ctl fxp-key"><span class="lab">Key</span><select class="field"></select></label>' : ''}
           <label class="check"><input type="checkbox" class="fxp-ph"><i></i><span>Hear it on a phone speaker<small>Only for listening. Downloads stay full</small></span></label></div>
@@ -140,10 +231,10 @@
       side.classList.toggle('moves', !!kind.move); if (kind.move) $('.fxp-word', side).value = S.word;
     }
     for (const w of ['.w0', '.w1']) $(w, side).innerHTML = wave(c.k, x, 96);
-    $('.fxp-t', side).innerHTML = `<b>#${c.s}</b>${x ? ' ' + seconds(x.sec) : ''}${kind.loop ? ' · loops' : ''}`;
+    $('.fxp-t', side).innerHTML = `<b>#${c.s}</b>${x ? ' ' + seconds(x.sec) : ''}${kind.loop ? ' · loops' : ''}${plain || !edited(c) ? ' · default' : c.p.back ? ' · reversed' : ' · changed'}`;
     const h = $('[data-a=heart]', side), saved = savedAt(c) >= 0; h.innerHTML = icon(saved ? 'hearted' : 'heart'); h.setAttribute('aria-pressed', saved); h.setAttribute('aria-label', saved ? 'Remove from your saved effects' : 'Save this version'); h.title = saved ? 'Saved' : 'Save this version';
     const v = $('.fxp-v', side); v.hidden = t.length < 2; v.innerHTML = t.length < 2 ? '' : '<span>Tried</span>' + t.map((s) => `<button data-s="${s}" aria-pressed="${s === c.s}">#${s}</button>`).join('') + '<button class="x" data-a="clear" title="Forget the others and keep the one you’re on">Clear</button>';
-    paintDials(side, c);
+    paintDials(side, current(S.k), plain ? undefined : x || null); side.classList.toggle('plain', plain);
     const key = $('.fxp-key select', side);
     if (key) { const song2 = song && MG.T.NOTE_NAMES.indexOf(song.key), opt = (r, m, l) => `<option value="${r}${m ? 'm' : ''}"${S.key && S.key.r === r && S.key.m === m ? ' selected' : ''}>${l}</option>`; key.innerHTML = '<option value="">Any</option>' + (song2 >= 0 && song ? `<optgroup label="Like your song">${opt(song2, !!song.minor, song.keyName)}</optgroup>` : '') + `<optgroup label="Other keys">${NOTES.map((n, r) => opt(r, false, n + ' major') + opt(r, true, n + ' minor')).join('')}</optgroup>`; }
     $('.fxp-ph', side).checked = S.phone; $('[data-a=up]', side).setAttribute('aria-expanded', S.up); el.classList.toggle('up', S.up);
@@ -151,6 +242,7 @@
     state();
   }
   function state() {
+    if (plain && !desk.now() && !waitFor) { plain = false; drawSide(); return; }
     const p = desk.now(), mine = p && p.key === 'page', b = $('.fxp-r .playb', side); if (!b) return;
     const wait = waitFor === S.k, html = wait ? '<span class="spin"></span>' : icon(mine ? 'stop' : 'play'), say = mine ? 'stop' : wait ? 'wait' : 'play';
     if (b.dataset.say !== say) { b.dataset.say = say; b.innerHTML = html; b.setAttribute('aria-label', mine ? 'Stop' : 'Play'); }
@@ -166,18 +258,18 @@
   }
 
   /** Makes the chosen effect if need be, and plays it. */
-  async function hear(k = S.k) {
-    const other = k !== S.k, me = ++turn; now.player.unlock();
+  async function hear(k = S.k, asIs = false) {
+    const other = k !== S.k, me = ++turn, was = plain; now.player.unlock(); plain = asIs;
     S.k = k; keep();
     if (now.player.playing) now.player.pause();
-    const spec = specOf(current(k)); waitFor = desk.peek(spec) ? '' : k;
-    if (other) drawSide(true); state();
+    const spec = specOf(asIs ? asMade(k) : current(k)); waitFor = k;
+    if (other) drawSide(true); else if (was !== asIs) drawSide(); state();
     try {
       const x = await desk.get(spec); if (me !== turn) return;
-      waitFor = ''; if (x) { desk.play(x, { phone: S.phone, key: 'page' }); repad(k); drawSide(); }
+      if (x) desk.play(x, { phone: S.phone, key: 'page' }); waitFor = ''; if (x) { if (!asIs) repad(k); drawSide(); }
     } catch (e) { if (me !== turn) return; waitFor = ''; state(); console.error(e); ui.toast(navigator.onLine === false ? 'You’re offline, and the recordings for this effect aren’t on this device yet.' : 'That effect could not be made. Check your connection and try again.'); }
   }
-  const quiet = () => { turn++; waitFor = ''; desk.stop(); state(); };
+  const quiet = () => { turn++; waitFor = ''; plain = false; desk.stop(); state(); };
   const press = (k) => { const p = desk.now(); if (k === S.k && ((p && p.key === 'page') || waitFor === k)) quiet(); else hear(k); };
   function fresh(k = S.k) {
     const m = madeOf(k), s = 1 + Math.floor(Math.random() * 46654), t = (m.t.length ? m.t : [m.s]).filter((x) => x !== s).concat(s).slice(-8);
@@ -190,10 +282,15 @@
   }
   /** What the search words ask for, on the pad that was pressed: only where nothing was set by hand. */
   function asked(k) {
-    const how = Object.assign({}, ...said.filter((w) => !hits(k, w)).map((w) => HOW[w])); if (!Object.keys(how).length || S.made[k]) return; // what it is anyway needs no setting
+    const how = Object.assign({}, ...said.filter((w) => !hits(k, w)).map((w) => (HOW[w].way ? wayOf(HOW[w].way, k) || {} : HOW[w]))); if (!Object.keys(how).length || edited(current(k))) return; // what it is anyway needs no setting
     const kind = KINDS[k], p = {}; let n = null;
-    for (const id in how) if (id === 'n') { if (facts(k).long) n = M.clamp(kind.sec[1] * how.n, kind.sec[0], kind.sec[2]); } else if (kind.knobs.includes(id)) p[id] = how[id];
+    for (const id in how) if (id === 'n') { if (facts(k).long) n = M.clamp(kind.sec[1] * how.n, kind.sec[0], kind.sec[2]); } else if (kind.knobs.includes(id) || (id in FORM && (!kind.loop || LOOPS.includes(id)))) p[id] = how[id];
     if (n || Object.keys(p).length) change(k, { n, p });
+  }
+  /** Everything as it was made. The version stays. */
+  function reset() {
+    const k = S.k, { n, p } = madeOf(k); change(k, { n: null, p: {} }); drawSide(); hear();
+    ui.toast('Back to the default', { act: { label: 'Undo', fn: () => { change(k, { n, p }); if (S.k === k) { drawSide(); hear(); } } } });
   }
   function save() {
     const c = current(S.k), i = savedAt(c);
@@ -274,7 +371,7 @@
       e.preventDefault(); e.stopPropagation(); if (to) { to.focus({ preventScroll: true }); to.scrollIntoView({ block: 'nearest' }); }
     });
     let late = 0;
-    bindDials(side, () => current(S.k), (x, done) => { change(S.k, x); clearTimeout(late); if (done) { drawSide(); hear(); } else late = setTimeout(() => desk.get(specOf(current(S.k)), { soon: true }).catch(() => {}), 160); }); // while the slider moves, it is already being made
+    bindDials(side, () => current(S.k), (x, done) => { change(S.k, x); clearTimeout(late); if (done) { drawSide(); hear(); } else late = setTimeout(() => desk.get(specOf(current(S.k)), { soon: true }).catch(() => {}), 160); }, { plain: () => (plain ? quiet() : hear(S.k, true)), reset }); // while the slider moves, it is already being made
     side.addEventListener('input', (e) => { if (!e.target.matches('.fxp-word')) return; S.word = e.target.value.trimStart().slice(0, 24); keep(); const m = $('.fxp-m', side); if (m) m.outerHTML = stage.html(KINDS[S.k], word()); });
     side.addEventListener('change', (e) => {
       if (e.target.matches('.fxp-ph')) { S.phone = e.target.checked; keep(); hear(); } else if (e.target.matches('.fxp-key select')) { const v = e.target.value; S.key = v ? { r: parseInt(v, 10), m: v.endsWith('m') } : null; keep(); hear(); }
@@ -293,6 +390,7 @@
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
     if (e.code === 'Space') { const p = e.target.closest('.fx'); if (p) asked(p.dataset.k); press(p ? p.dataset.k : S.k); return true; }
     if (k === 'v') { fresh(); return true; }
+    if (k === 'r') { const p = Object.assign({}, madeOf(S.k).p); if (p.back) delete p.back; else p.back = 1; change(S.k, { p }); drawSide(); hear(); return true; }
     if (k === 's') { save(); return true; }
     if (k === '/') { $('#fxq', el).focus(); return true; }
     return false;

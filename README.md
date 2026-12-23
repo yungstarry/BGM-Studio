@@ -28,10 +28,12 @@ Works on laptop, tablet and phone, and keeps working offline once loaded.
 - *Calmer, Bigger, Slower, Faster, Darker, Brighter, Another style, New tune:* each one makes a new version, and you can switch between all versions to compare
 
 **Effects: sound effects on their own**
-- 253 effects in 18 groups: booms, sub bass, whooshes, words, zooms, risers, metal, granular, drops, trailer hits, glitches, UI pops and clicks, everyday sounds, comedy, games, horror, nature and rooms
+- 274 effects in 19 groups: booms, sub bass, whooshes, words, zooms, risers, metal, granular, granular combo (grains together with booms, whooshes, choirs and more), drops, trailer hits, glitches, UI pops and clicks, everyday sounds, comedy, games, horror, nature and rooms
 - **Words:** 34 sounds for text that moves on screen: from the left, right, above or below, from anywhere, letter by letter, typed, stamped, underlined, torn off and more. A small preview shows a word moving in time with the sound, and you can type your own word
 - **Zooms:** punchy ones and slow ones, with the same kind of preview
-- **New version** makes the same effect again, differently. Shape it with Bass, Punch, Tone, Pitch, Grit, Space and Length
+- **New version** makes the same effect again, differently. **Reverse** (R) plays it backwards
+- Three tabs change how it sounds. **Sound:** bass, punch, tone, pitch, grit, space, length. **Shape:** ready-made ones like Soft end, Strong end, Stops dead and Long tail, a slider each for the start, the hit, the end and the tail, and a volume line to draw on the picture. **Motion:** pitch, tone and side-to-side moves, flutter, echo
+- The default is always there: **Hear the default** plays it next to yours, **Back to default** returns to it
 - The orange core in every picture is the bass. **Hear it on a phone speaker** tells you what is left of it on a small speaker
 - Every version you try is listed under *Tried*. **Clear** empties that list
 - Save the versions you like, download them as WAV or 24-bit / 48 kHz WAV, or add them to your song
@@ -151,10 +153,12 @@ A track starts playing while the rest of it is still being recorded, so it usual
 | `js/sampler.js`, `samples/*.js` | The recorded instruments (MP3 inside JavaScript, so they load even from disk). Each pack loads only when a track needs it |
 | `js/cine-synth.js` | Synthesizers and drum machines |
 | `js/cine-render.js` | Records the parts: placement, room and hall, sidechain pump, tape effects, tone (compared with the average of 772 number-one singles, Pestana et al. 2013), loudness (-16 LUFS for scores, -14 for band music) |
+| `js/tone.js` | A small tone correction for each style, written by measuring finished songs of all of them |
 | `js/tape.js`, `js/player.js` | Record a track in pieces while it plays, and keep its five parts in sync |
 | `js/audio-out.js` | WAV files |
 | **Sound effects** | |
-| `js/fx-synth.js`, `js/fx-kinds.js`, `js/fx-more.js` | The workshop (oscillators, noise, filters, saturation, rooms) and the recipe of each effect. `fx-more.js` has the words, zooms, metal and granular ones |
+| `js/fx-synth.js`, `js/fx-kinds.js`, `js/fx-more.js`, `js/fx-combo.js` | The workshop (oscillators, noise, filters, saturation, rooms) and the recipe of each effect. `fx-more.js` has the words, zooms, metal and granular ones, `fx-combo.js` the granular combos |
+| `js/fx-shape.js` | What can be done to any effect once it is made: start, hit, end, tail, volume line, reverse, moves, echo. An effect with none of it set is left exactly as it was |
 | `js/fx-desk.js` | Makes effects in the background and keeps the last ones ready |
 | `js/fx-song.js` | Effects on a song: tuning, placing, mixing, moving along when the song changes, suggestions |
 | `js/fx-looks.js` | The picture and length of the first version of every effect (written by a tool) |

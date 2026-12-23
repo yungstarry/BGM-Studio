@@ -922,7 +922,7 @@
     const engine = MG.engineFor(s.style, s.flavor), write = (x) => (engine === 4 ? MG.composeBand(x) : MG.composeCine(Object.assign({}, x, { engine: 3 })));
     let song;
     if (MG.FORM.readCurve(s.curve)) { const marks = new MG.Marks(); write(Object.assign({}, s, { curve: null, marks })); marks.again = true; song = write(Object.assign({}, s, { marks })); song.settings = s; } else song = write(s);
-    if (!(s.engine < 5)) song.tone = TONE[engine][engine === 4 ? song.style.band.kind : MG.CINE.conceptOf(song.style).kind] || null;
+    if (!(s.engine < 5)) { const k = TONE[engine][engine === 4 ? song.style.band.kind : MG.CINE.conceptOf(song.style).kind], own = MG.TONES[s.style + ':' + s.flavor]; song.tone = k ? (own ? k.concat([own]) : k) : null; } // (tone.js)
     return song;
   };
   MG.OFFSET = OFFSET;

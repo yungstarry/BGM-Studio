@@ -33,7 +33,7 @@
 
   /** Expected loudness of every tenth of a second, read from the score. How loud a note of each group comes out (dB) was measured
       on 44 finished recordings, for scores and for band music; the result is within about 1 dB of the real thing. */
-  const HEARD = { 3: [-21.6, -23.4, -28.5, -24.5, -26.6], 4: [-22.1, -23.1, -27.8, -21.1, -29] }, TRUST = 80, BIAS = { 3: 0.1, 4: 0.1 };
+  const HEARD = { 3: [-21.6, -23.4, -28.5, -24.5, -26.6], 4: [-23.1, -24.6, -27.9, -21.5, -29.1] }, TRUST = 80, BIAS = { 3: 0.1, 4: 0.1 };
   function outline(song) {
     const n = Math.max(4, Math.floor(song.duration * 10)), p = new Float64Array(n).fill(1e-9), lv = HEARD[song.engine].map((x) => Math.pow(10, x / 10));
     for (const e of song.events) {

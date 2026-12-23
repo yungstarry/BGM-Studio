@@ -260,14 +260,16 @@
   /** Where a recipe puts its layers. low: the deep tone; top: everything above it; wet: what the room hears; held: in a sound that
       repeats, whatever has to go round exactly (single events, steady tones), while the noise in `top` blends into itself. */
   class Stage {
-    constructor(k, r, S) { Object.assign(this, { k, r, S, low: new Reel(1), top: new Reel(2), wet: new Reel(2), held: new Reel(2), heldWet: new Reel(2), at: 0, lead: 0, floor: 0, hall: null, end: 0, cut: false, beats: [] }); }
+    constructor(k, r, S) { Object.assign(this, { k, r, S, log: null, low: new Reel(1), top: new Reel(2), wet: new Reel(2), held: new Reel(2), heldWet: new Reel(2), at: 0, lead: 0, floor: 0, hall: null, end: 0, cut: false, beats: [] }); }
     /** Something happens on the screen here (a letter lands, a step of a zoom). For the preview on the Effects page. */
     beat(at, pan = 0) { this.beats.push([Math.round((this.at + at) * 1000) / 1000, Math.round(pan * 100) / 100]); }
+    /** Lays a layer down, or, while there is a log, only notes it, so that each can still be changed (fx-shape.js). */
+    lay(to, c, x, at, g) { if (this.log) this.log.push([to, c, Float32Array.from(x), at, g]); else to.add(c, x, at, g); }
     /** The deep tone. Obeys the Bass control. */
-    bass(x, at = 0, g = 1) { this.low.add(0, x, this.at + at, g * this.k.bass); }
+    bass(x, at = 0, g = 1) { this.lay(this.low, 0, x, this.at + at, g * this.k.bass); }
     put(x, at = 0, g = 1, { pan = 0, wet = 0, held = false } = {}) {
       const two = Array.isArray(x), a = ((clamp(pan, -1, 1) + 1) * Math.PI) / 4, to = held ? this.held : this.top;
-      [Math.cos(a) * Math.SQRT2, Math.sin(a) * Math.SQRT2].forEach((p, c) => { const d = two ? x[c] : x; to.add(c, d, this.at + at, g * p); if (wet && this.k.space) (held ? this.heldWet : this.wet).add(c, d, this.at + at, g * p * wet); });
+      [Math.cos(a) * Math.SQRT2, Math.sin(a) * Math.SQRT2].forEach((p, c) => { const d = two ? x[c] : x; this.lay(to, c, d, this.at + at, g * p); if (wet && this.k.space) this.lay(held ? this.heldWet : this.wet, c, d, this.at + at, g * p * wet); });
     }
     /** What makes a hit sharp. Obeys the Punch control. */
     snap(x, at = 0, g = 1, o) { if (this.k.punch) this.put(x, at, g * this.k.punch, o); }
@@ -321,8 +323,8 @@
   }
 
   // ------------------------------------------------------------------ finishing
-  /** Sums everything, sets its level and rounds off the peaks. */
-  function finish(o, kind) {
+  /** Sums everything, sets its level and rounds off the peaks. form: how it is shaped (fx-shape.js), or null. */
+  function finish(o, kind, form) {
     const { k } = o, loop = !!kind.loop, sec = k.sec, room = o.hall;
     if (room && k.space) for (const [from, to] of [[o.wet, o.top], [o.heldWet, o.held]]) {
       if (!from.n) continue;
@@ -339,17 +341,22 @@
       if (kind.top) { const g = db(kind.top); top.forEach((d) => { for (let i = 0; i < d.length; i++) d[i] *= g; }); }
       tilt(top, k.tone * 8); if (o.held.n) tilt(o.held.ch, k.tone * 8);
     }
-    let n = Math.max(o.low.n, o.top.n, o.held.n, 1), out = pair((c) => { const d = new Float32Array(n), l = o.low.ch[0], t = top[c]; for (let i = 0; i < o.low.n; i++) d[i] = l[i]; if (!loop) { for (let i = 0; i < o.top.n; i++) d[i] += t[i]; for (let i = 0; i < o.held.n; i++) d[i] += o.held.ch[c][i]; } return d; });
+    let n = Math.max(o.low.n, o.top.n, o.held.n, 1), z = null, out = pair((c) => { const d = new Float32Array(n), l = o.low.ch[0], t = top[c]; for (let i = 0; i < o.low.n; i++) d[i] = l[i]; if (!loop) { for (let i = 0; i < o.top.n; i++) d[i] += t[i]; for (let i = 0; i < o.held.n; i++) d[i] += o.held.ch[c][i]; } return d; });
     if (loop) { // noise: the end blends into the start; single events and steady tones: what runs over the end goes on at the start
       const m = N(sec), xf = Math.max(0, Math.min(o.top.n - m, Math.floor(m / 2)));
       out = pair((c) => {
         const d = new Float32Array(m), t = top[c], h = o.held.ch[c], l = o.low.ch[0];
         for (let i = 0; i < Math.min(m, o.top.n); i++) d[i] = i < xf ? t[i] * Math.sin((i / xf) * (Math.PI / 2)) + t[m + i] * Math.cos((i / xf) * (Math.PI / 2)) : t[i];
         for (let i = 0; i < o.held.n; i++) d[i % m] += h[i];
-        for (let i = 0; i < o.low.n; i++) d[i % m] += l[i];
+        if (!form) for (let i = 0; i < o.low.n; i++) d[i % m] += l[i];
         return d;
       });
       n = m;
+    }
+    if (form) {
+      const low = loop ? new Float32Array(n) : o.low.ch[0].subarray(0, o.low.n); if (loop) for (let i = 0; i < o.low.n; i++) low[i % n] += o.low.ch[0][i];
+      z = MG.fx.shape({ low, top: loop ? out : pair((c) => { const d = new Float32Array(Math.max(o.top.n, o.held.n)); for (let i = 0; i < o.top.n; i++) d[i] = top[c][i]; for (let i = 0; i < o.held.n; i++) d[i] += o.held.ch[c][i]; return d; }), lead: o.lead, beats: o.beats, sec, end: o.end, cut: o.cut, loop }, form);
+      n = z.low.length; out = z.top; out.forEach((d) => { for (let i = 0; i < n; i++) d[i] += z.low[i]; });
     }
     // level: hits go as loud as they can, the rest to a loudness that sits well next to them
     const pk = peak(out) || 1, K = MG.audio.kernel;
@@ -360,10 +367,12 @@
     out.forEach((d) => { for (let i = 0; i < n; i++) { const x = (d[i] * g) / CEIL, a = Math.abs(x); d[i] = CEIL * (a <= knee ? x : Math.sign(x) * (knee + (1 - knee) * Math.tanh((a - knee) / (1 - knee)))); } });
     if (!loop) { // ends where nothing is left to hear
       const th = peak(out) * 0.0009; let e = n - 1; while (e > 0 && Math.abs(out[0][e]) < th && Math.abs(out[1][e]) < th) e--;
-      n = Math.min(n, Math.max(e + N(0.02), o.end ? N(o.end) : 0, 256)); if (o.end) n = Math.min(n, Math.max(N(o.end), 256));
-      out = out.map((d) => d.slice(0, n)); const f = Math.min(N(0.2), Math.floor(n * 0.15)); if (!o.cut) out.forEach((d) => { for (let i = 0; i < f; i++) d[n - 1 - i] *= Math.sin(((i / f) * Math.PI) / 2); }); else out.forEach((d) => { for (let i = 0; i < 90; i++) d[n - 1 - i] *= i / 90; });
+      const end = z ? 0 : o.end; n = Math.min(n, Math.max(e + N(0.02), end ? N(end) : 0, 256)); if (end) n = Math.min(n, Math.max(N(end), 256));
+      out = out.map((d) => d.slice(0, n)); const f = Math.min(N(0.2), Math.floor(n * 0.15)); if (!(z || o).cut) out.forEach((d) => { for (let i = 0; i < f; i++) d[n - 1 - i] *= Math.sin(((i / f) * Math.PI) / 2); }); else out.forEach((d) => { for (let i = 0; i < 90; i++) d[n - 1 - i] *= i / 90; });
     }
-    return { L: out[0], R: out[1], n, sec: n / SR, lead: Math.min(o.lead, n / SR), loop, beats: o.beats, long: k.sec };
+    const x = { L: out[0], R: out[1], n, sec: n / SR, lead: Math.min((z || o).lead, n / SR), loop, beats: (z || o).beats, long: z ? z.sec : k.sec };
+    if (z && z.own) x.own = z.own.map((t) => Math.min(t, x.sec));
+    return x;
   }
 
   // ------------------------------------------------------------------ the recordings that some effects are layered with
@@ -383,9 +392,11 @@
   const KINDS = {}, FAMILIES = [];
   /** spec: {k: kind, s: seed, n: seconds (or null), p: {controls that are not in the middle}, root, minor}. Returns {L, R, n, sec, lead, loop}. */
   function render(spec) {
-    const kind = KINDS[spec.k], r = new RNG(spec.s, 'fx/' + spec.k), k = controls(kind, spec, r), o = new Stage(k, r, S);
+    const kind = KINDS[spec.k], r = new RNG(spec.s, 'fx/' + spec.k), k = controls(kind, spec, r), o = new Stage(k, r, S), form = MG.fx.tidy(spec.p, kind.loop), any = Object.keys(form).length > 0;
+    if (form.hit != null) o.log = [];
     kind.make(o, k, r);
-    return finish(o, kind);
+    if (o.log) MG.fx.land(o, kind, form.hit);
+    return finish(o, kind, any ? form : null);
   }
   /** How strong the lows, the middle and the highs are, in `cols` columns: three lists from 0 to 1. For drawing. */
   function look(x, cols) {
@@ -402,7 +413,7 @@
   MG.fx = {
     SR, KINDS, FAMILIES, KNOBS, pack, ready, render, look, keep,
     /** for the recipes */
-    kit: { SR, TAU, clamp, mix, db, N, smooth, mtof, make, pair, each, by, sum, hiss, pink, white, wander, filter, steep, tilt, peak, push, crush, tone, sub, saws, sine, ring, body, plate, puff, rush, bubble, play, stretch, thump, debris },
+    kit: { SR, TAU, clamp, mix, db, N, smooth, mtof, make, pair, each, by, sum, hiss, pink, white, wander, filter, steep, tilt, peak, push, crush, tone, sub, saws, sine, ring, body, plate, puff, rush, bubble, play, stretch, hall, echo, thump, debris },
   };
   }
   window.MG.fxCode = [workshop];

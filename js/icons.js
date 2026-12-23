@@ -49,6 +49,7 @@
     collection: '<path d="M4.5 9h15v10.5h-15zM6.5 6.2h11M8.5 3.5h7"/>',
     rename: '<path d="M4.5 19.5l.8-4L15.8 5l3.2 3.2L8.5 18.7z"/>',
     sort: '<path d="M7 5v14M3.8 15.8L7 19l3.2-3.2M13 7h7.5M13 12h5.5M13 17h3.5"/>',
+    back: '<path d="M11.5 6.5L5 12l6.5 5.5zM19.5 6.5L13 12l6.5 5.5z"/>',
     undo: '<path d="M8 5L4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11H9"/>',
     file: '<path d="M6 3.5h8l4.5 4.5v12.5H6zM13.5 4v4.5H18"/>',
     scissors: '<circle cx="6.5" cy="7" r="2.5"/><circle cx="6.5" cy="17" r="2.5"/><path d="M8.7 8.3L20 16.5M8.7 15.7L20 7.5"/>',

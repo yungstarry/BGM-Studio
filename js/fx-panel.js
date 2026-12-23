@@ -48,22 +48,25 @@
       const x = list[sel], is = x ? 'one/' + x.k : 'all';
       if (is !== shown || !c.side.firstChild) {
         shown = is;
-        c.side.innerHTML = x ? `<div class="en-h"><h2>${esc(KINDS[x.k].name)}</h2><button class="ib" data-f="done" aria-label="Done" title="Done (Esc)">${icon('close')}</button></div>
-            <div class="fxs-r"><button class="ib" data-f="hear" aria-label="Play it on its own" title="Play it on its own">${icon('play')}</button><button class="ib" data-f="new" aria-label="New version" title="New version (V)">${icon('dice')}</button><button class="ib" data-f="swap" aria-label="Another effect" title="Another effect instead">${icon('turn')}</button><button class="ib" data-f="copy" aria-label="Put it on the song once more" title="Put it on the song once more">${icon('plus')}</button><button class="ib" data-f="out" aria-label="Remove" title="Remove (Delete)">${icon('trash')}</button></div>
-            <div class="fxs"><p class="fxs-t"></p><div class="ctl" data-lv><div class="ctl-h"><label for="fxlv">Level</label><span class="v"></span></div><input type="range" id="fxlv" min="0" max="120" step="5"></div>${E.dials(x, KINDS[x.k].loop ? ['n'] : [])}</div>`
+        c.side.classList.toggle('one', !!x);
+        c.side.innerHTML = x ? `<div class="fxs-l"><div class="en-h"><h2>${esc(KINDS[x.k].name)}</h2><button class="ib" data-f="done" aria-label="Done" title="Done (Esc)">${icon('close')}</button></div>
+            <div class="fxs-r"><button class="ib" data-f="hear" aria-label="Play it on its own" title="Play it on its own">${icon('play')}</button><button class="ib" data-f="new" aria-label="New version" title="New version (V)">${icon('dice')}</button><button class="ib" data-f="swap" aria-label="Another effect" title="Another effect instead">${icon('turn')}</button><button class="ib" data-w="back" aria-label="Reverse" aria-pressed="false" title="Play it backwards">${icon('back')}</button><button class="ib" data-f="copy" aria-label="Put it on the song once more" title="Put it on the song once more">${icon('plus')}</button><button class="ib" data-f="out" aria-label="Remove" title="Remove (Delete)">${icon('trash')}</button></div>
+            <p class="fxs-t"></p><div class="ctl" data-lv><div class="ctl-h"><label for="fxlv">Level</label><span class="v"></span></div><input type="range" id="fxlv" min="0" max="120" step="5"></div></div>
+            <div class="fxs">${E.dials(x, KINDS[x.k].loop ? ['n'] : [], true)}</div>`
           : `<div class="en-h"><h2>Effects</h2></div><p>Hits, risers and whooshes on top of your song, in its key.</p><div class="fxs-b"><button class="btn main" data-f="add">${icon('plus')}Add an effect</button><button class="btn" data-f="auto" aria-haspopup="menu">${icon('dice')}Add them for me</button><button class="btn" data-f="version" aria-haspopup="menu" title="The song as it is now stays under Versions">${icon('collection')}New version</button><button class="btn quiet" data-f="none">${icon('trash')}Take them all out</button></div>`;
       }
       if (!x) { $('[data-f=none]', c.side).hidden = $('[data-f=version]', c.side).hidden = !list.length; $('.en-h h2', c.side).textContent = list.length ? `${list.length} ${list.length === 1 ? 'effect' : 'effects'}` : 'Effects'; return; }
       const r = $('#fxlv', c.side); if (!r.matches(':active')) r.value = x.g; r.style.setProperty('--p', (r.value / 120) * 100 + '%'); $('[data-lv] .v', c.side).textContent = r.value + '%';
       const s = c.secs.find((q) => x.t >= q.start - 0.06 && x.t < q.end - 0.06), first = s && Math.abs(x.t - s.start) < 0.06;
       $('.fxs-t', c.side).innerHTML = `Lands at <b>${time(x.t)}</b>${s ? (first ? ', where the ' : ', in the ') + esc(s.name.toLowerCase()) + (first ? ' starts' : '') : ''}`;
-      E.paintDials(c.side, x);
+      const o = runs[sel], made = o && o.c === x ? o.x || null : undefined, w = $('.fxl-w', c.side); if (w && made !== undefined) w.innerHTML = E.wave(x.k, made, 60);
+      E.paintDials(c.side, x, made);
     }
     const choose = (i) => { if (i === sel) return; sel = i; $$('.fc', row).forEach((b, j) => { b.classList.toggle('on', j === i); b.setAttribute('aria-pressed', j === i); b.tabIndex = j === Math.max(0, i) ? 0 : -1; }); paintSide(); };
     /** Plays one effect by itself; while the song plays, it is heard there. */
-    function hear(i, always) {
+    function hear(i, always, asMade) {
       const o = runs[i]; if (!o || (player.playing && !always)) return;
-      player.unlock(); const spec = F.specOf(list[i], c.song); hear.last = spec;
+      player.unlock(); const spec = F.specOf(asMade ? Object.assign({}, list[i], { p: {} }) : list[i], c.song); hear.last = spec;
       if (player.playing) player.pause();
       desk.get(spec).then((x) => { if (x && hear.last === spec) desk.play(x, { gain: Math.min(1, Math.pow(list[i] ? list[i].g / 100 : 1, 2)), key: 'clip' }); }).catch((e) => { console.error(e); ui.toast('That effect could not be made. Check your connection and try again.'); });
     }
@@ -111,7 +114,7 @@
     c.side.addEventListener('input', (e) => { if (e.target.id === 'fxlv') { list = list.slice(); list[sel] = Object.assign({}, list[sel], { g: +e.target.value }); paintSide(); } });
     c.side.addEventListener('change', (e) => { if (e.target.id === 'fxlv') { change({ g: +e.target.value }, 'Effect level'); hear(sel); } });
     c.side.addEventListener('dblclick', (e) => { if (e.target.id === 'fxlv') change({ g: 100 }, 'Effect level'); });
-    E.bindDials(c.side, () => list[sel], (x, done) => { if (done) { change(x); hear(sel); } else { list = list.slice(); list[sel] = Object.assign({}, list[sel], x); } });
+    E.bindDials(c.side, () => list[sel], (x, done) => { if (done) { change(x); hear(sel); } else { list = list.slice(); list[sel] = Object.assign({}, list[sel], x); } }, { plain: () => hear(sel, true, true), reset: () => { change({ p: {} }, 'Back to the default'); hear(sel); } });
 
     const X = (e) => e.clientX - map.getBoundingClientRect().left, S = (px) => (px / c.width) * c.song.duration;
     /** The best moment near this one: a section, the big moment, a cut in the picture, where the video stands, or a beat. */

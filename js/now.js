@@ -71,12 +71,12 @@
     emit('loop'); remember();
   }
   function setMix(next) {
-    const was = JSON.stringify(mix.fx);
+    const sound = () => JSON.stringify(mix.fx, (k, v) => (k === 'l' ? undefined : v)), was = sound(); // on another layer it sounds the same
     mix = M.cleanMix(next);
     M.gains(mix).forEach((g, i) => player.setLevel(i, g));
     if (player.tape) player.setHoles(M.holes(mix, player.tape.song));
     if (track && player.tape) sift();
-    if (JSON.stringify(mix.fx) !== was) { rest = false; effects(); }
+    if (sound() !== was) { rest = false; effects(); }
     if (track) M.lib.setMix(track, mix);
     emit('mix'); remember();
   }

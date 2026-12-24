@@ -26,7 +26,7 @@
   /** Kinds that lead up to their key moment: their length is the way there. */
   const rises = (k) => KINDS[k].family === 'riser' || KINDS[k].family === 'build' || ['swell', 'suck', 'drumroll', 'bombfall', 'powerup', 'mriser', 'mscream', 'mbow', 'mchain', 'mgears', 'mswell', 'griser', 'grewind', 'pullback', 'cclock', 'zslow', 'zcreep', 'zvertigo'].includes(k);
   // ------------------------------------------------------------------ cropped on a timeline: a and z are the seconds left out at its start and at its end. The effect itself stays whole
-  const LEAST = 0.05, FINE = 500; // what always stays, in seconds; steps in a second
+  const LEAST = 0.05, FINE = 500, LAYERS = 20; // what always stays, in seconds; steps in a second
   /** How long an effect is and where in it its key moment lies, before it was made. */
   const guess = (c) => { const f = facts(c.k), lead = c.n && rises(c.k) ? c.n : f.lead; return { lead, sec: !c.n ? f.sec : rises(c.k) ? lead + Math.max(0, f.sec - f.lead) : c.n }; };
   /** What is heard of it: how long, where in that its key moment lies (it can lie outside), what is left out, and how long all of it is. x: the finished sound, whole or cropped. */
@@ -58,6 +58,7 @@
       if (!c || !KINDS[c.k] || !Number.isFinite(+c.t) || out.length >= MOST) continue;
       const [lo, hi] = range(c.k), p = FX.tidy(c.p, KINDS[c.k].loop); for (const k of KEYS) { const v = c.p && c.p[k] != null ? Math.round(+c.p[k]) : KNOBS[k]; if (Number.isFinite(v) && v !== KNOBS[k]) p[k] = k === 'pitch' ? clamp(v, -12, 12) : clamp(v, 0, 10); }
       const less = {}; if (!KINDS[c.k].loop) for (const e of ['a', 'z']) if (c[e] > 0.001) less[e] = round(clamp(+c[e], 0, 90), FINE);
+      if (c.l != null && Number.isFinite(+c.l)) less.l = clamp(Math.round(+c.l), 0, LAYERS - 1);
       out.push(Object.assign({ k: c.k, s: clamp(Math.round(+c.s) || 1, 1, 46655), t: round(clamp(+c.t, 0, 300), 100), n: c.n > 0 && facts(c.k).long ? (KINDS[c.k].family === 'build' ? finer : (n) => round(n, 10))(clamp(+c.n, lo, hi)) : null, g: c.g == null || !Number.isFinite(+c.g) ? 100 : Math.round(clamp(+c.g, 0, 120) / 5) * 5, p }, less));
     }
     return out.sort((a, b) => a.t - b.t);
@@ -69,12 +70,28 @@
   const FORMS = Object.keys(FX.FORM); // each by its letter: its place in that list, then its value. y and x: a part, and how loud it is. z: the volume line
   const four = (v) => two(Math.floor(v / 1296)) + two(v % 1296), cutText = (c) => [['v', c.a], ['w', c.z]].map(([l, v]) => (v ? [...four(Math.round(v * FINE))].map((d) => l + d).join('') : '')).join(''); // v and w: what is cropped off its start and its end, in four digits
   const fineText = (n) => { const d = n ? Math.round((n - round(n, 10)) / 0.003) : 0; return d ? 'u' + B36[d + 17] : ''; }; // u: how much longer or shorter than those tenths a drum build is
+  const layerText = (l) => (l == null ? '' : 't' + B36[l]); // t: the layer it was put on
   const formText = (p, more = '') => FORMS.map((k, i) => (p[k] == null ? '' : B36[10 + i] + B36[p[k] - FX.FORM[k][1]])).join('') + (p.mix || '').replace(/(.)(.)/g, 'y$1x$2') + more + (p.line ? 'z' + p.line : '');
-  const openForm = (t) => { const p = {}, m = /^((?:[a-y][0-9a-z])*)(?:z([0-9a-z]+))?$/.exec(t); if (!m) return p; let mix = '', part = ''; const off = { v: '', w: '' }; for (const x of m[1].match(/../g) || []) { if (x[0] in off) { off[x[0]] += x[1]; continue; } if (x[0] === 'u') { p.fine = (num(x[1]) - 17) * 0.003; continue; } if (x[0] === 'y') { part = x[1]; continue; } if (x[0] === 'x') { mix += part + x[1]; continue; } const k = FORMS[num(x[0]) - 10]; if (k) p[k] = num(x[1]) + FX.FORM[k][1]; } if (mix) p.mix = mix; if (m[2]) p.line = m[2]; if (off.v) p.a = num(off.v) / FINE; if (off.w) p.z = num(off.w) / FINE; return p; };
-  const code = (list) => list.map((c) => two(ORDER.indexOf(c.k)) + three(c.s) + three(Math.round(c.t * 100)) + B36[c.g / 5] + two(packLen(c.n)) + KEYS.map((k) => B36[(c.p[k] == null ? KNOBS[k] : c.p[k]) + (k === 'pitch' ? 12 : 0)]).join('')).join('') + list.map((c, i) => { const t = formText(c.p, cutText(c) + fineText(c.n)); return t && '_' + two(i) + t; }).join('');
+  const openForm = (t) => { const p = {}, m = /^((?:[a-y][0-9a-z])*)(?:z([0-9a-z]+))?$/.exec(t); if (!m) return p; let mix = '', part = ''; const off = { v: '', w: '' }; for (const x of m[1].match(/../g) || []) { if (x[0] in off) { off[x[0]] += x[1]; continue; } if (x[0] === 't') { p.layer = num(x[1]); continue; } if (x[0] === 'u') { p.fine = (num(x[1]) - 17) * 0.003; continue; } if (x[0] === 'y') { part = x[1]; continue; } if (x[0] === 'x') { mix += part + x[1]; continue; } const k = FORMS[num(x[0]) - 10]; if (k) p[k] = num(x[1]) + FX.FORM[k][1]; } if (mix) p.mix = mix; if (m[2]) p.line = m[2]; if (off.v) p.a = num(off.v) / FINE; if (off.w) p.z = num(off.w) / FINE; return p; };
+  const code = (list) => list.map((c) => two(ORDER.indexOf(c.k)) + three(c.s) + three(Math.round(c.t * 100)) + B36[c.g / 5] + two(packLen(c.n)) + KEYS.map((k) => B36[(c.p[k] == null ? KNOBS[k] : c.p[k]) + (k === 'pitch' ? 12 : 0)]).join('')).join('') + list.map((c, i) => { const t = formText(c.p, cutText(c) + fineText(c.n) + layerText(c.l)); return t && '_' + two(i) + t; }).join('');
   function parse(text) {
     const [all, ...forms] = String(text || '').split('_'), form = {}; for (const f of forms) form[num(f.slice(0, 2))] = openForm(f.slice(2));
-    return clean((all.match(/.{17}/g) || []).map((x, j) => ({ a: (form[j] || {}).a, z: (form[j] || {}).z, k: ORDER[num(x.slice(0, 2))], s: num(x.slice(2, 5)), t: num(x.slice(5, 8)) / 100, g: num(x[8]) * 5, n: openLen(num(x.slice(9, 11))) + ((form[j] || {}).fine || 0) || null, p: Object.assign(Object.fromEntries(KEYS.map((k, i) => [k, num(x[11 + i]) - (k === 'pitch' ? 12 : 0)])), form[j]) })));
+    return clean((all.match(/.{17}/g) || []).map((x, j) => ({ l: (form[j] || {}).layer, a: (form[j] || {}).a, z: (form[j] || {}).z, k: ORDER[num(x.slice(0, 2))], s: num(x.slice(2, 5)), t: num(x.slice(5, 8)) / 100, g: num(x[8]) * 5, n: openLen(num(x.slice(9, 11))) + ((form[j] || {}).fine || 0) || null, p: Object.assign(Object.fromEntries(KEYS.map((k, i) => [k, num(x[11 + i]) - (k === 'pitch' ? 12 : 0)])), form[j]) })));
+  }
+
+  // ------------------------------------------------------------------ layers: they are only for whoever arranges the effects, and change nothing about the sound
+  const laid = (list) => list.some((c) => c.l != null);
+  /** The layer of every one of these (as from clips), 0 is the top. Those with a layer of their own (c.l) keep it, the others go to the first one with room.
+      hand: the one being moved, from: the layer it comes from. What lies in its way changes places with it, or else goes to the nearest layer with room. */
+  function layers(runs, hand = -1, from = -1) {
+    // a riser or a build ends at its key moment: what it lands on may stand right there, over its last echo
+    const span = runs.map((o) => [o.at, o.at + Math.max(LEAST, !o.loop && rises(o.c.k) ? Math.min(o.sec, o.c.t - o.at) : o.sec)]), on = runs.map(() => -1);
+    const free = (i, l) => l >= 0 && l < LAYERS && runs.every((_, j) => j === i || on[j] !== l || Math.min(span[i][1], span[j][1]) - Math.max(span[i][0], span[j][0]) <= 0.06);
+    const own = runs.map((o, i) => i).filter((i) => runs[i].c.l != null).sort((a, b) => (b === hand) - (a === hand));
+    for (const i of own) if (i === hand || free(i, runs[i].c.l)) on[i] = runs[i].c.l;
+    for (const i of own) if (on[i] < 0) { const l = runs[i].c.l, near = [from]; for (let d = 1; d < LAYERS; d++) near.push(l + d, l - d); const to = near.find((x) => free(i, x)); on[i] = to == null ? l : to; }
+    runs.forEach((o, i) => { if (on[i] < 0) { let l = 0; while (l < LAYERS - 1 && !free(i, l)) l++; on[i] = l; } });
+    return on;
   }
 
   // ------------------------------------------------------------------ on the song
@@ -88,12 +105,14 @@
   }
   /** The effects of a song with everything the player needs. x: the finished sound, or null as long as it hasn't been made. */
   function clips(list, song) {
+    const twins = {};
     return list.map((c) => {
       const kind = KINDS[c.k], spec = specOf(c, song), loop = !!kind.loop, f = facts(c.k), o = { c, spec, loop, gain: Math.pow(10, BASE[kind.family] / 20) * Math.pow(c.g / 100, 2), x: null };
+      const same = JSON.stringify([spec, c.t, c.a, c.z]), twin = (twins[same] = (twins[same] || 0) + 1); // the very same one twice is heard twice
       o.set = (x) => {
         o.x = x ? cut(x, c) : null; const h = o.x || heard(c, null);
         o.at = Math.round((loop ? c.t : c.t - h.lead) * FX.SR) / FX.SR; o.sec = loop ? Math.max(1, c.n || (x ? x.sec : f.sec)) : h.sec;
-        o.id = [MG.desk ? MG.desk.keyOf(spec) : JSON.stringify(spec), o.at.toFixed(3), o.sec.toFixed(2)].join('@');
+        o.id = [MG.desk ? MG.desk.keyOf(spec) : JSON.stringify(spec), o.at.toFixed(3), o.sec.toFixed(2)].concat(twin > 1 ? twin : []).join('@');
       };
       o.set(MG.desk ? MG.desk.peek(spec) : null);
       return o;
@@ -250,5 +269,5 @@
     return clean(out);
   }
 
-  MG.fxSong = { ORDER, MOST, RATE, facts, range, rises, heard, cut, pull, clean, code, parse, specOf, clips, ease, duck, ready, lay, move, suggest, drums, drummed, rootAt };
+  MG.fxSong = { ORDER, MOST, RATE, facts, range, rises, heard, cut, pull, clean, code, parse, specOf, clips, ease, duck, ready, lay, move, suggest, drums, drummed, laid, layers, LAYERS, rootAt };
 })();

@@ -53,7 +53,11 @@
   }
   /** Work on a track from Discover, the Library or a link. */
   function open(t, m) {
-    if (T() && T().id === t.id) { view('track'); return; }
+    if (T() && T().id === t.id) { // the song that is open already: a link can still bring other levels and effects for it
+      const x = m && M.cleanMix(m);
+      if (x && JSON.stringify(x) !== JSON.stringify(M.cleanMix(mix()))) { snapshot(); V = V.slice(); V[cur] = Object.assign({}, V[cur], { mix: x }); if (el) { tl.setMix(mix()); $('[data-w=undo]', el).disabled = false; $('[data-w=redo]', el).disabled = true; } keep(); }
+      view('track'); return;
+    }
     B = Object.assign(briefOf(t), { say: B.say });
     begin(t, m ? M.cleanMix(m) : now.mixOf(t.id), Object.assign({}, B));
     view('track'); if (el) draw(); keep();

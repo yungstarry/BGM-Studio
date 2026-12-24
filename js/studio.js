@@ -31,6 +31,7 @@
     if (B.flavor != null && !MG.STYLES[B.style].flavors[B.flavor]) B.flavor = null;
     B.frameRate = M.fpsOf(B.frameRate); B.duration = M.fitLength(B.duration, B.frameRate, 60);
     const s = M.store.get(STUDIO, null), last = !s && M.store.get('bgm.lastTrack.v1', null);
+    if (s) M.store.drop('bgm.lastTrack.v1'); // from an earlier version, and already taken over
     if (s && s.v) { V = s.v.map((x) => ({ t: M.revive(x.t), mix: M.cleanMix(x.mix), label: x.label, kind: x.kind, brief: Object.assign(blank(), x.brief) })).filter((x) => x.t); cur = Math.min(V.length - 1, Math.max(0, s.cur)); } else if (last && last.settings && MG.STYLES[last.settings.style]) { const t = M.track(last.settings); V = [{ t, mix: M.cleanMix(last.mix), label: 'Original', brief: briefOf(t) }]; cur = 0; }
     if (!V.length) cur = -1;
   }

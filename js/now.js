@@ -19,7 +19,7 @@
     if (o.play !== false) player.unlock();
     track = t;
     mix = o.mix ? M.cleanMix(o.mix) : keptMix(t.id);
-    if (o.queue) { queue = o.queue.slice(0, 200); M.soon('queue', () => M.store.set(QUEUE, near().map(M.slim)), 600); }
+    if (o.queue) { queue = o.queue.slice(0, 200); M.soon('queue', () => M.visit.set(QUEUE, near().map(M.slim)), 600); }
     const tape = M.tape(t.settings, mix);
     if (o.keep && before) tape.adopt(before);
     player.load(tape, M.gains(mix), { keep: o.keep, at: o.at, idle: o.idle, holes: M.holes(mix, tape.song), fx: MG.fxSong.clips(mix.fx, tape.song) });
@@ -95,9 +95,16 @@
     loop = was.loop === 'track' ? 'track' : 'off';
     counted = t.id;
     open(t, { play: false, at: was.at || 0, mix: was.mix, idle: true });
-    setTimeout(() => { if (!queue.length) queue = M.store.get(QUEUE, []).map(M.revive).filter(Boolean); emit('queue'); }, 60);
+    M.lend(QUEUE);
+    setTimeout(() => { if (!queue.length) queue = M.visit.get(QUEUE, []).map(M.revive).filter(Boolean); if (!queue.length) queue = around(); emit('queue'); }, 60);
   }
-  function clear() { player.unload(); track = null; queue = []; M.store.drop(KEY); M.store.drop(QUEUE); emit('track'); }
+  /** On a new visit the list the track was played from is not known any more: it goes on with the library, or with the site's own tracks. */
+  function around() {
+    if (!track) return [];
+    for (const list of [() => M.lib.saved().map((e) => e.t), () => M.lib.downloaded().map((e) => e.t), M.catalogue]) { const l = list(), i = l.findIndex((t) => t.id === track.id); if (i >= 0 && l.length > 1) return l.slice(Math.max(0, i - 15), i + 185); }
+    return [track];
+  }
+  function clear() { player.unload(); track = null; queue = []; M.store.drop(KEY); M.visit.drop(QUEUE); emit('track'); }
 
   // ------------------------------------------------------------------ playing on
   player.on('play', () => { if (rest) { rest = false; effects(); } if (track && counted !== track.id) { counted = track.id; M.lib.played(track, mix); } });

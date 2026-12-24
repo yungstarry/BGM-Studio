@@ -42,7 +42,8 @@ Works on laptop, tablet and phone, and keeps working offline once loaded.
 - Save the versions and stacks you like, download them as WAV or 24-bit / 48 kHz WAV, or add them to your song
 
 **Library: keep it**
-- Everything with a heart, everything you downloaded, and the last 100 tracks you played
+- Only tracks with a heart and tracks you downloaded (or added to a DaVinci Resolve timeline) are stored. Take the heart off and the track is erased, unless you downloaded it: then it stays under *Downloaded* until you delete it there. **Undo** brings it back
+- *Recent* also lists the other tracks you played. They leave the list when you close the site. The one track that is open in Create or in the player is kept, so you can carry on where you stopped
 - Collections for clients or projects, which you can play or download in one go
 - The library is stored in this browser only. Use **⋯ → Back up my library** to save it as a file, with your saved effects and stacks, and restore it on another device
 

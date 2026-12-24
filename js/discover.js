@@ -236,7 +236,7 @@
     if (!made.length) { ui.toast('No luck with this mix of filters. Remove one and try again.'); return; }
     if (S.q) made.forEach((t) => { t.words = text(t) + ' ' + S.q.toLowerCase(); });
     fresh = made.concat(fresh).slice(0, 60);
-    M.store.set(FRESH, fresh.map((t) => Object.assign(M.slim(t), { q: t.words && S.q ? S.q : undefined })));
+    M.visit.set(FRESH, fresh.map((t) => Object.assign(M.slim(t), { q: t.words && S.q ? S.q : undefined })));
     results = made.concat(find().filter((t) => !made.includes(t)));
     drawHead(); drawList();
     $('.filters', el).scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
@@ -248,7 +248,7 @@
   function init(box) {
     el = box;
     tab = TABS[M.store.get(HOME, {}).tab] ? M.store.get(HOME, {}).tab : 'video';
-    fresh = M.store.get(FRESH, []).map((o) => { const t = M.revive(o); if (t) { t.fresh = true; if (o.q) t.words = text(t) + ' ' + o.q.toLowerCase(); } return t; }).filter(Boolean);
+    M.lend(FRESH); fresh = M.visit.get(FRESH, []).map((o) => { const t = M.revive(o); if (t) { t.fresh = true; if (o.q) t.words = text(t) + ' ' + o.q.toLowerCase(); } return t; }).filter(Boolean);
     el.innerHTML = `<div class="wrap">
       <form class="find" role="search">${icon('search')}<input id="q" type="text" enterkeyhint="search" autocomplete="off" spellcheck="false" placeholder="Search, or describe your video" aria-label="Search, or describe your video"><button type="button" class="ib" data-clear aria-label="Clear search" hidden>${icon('close')}</button></form>
       <div class="home">

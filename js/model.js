@@ -14,11 +14,15 @@
   const randSeed = () => 100000 + Math.floor(Math.random() * 900000);
 
   // ------------------------------------------------------------------ remembered between visits
-  const store = {
-    get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } },
-    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
-    drop(k) { try { localStorage.removeItem(k); } catch (e) { /* storage unavailable */ } },
-  };
+  const box = (where) => ({
+    get(k, d) { try { const v = JSON.parse(window[where].getItem(k)); return v == null ? d : v; } catch (e) { return d; } },
+    set(k, v) { try { window[where].setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
+    drop(k) { try { window[where].removeItem(k); } catch (e) { /* storage unavailable */ } },
+  });
+  // store: stays on this device. visit: survives a refresh, and is gone when the site is closed
+  const store = box('localStorage'), visit = box('sessionStorage');
+  /** What earlier versions stored for good now lasts for a visit only: it is moved over once. */
+  const lend = (k) => { const v = store.get(k, null); if (v == null) return; if (visit.get(k, null) == null) visit.set(k, v); store.drop(k); };
   /** Runs a save soon, once, however often it is asked for; anything waiting is written before the page closes. */
   const waiting = new Map();
   function soon(key, fn, ms = 250) { clearTimeout((waiting.get(key) || {}).t); waiting.set(key, { fn, t: setTimeout(() => { waiting.delete(key); fn(); }, ms) }); }
@@ -331,36 +335,40 @@
   const catalogue = () => catalog || (catalog = MG.CATALOG.map(fromRow));
 
   // ------------------------------------------------------------------ the library: saved, downloaded and recently played tracks
+  // Only a track that is saved or downloaded is stored on this device. The others are listed under Recent until the site is closed.
   const ears = {};
   const on = (ev, fn) => { (ears[ev] = ears[ev] || []).push(fn); };
   const emit = (ev) => (ears[ev] || []).forEach((fn) => fn());
-  const LIB = 'bgm.library.v3', COLS = 'bgm.collections.v1', RECENT = 100;
+  const LIB = 'bgm.library.v3', COLS = 'bgm.collections.v1', PLAYED = 'bgm.played.v1', OLD = 'bgm.history.v2', RECENT = 100;
   let shelf = new Map(), cols = store.get(COLS, []); // shelf: id -> {t: track, saved, dl, at, plays, cols, mix}
-  const rows = () => [...shelf.values()].map((e) => ({ t: slim(e.t), saved: e.saved, dl: e.dl, at: e.at, plays: e.plays, cols: e.cols, mix: plainMix(e.mix) ? undefined : e.mix }));
+  const stays = (e) => !!(e.saved || e.dl);
+  const rows = (some) => [...shelf.values()].filter(some).map((e) => ({ t: slim(e.t), saved: e.saved, dl: e.dl, at: e.at, plays: e.plays, cols: e.cols, mix: plainMix(e.mix) ? undefined : e.mix }));
   function loadLibrary() {
-    const kept = store.get(LIB, null), put = (o, more) => { const t = revive(o); if (t) shelf.set(t.id, Object.assign({ saved: 0, dl: 0, at: 0, plays: 0, cols: [], mix: newMix() }, more, { t, mix: cleanMix(more.mix) })); };
-    if (kept) { kept.forEach((r) => put(r.t, r)); return; }
+    const kept = store.get(LIB, null), put = (o, more) => { const t = revive(o); if (t && !shelf.has(t.id)) shelf.set(t.id, Object.assign({ saved: 0, dl: 0, at: 0, plays: 0, cols: [], mix: newMix() }, more, { t, mix: cleanMix(more.mix) })); };
+    if (kept) {
+      kept.forEach((r) => put(r.t, r)); visit.get(PLAYED, []).forEach((r) => put(r.t, r)); store.drop(OLD);
+      if (kept.some((r) => !stays(r))) saveLibrary(); // earlier versions stored the recent ones too: they stay for this visit
+      return;
+    }
     // the library of earlier versions: favourites and the old single collection become collections
-    const old = store.get('bgm.history.v2', []), liked = old.some((h) => h.fav) && old.some((h) => !h.fav);
+    const old = store.get(OLD, []), liked = old.some((h) => h.fav) && old.some((h) => !h.fav);
     old.slice().reverse().forEach((h) => put({ settings: h, name: h.name, label: h.label, family: h.family }, { saved: h.created || Date.now(), at: h.created || 0, dl: h.dl || 0, plays: h.plays || 0, mix: h.mix, cols: [h.col, liked && h.fav ? 'Favorites' : null].filter(Boolean) }));
     if (liked && !cols.includes('Favorites')) { cols = cols.concat('Favorites'); store.set(COLS, cols); }
-    if (old.length) saveLibrary();
+    if (old.length) saveLibrary(); else visit.get(PLAYED, []).forEach((r) => put(r.t, r));
   }
   function saveLibrary() {
-    // keep everything saved or downloaded, and the latest hundred others
-    const rest = [...shelf.entries()].filter(([, e]) => !e.saved && !e.dl).sort((a, b) => b[1].at - a[1].at);
-    rest.slice(RECENT).forEach(([id]) => shelf.delete(id));
-    if (!store.set(LIB, rows())) { rest.slice(20).forEach(([id]) => shelf.delete(id)); store.set(LIB, rows()); }
+    [...shelf.entries()].filter(([, e]) => !stays(e)).sort((a, b) => b[1].at - a[1].at).slice(RECENT).forEach(([id]) => shelf.delete(id));
+    store.set(LIB, rows(stays)); visit.set(PLAYED, rows((e) => !stays(e)));
   }
   const touch = () => { soon('library', saveLibrary); emit('library'); };
   // another tab changed the library: take that over, so the two never overwrite each other
-  addEventListener('storage', (e) => { if (e.key !== LIB && e.key !== COLS) return; cols = store.get(COLS, []); shelf = new Map(); loadLibrary(); emit('library'); });
+  addEventListener('storage', (e) => { if (e.key !== LIB && e.key !== COLS) return; const mine = [...shelf.values()].filter((x) => !stays(x)); cols = store.get(COLS, []); shelf = new Map(); loadLibrary(); mine.forEach((x) => { if (!shelf.has(x.t.id)) shelf.set(x.t.id, x); }); emit('library'); });
   /** Asks the browser not to clear this site's storage when space runs low. (Firefox would show a question, so not there.) */
   let asked = false;
   const settle = () => { if (asked || 'mozInnerScreenX' in window || !navigator.storage || !navigator.storage.persist) return; asked = true; navigator.storage.persist().catch(() => {}); };
   function entry(t, make) {
     let e = shelf.get(t.id);
-    if (!e && make) shelf.set(t.id, (e = { t, saved: 0, dl: 0, at: 0, plays: 0, cols: [], mix: newMix() }));
+    if (!e && make) shelf.set(t.id, (e = { t, saved: 0, dl: 0, at: 0, plays: 0, cols: [], mix: cleanMix(MG.now && MG.now.mixOf(t.id)) })); // as it sounds right now, if it is open
     return e;
   }
   const lib = {
@@ -370,7 +378,10 @@
     downloaded: () => [...shelf.values()].filter((e) => e.dl).sort((a, b) => b.dl - a.dl),
     recent: () => [...shelf.values()].filter((e) => e.at).sort((a, b) => b.at - a.at),
     inCollection: (name) => [...shelf.values()].filter((e) => e.cols.includes(name)).sort((a, b) => b.saved - a.saved),
-    save(t, yes, mix) { if (yes) settle(); const e = entry(t, true); e.saved = yes ? Date.now() : 0; if (!yes) e.cols = []; if (mix) e.mix = cleanMix(mix); touch(); },
+    save(t, mix) { settle(); const e = entry(t, true); e.saved = Date.now(); if (mix) e.mix = cleanMix(mix); touch(); },
+    /** Takes a track out of Saved. Nothing of it stays, unless it was downloaded: then it is still under Downloaded. Returns what putBack needs. */
+    unsave(id) { const e = shelf.get(id); if (!e) return null; const was = Object.assign({}, e); if (e.dl) { e.saved = 0; e.cols = []; } else shelf.delete(id); touch(); return was; },
+    putBack(e) { if (e) { shelf.set(e.t.id, Object.assign(e, { cols: e.cols.filter((c) => cols.includes(c)) })); touch(); } },
     played(t, mix) { const e = entry(t, true); e.at = Date.now(); e.plays++; if (mix) e.mix = cleanMix(mix); touch(); },
     /** A track in the studio became another version: the list of recent tracks shows the latest one only. */
     moved(oldId, t, mix) { const e = shelf.get(oldId), n = entry(t, true); if (e && e !== n && !e.saved && !e.dl) { n.plays += e.plays; shelf.delete(oldId); } n.at = Date.now(); if (mix) n.mix = cleanMix(mix); touch(); },
@@ -379,7 +390,7 @@
     setMix(t, mix) { const e = shelf.get(t.id); if (e) { e.mix = cleanMix(mix); soon('library', saveLibrary); } },
     rename(t, name) { t.name = name; const e = entry(t, true); e.t.name = name; if (!e.saved) e.saved = Date.now(); touch(); },
     nameOf: (id) => ((shelf.get(id) || {}).t || {}).name,
-    remove(id) { shelf.delete(id); touch(); },
+    remove(id) { const e = shelf.get(id); shelf.delete(id); touch(); return e; },
     /** Forgets what was played but neither saved nor downloaded. */
     clearRecent() { for (const [id, e] of [...shelf]) { if (e.saved || e.dl) e.at = 0; else shelf.delete(id); } touch(); },
     collections: () => cols.slice().sort((a, b) => a.localeCompare(b)),
@@ -387,7 +398,7 @@
     renameCollection(a, b) { cols = [...new Set(cols.map((c) => (c === a ? b : c)))]; store.set(COLS, cols); shelf.forEach((e) => { e.cols = [...new Set(e.cols.map((c) => (c === a ? b : c)))]; }); touch(); },
     dropCollection(name) { cols = cols.filter((c) => c !== name); store.set(COLS, cols); shelf.forEach((e) => { e.cols = e.cols.filter((c) => c !== name); }); touch(); },
     /** Everything saved, downloaded or in a collection, as the text of a backup file. */
-    backup: () => JSON.stringify({ app: 'bgm-studio', library: 1, made: new Date().toISOString(), collections: cols, tracks: rows().filter((r) => r.saved || r.dl), effects: MG.effects ? MG.effects.backup() : null }),
+    backup: () => JSON.stringify({ app: 'bgm-studio', library: 1, made: new Date().toISOString(), collections: cols, tracks: rows(stays), effects: MG.effects ? MG.effects.backup() : null }),
     /** Adds a backup to this library; nothing here is lost. Returns how many tracks are new, or -1 if it isn't a backup. Its effects are for effects.js. */
     restore(text) {
       let b = null;
@@ -505,7 +516,7 @@
 
   loadLibrary();
   MG.model = {
-    PARTS, LANES, TOUCH, MIN, MAX, FRAME_RATES, SHAPE_IDS, LEAD_IDS, START_IDS, NOW, FORMS, gaps, clamp, int, any, randSeed, store, soon, flush, on, emit,
+    PARTS, LANES, TOUCH, MIN, MAX, FRAME_RATES, SHAPE_IDS, LEAD_IDS, START_IDS, NOW, FORMS, gaps, clamp, int, any, randSeed, store, visit, lend, soon, flush, on, emit,
     fmt, fmtFrames, fmtLen, fmtTenths, parseTime, ago, whole, fitLength, fpsOf, lastHit, cleanChain,
     newMix, cleanMix, audible, sounds, volOf, LOUDEST, sift, gain, gains, plainMix, holes, moveCut,
     norm, codeOf, parseCode, song, draft, tape, tapeId, track, turned, turnsTo, scaled, kept, fitted, slim, revive, tagsOf, peakOf, catalogue, lib,

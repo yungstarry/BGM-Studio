@@ -186,10 +186,8 @@
 
   // ------------------------------------------------------------------ what you can do with any track
   const heart = (t) => {
-    const saved = M.lib.isSaved(t.id), cols = saved ? M.lib.get(t.id).cols.slice() : [];
-    M.lib.save(t, !saved, now.is(t.id) ? now.mix : null);
-    if (saved) toast('Removed from your library', { act: { label: 'Undo', fn: () => { M.lib.save(t, true); cols.forEach((c) => M.lib.toggleIn(t, c)); } } });
-    else toast('Saved to your library', { act: { label: 'Add to collection', fn: () => collect(t) } });
+    if (M.lib.isSaved(t.id)) { const was = M.lib.unsave(t.id); toast(was.dl ? 'Removed from Saved. It’s still under Downloaded.' : 'Removed from your library', { act: { label: 'Undo', fn: () => M.lib.putBack(was) } }); return; }
+    M.lib.save(t, now.is(t.id) ? now.mix : null); toast('Saved to your library', { act: { label: 'Add to collection', fn: () => collect(t) } });
   };
   function collect(t, anchor) {
     const pickHere = (el) => menu(el, ['Add to collection', ...M.lib.collections().map((c) => ({ label: c, html: `<i class="dot" style="--c:${tone(c)}"></i>`, on: (M.lib.get(t.id) || { cols: [] }).cols.includes(c), act: () => toast(M.lib.toggleIn(t, c) ? `Added to ${c}` : `Removed from ${c}`) })), { label: 'New collection…', icon: 'plus', act: () => newCollection(t) }], { label: 'Add to collection', end: true });

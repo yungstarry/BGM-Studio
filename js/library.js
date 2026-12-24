@@ -39,6 +39,7 @@
     strip.hidden = !!S.col || S.tab !== 'saved' || (!cols.length && !L.saved().length);
     strip.innerHTML = cols.map((c) => `<button data-go="library/c/${encodeURIComponent(c)}">${mosaic(c)}<b>${esc(c)}</b><small>${L.inCollection(c).length} ${L.inCollection(c).length === 1 ? 'track' : 'tracks'}</small></button>`).join('') + `<button data-do="newcol" class="add"><span class="mosaic">${icon('plus')}</span><b>New collection</b><small>For a client or project</small></button>`;
     const uses = MG.STYLE_ORDER.map((k) => MG.STYLES[k].name).filter((u) => all.some((x) => x.t.use === u));
+    $('.lib-n', el).hidden = !!S.col || S.tab !== 'recent' || !all.length;
     $('.lib-tools', el).hidden = !all.length && !S.q;
     $('.lib-tools .right', el).innerHTML = `${uses.length > 1 || S.use ? `<button class="fb${S.use ? ' on' : ''}" data-use>${S.use ? esc(S.use) : 'Made for'}${icon('down')}</button>` : ''}<button class="fb" data-sort>${icon('sort')}<span>${SORTS[S.sort]}</span></button>${S.tab === 'recent' && !S.col ? `<button class="fb" data-clearall>${icon('trash')}<span>Clear</span></button>` : ''}`;
     $('.lib-tools .right', el).dataset.uses = JSON.stringify(uses);
@@ -59,7 +60,7 @@
   const EMPTY = {
     saved: ['Nothing saved yet', 'Tap the heart on any track and it stays here, with its mix and every setting.'],
     downloaded: ['Nothing downloaded yet', 'Tracks you download are listed here, so you can always find the exact one you used.'],
-    recent: ['Nothing played yet', 'The last 100 tracks you play or compose are kept here automatically.'],
+    recent: ['Nothing played yet', 'Tracks you play or compose show up here until you close the site. Save or download the ones you want to keep.'],
   };
   function draw() {
     if (el.hidden) return;
@@ -79,13 +80,14 @@
   function init(box) {
     el = box;
     el.innerHTML = `<div class="wrap"><div class="lib-h"></div><div class="lib-tabs"><div class="seg" role="tablist"></div></div><div class="lib-cols"></div>
+      <p class="lib-n" hidden>Only tracks you save or download are kept. The others leave this list when you close the site.</p>
       <div class="lib-tools"><label class="lib-find">${icon('search')}<input type="text" autocomplete="off" spellcheck="false" placeholder="Search, or paste a track link" aria-label="Search your library, or paste a track link"></label><div class="right"></div></div>
       <ol class="rows"></ol><div class="none big" hidden></div></div>`;
     list = MG.rows.mount($('.rows', el), {
       labels: true,
       more: (t) => [
         S.col && { label: `Remove from ${S.col}`, icon: 'minus', act: () => L.toggleIn(t, S.col) },
-        { label: 'Delete from this device', icon: 'trash', danger: true, act: () => { const e = L.get(t.id); L.remove(t.id); ui.toast(`${t.name} deleted`, { act: { label: 'Undo', fn: () => { if (e.saved) L.save(t, true, e.mix); else L.played(t, e.mix); e.cols.forEach((c) => L.toggleIn(t, c)); if (e.dl) L.downloadedNow(t); } } }); } },
+        { label: 'Delete from this device', icon: 'trash', danger: true, act: () => { const e = L.remove(t.id); ui.toast(e && e.dl ? `${t.name} deleted. The files you downloaded are still yours.` : `${t.name} deleted`, { act: { label: 'Undo', fn: () => L.putBack(e) } }); } },
       ],
     });
     $('.lib-find input', el).addEventListener('input', (e) => { clearTimeout(typed); const v = e.target.value; typed = setTimeout(() => set({ q: v }), 160); });

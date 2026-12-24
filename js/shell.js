@@ -229,6 +229,12 @@
       m.done(`${n} ${n === 1 ? 'file' : 'files'} saved to ${where}`);
     } catch (e) { if (e.name !== 'AbortError') console.error(e); m.done(`${n} of ${list.length} saved. Check your connection, then try again.`); } finally { making.delete('all'); }
   }
+  /** The playhead lies over the ends of an effect, where its length is pulled: a press right beside the line is for that end, one on the line for the line. True when it was passed on. */
+  function handOn(e, box) {
+    const l = e.target.getBoundingClientRect(); if (Math.abs(e.clientX - l.left - l.width / 2) < 3) return false;
+    const u = document.elementsFromPoint(e.clientX, e.clientY).find((x) => x.matches('.fc u') && box.contains(x)); if (!u) return false;
+    e.preventDefault(); u.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: e.pointerId, pointerType: e.pointerType, isPrimary: e.isPrimary, button: 0, buttons: e.buttons, shiftKey: e.shiftKey, altKey: e.altKey, clientX: e.clientX, clientY: e.clientY })); return true;
+  }
   const canShare = (() => { try { return M.TOUCH && !!navigator.canShare && navigator.canShare({ files: [new File([new Blob(['x'])], 'x.wav', { type: 'audio/wav' })] }); } catch (e) { return false; } })();
   /** Hands a finished file to another app. */
   const share = (list, title) => navigator.share({ files: list.map((f) => new File([f.blob], f.name, { type: 'audio/wav' })), title });
@@ -403,7 +409,7 @@
       <h3>Two rules to keep it that way</h3>
       <ul><li>Don’t register these tracks with a music distributor or Content ID. That is how other people’s videos get claimed.</li><li>Keep the track’s link in your notes. It recreates the track, so you can always show how you made it.</li></ul>`, { cls: 'about' });
   }
-  const KEYS = [['Space', 'Play or pause'], ['← →', 'Back or forward 5 seconds'], ['N', 'Next track'], ['P', 'Previous track'], ['L', 'Loop'], ['M', 'Mute'], ['S', 'Save to library'], ['E', 'Edit in Create'], ['T', 'Turn it into another style'], ['/', 'Search'], ['C', 'Compose a new track'], ['1 to 5', 'Instruments on or off, in Create'], ['V', 'New version of a sound effect'], ['R', 'Reverse a sound effect'], ['Ctrl Z', 'Undo the last change, in Create and in a stack of effects'], ['Ctrl D', 'Duplicate an effect in a stack'], ['Ctrl V', 'Use a picture of a song you copied'], ['?', 'This list']];
+  const KEYS = [['Space', 'Play or pause'], ['← →', 'Back or forward 5 seconds'], ['N', 'Next track'], ['P', 'Previous track'], ['L', 'Loop'], ['M', 'Mute'], ['S', 'Save to library'], ['E', 'Edit in Create'], ['T', 'Turn it into another style'], ['/', 'Search'], ['C', 'Compose a new track'], ['1 to 5', 'Instruments on or off, in Create'], ['V', 'New version of a sound effect'], ['R', 'Reverse a sound effect'], ['Alt ↑ ↓', 'Move an effect up or down in a stack'], ['Ctrl Z', 'Undo the last change, in Create and in a stack of effects'], ['Ctrl D', 'Duplicate an effect in a stack'], ['Ctrl V', 'Use a picture of a song you copied'], ['?', 'This list']];
   function shortcuts() { dialog(`<h2>Keyboard shortcuts</h2><dl class="keys">${KEYS.map(([k, v]) => `<dt>${k.split(' ').map((x) => (x === 'to' ? x : `<kbd>${esc(x)}</kbd>`)).join(' ')}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`, { cls: 'small' }); }
   let keyed = false; // whether the person gets around with the keyboard. The browser's own :focus-visible turns true with any key, also right after a mouse click
   addEventListener('pointerdown', () => { keyed = false; }, true); addEventListener('keydown', (e) => { if (/^(Tab|Arrow|Enter|Home|End)/.test(e.key)) keyed = true; }, true);
@@ -425,7 +431,7 @@
     const fits = (text, w) => { pen.font = 'normal 640 10px Archivo, sans-serif'; pen.font = WIDTHS[w][0] + ' 640 10px Archivo, sans-serif'; return pen.measureText(text.toUpperCase()).width + text.length * 0.35 <= room ? { text, wide: WIDTHS[w][1] } : null; };
     return (extra && fits(name + extra, 0)) || fits(name, 0) || fits(name, 1) || (name === 'Instrumental' ? fits('Instr.', 0) || fits('Instr.', 1) || fits('Instr.', 2) : fits(name, 2)) || { text: '', wide: '' };
   }
-  MG.ui = { fitName, $, $$, esc, toast, popover, closePop, menu, dialog, confirm, ask, painters, poke, scrubber, go, narrow, heart, collect, newCollection, download, downloadAll, files, share, canShare, copyCode, edit, similar, rename, trackMenu, tone, playIcon, about, volume, get here() { return here; }, title };
+  MG.ui = { handOn, fitName, $, $$, esc, toast, popover, closePop, menu, dialog, confirm, ask, painters, poke, scrubber, go, narrow, heart, collect, newCollection, download, downloadAll, files, share, canShare, copyCode, edit, similar, rename, trackMenu, tone, playIcon, about, volume, get here() { return here; }, title };
   /** Called once every page has been set up. */
   MG.start = function (list) {
     Object.assign(pages, list);

@@ -5,29 +5,32 @@
 (function () {
   'use strict';
   const MG = window.MG, M = MG.model, FX = MG.fx, desk = MG.desk, F = MG.fxSong, now = MG.now, ui = MG.ui, { esc, $, $$ } = ui, { icon } = MG, { KINDS } = FX, { clamp } = M;
+  const said = (n) => (n < 10 ? n.toFixed(2) : n.toFixed(1)) + ' s';
   const MOST = 24, FAR = 60, B36 = '0123456789abcdefghijklmnopqrstuvwxyz', cent = (t) => Math.round(t * 100) / 100, HERE = { keyPc: null, duration: 1e6 };
   /** What has to be made for one effect of a stack. */
   const specOf = (c) => { const s = F.specOf(c, HERE); if (c.r != null && F.facts(c.k).keyed) { s.root = c.r; s.minor = c.m; } return s; };
 
   // ------------------------------------------------------------------ what a stack is
-  /** One effect of a stack. t: the second it lands on, or starts at if it repeats; 0 is the hit, before it is negative. off: not heard. r, m: the key it is in, if one was chosen. v: versions that were tried. */
+  /** One effect of a stack. t: the second it lands on, or starts at if it repeats; 0 is the hit, before it is negative. off: not heard. r, m: the key it is in, if one was chosen. v: versions that were tried. o: its turn, once rows were moved. */
   function clip(c) {
     const x = c && F.clean([Object.assign({}, c, { t: 0 })])[0]; if (!x) return null;
-    return Object.assign(x, { t: cent(clamp(+c.t || 0, -FAR, FAR)), off: !!c.off, r: Number.isInteger(c.r) ? ((c.r % 12) + 12) % 12 : null, m: !!c.m, v: (Array.isArray(c.v) ? c.v : []).filter((s) => s > 0).slice(-8) });
+    return Object.assign(x, Number.isInteger(c.o) ? { o: clamp(c.o, 0, MOST) } : {}, { t: cent(clamp(+c.t || 0, -FAR, FAR)), off: !!c.off, r: Number.isInteger(c.r) ? ((c.r % 12) + 12) % 12 : null, m: !!c.m, v: (Array.isArray(c.v) ? c.v : []).filter((s) => s > 0).slice(-8) });
   }
   const clean = (s) => ({ id: String((s && s.id) || '').slice(0, 20), name: String((s && s.name) || '').slice(0, 40), tune: !s || s.tune !== false, clips: (s && Array.isArray(s.clips) ? s.clips : []).map(clip).filter(Boolean).slice(0, MOST) });
   const empty = () => clean(null);
+  /** In the order they were put on, wherever their rows are now: moving a row never changes what is heard, nor the name. */
+  const inTurn = (list, of = (x) => x) => { const turn = (x) => (of(x).o == null ? MOST : of(x).o); return list.slice().sort((a, b) => turn(a) - turn(b)); };
   /** The same sounds in the same places, whatever they are called. */
-  const gist = (s) => JSON.stringify([s.tune, s.clips.map((c) => [c.k, c.s, c.n, c.g, c.t, c.off, desk.keyOf(specOf(c))])]);
+  const gist = (s) => JSON.stringify([s.tune, s.clips.map((c) => [c.k, c.s, c.n, c.g, c.t, c.off, desk.keyOf(specOf(c))].concat(c.a || c.z ? [c.a || 0, c.z || 0] : [])), inTurn(s.clips).map((c) => s.clips.indexOf(c))]);
   /** What it is called as long as nobody gave it a name: after the ones that say most about it. */
   function nameOf(s) {
     if (s.name) return s.name; if (!s.clips.length) return 'New stack';
-    const names = [...new Set(s.clips.map((c) => KINDS[c.k].name))]; return names.slice(0, 2).join(' + ') + (names.length > 2 ? ` + ${names.length - 2}` : '');
+    const names = [...new Set(inTurn(s.clips).map((c) => KINDS[c.k].name))]; return names.slice(0, 2).join(' + ') + (names.length > 2 ? ` + ${names.length - 2}` : '');
   }
   /** From where to where an effect is heard. x: the finished sound, if there is one. */
   function spanOf(c, x) {
-    const f = F.facts(c.k); if (KINDS[c.k].loop) return { at: c.t, sec: Math.max(0.2, c.n || f.sec), lead: 0 };
-    const lead = x ? x.lead : c.n && F.rises(c.k) ? c.n : f.lead; return { at: c.t - lead, sec: x ? x.sec : Math.max(f.sec, c.n || 0), lead };
+    if (KINDS[c.k].loop) return { at: c.t, sec: Math.max(0.2, c.n || F.facts(c.k).sec), lead: 0 };
+    const { lead, sec } = F.heard(c, x); return { at: c.t - lead, sec, lead };
   }
 
   // ------------------------------------------------------------------ putting it together
@@ -35,7 +38,7 @@
   /** The deep tone that everything is tuned to: the strongest one. Two of them side by side would throb and turn to mud. */
   function anchorOf(list) {
     const deep = list.filter((r) => r.x.deep && r.x.lows > 1).sort((a, b) => (b.spec.root != null) - (a.spec.root != null) || b.x.lows * b.g * b.g - a.x.lows * a.g * a.g)[0]; if (deep) return { i: deep.i, hz: deep.x.deep };
-    const tone = list.find((r) => r.x.note != null); return tone ? { i: tone.i, hz: hzOf(24 + tone.x.note) } : null;
+    const tone = inTurn(list, (r) => r.c).find((r) => r.x.note != null); return tone ? { i: tone.i, hz: hzOf(24 + tone.x.note) } : null;
   }
   const apart = (x, hz) => { if (x.deep) { const d = Math.log2(x.deep / hz); if (Math.abs(d - Math.round(d)) > 0.004) return true; } return x.note != null && x.note !== pcOf(hz); };
   /** Every effect that is on, finished and in its place. */
@@ -44,7 +47,7 @@
     await Promise.all(list.map(async (r) => { r.x = await desk.get(r.spec); }));
     const key = s.tune && list.length > 1 ? anchorOf(list) : null;
     if (key) await Promise.all(list.map(async (r) => { if (r.i !== key.i && r.spec.root == null && apart(r.x, key.hz)) { r.spec = Object.assign({ deep: key.hz }, r.spec); r.x = await desk.get(r.spec); } }));
-    for (const r of list) Object.assign(r, spanOf(r.c, r.x));
+    for (const r of list) { r.x = F.cut(r.x, r.c); Object.assign(r, spanOf(r.c, r.x)); }
     return list;
   }
   const mixOf = (runs) => { const b = FX.blend(runs.map((r) => ({ x: r.x, at: r.at, g: r.g, sec: r.sec }))); return desk.wrap(Object.assign(b, desk.facts(b, FX.look))); };
@@ -54,6 +57,19 @@
     return runs.map((r) => { const b = FX.blend([{ x: r.x, at: r.at - start, g: r.g * all.gain, sec: r.sec }]); return { name: KINDS[r.c.k].name, x: desk.wrap(Object.assign(b, { look: null, power: null })), lead: all.lead }; });
   }
 
+  /** The two ends of a block, to pull. */
+  const grips = (c) => ['l', 'r'].map((e) => `<u class="${e}${(e === 'l' ? c.a : c.z) ? ' cut' : ''}" title="${KINDS[c.k].loop ? 'Drag: longer or shorter' : `Drag to crop. Double-click brings it all back${e === 'l' && stretchy(c) ? '. Shift-drag makes it longer or shorter' : ''}`}"></u>`).join('');
+  /** Leads up to its moment, and can take its time for that. */
+  const stretchy = (c) => F.rises(c.k) && F.facts(c.k).long;
+  /** Tells whether an end was pressed twice in a row; a press redraws the blocks, so the browser itself can't. cropped(d): whether there is anything to bring back. */
+  function twoPresses(cropped) { let was = '', at = 0; return (d) => { const t = Date.now(), same = was === d.i + d.grip && t - at < 450; was = same ? '' : d.i + d.grip; at = t; return same && !!cropped(d); }; }
+  /** While an end is pulled: the picture stays where it is and the block opens or closes over it, with all of the sound faintly behind it. from, to: all of it, in pixels. Gives back what puts the block somewhere. */
+  function peel(b, picture, from, to) {
+    const all = document.createElement('div'), s = $('span', b), i = $('i', b), key = i ? b.offsetLeft + i.offsetLeft : 0; all.className = 'fc-all'; all.innerHTML = `<span style="top:${s.offsetTop}px;height:${s.offsetHeight}px">${picture}</span>`;
+    Object.assign(all.style, { left: from + 'px', width: to - from + 'px', top: b.offsetTop + 'px', height: b.offsetHeight + 'px' }); b.before(all); s.innerHTML = picture;
+    return (l, r) => { b.style.left = l + 'px'; b.style.width = r - l + 'px'; Object.assign(s.style, { left: from - l + 'px', right: 'auto', width: to - from + 'px', clipPath: `inset(0 ${Math.max(0, to - r)}px 0 ${Math.max(0, l - from)}px)` }); if (i) { i.style.left = key - l + 'px'; i.style.opacity = key > l && key < r ? 1 : 0; } };
+  }
+
   /** Whether what was made for this one (r) is still what it is, tuned or not. */
   const holds = (r, c) => !!(r && r.x && r.c.k === c.k && desk.keyOf(Object.assign({}, r.spec, { deep: 0 })) === desk.keyOf(specOf(c)));
 
@@ -61,6 +77,7 @@
   const off = (...parts) => FX.writeMix(Object.fromEntries(parts.map((p) => [p, 0])));
   const START = [ // [name, what is on it, what it is for]
     ['Riser into boom', [['riser', 3, 0, 80, { n: 4 }], ['revcym', 2, 0, 70, { n: 2 }], ['subdrop', 1, 0, 85], ['boom', 1, 0, 100]], 'hit'],
+    ['Drum build, then the boom', [['dfest', 1, 0, 90, { n: 8 }], ['kfull', 1, 0, 100]], 'hit'],
     ['Deepest impact', [['subhit', 1, 0, 100, { p: { punch: 3 } }], ['impact', 1, 0, 90, { p: { mix: off('metal', 'crack') } }], ['distant', 2, 0.02, 65]], 'hit'],
     ['Suck, silence, drop', [['suck', 1, -0.35, 85], ['drop808', 1, 0, 100], ['gburst', 1, 0, 60], ['crash', 1, 0, 45]], 'hit'],
     ['Title reveal', [['whoosh', 2, 0, 80], ['darkbraam', 1, 0, 90], ['gshards', 1, 0.05, 55], ['subhit', 1, 0, 80]], 'word'],
@@ -94,7 +111,7 @@
         <button class="ib" data-s="more" aria-label="More" title="More" aria-haspopup="menu">${icon('more')}</button>
         <button class="stk-o" data-s="open"><b>Stack</b><span>Put effects on top of each other, as one sound</span>${icon('down')}</button>
       </div>
-      <div class="stk-b"><div class="stk-i"><div class="stk-r" title="Drag to play from another place. Double-click to go back to the start"></div><div class="stk-g" role="group" aria-label="Effects in the stack"></div><i class="stk-hit"></i><i class="stk-snap" hidden></i><i class="stk-at" hidden></i><button class="stk-gr" role="slider" aria-label="Playhead" hidden></button><output class="en-tip" hidden></output></div><button class="btn stk-m" data-s="open">${icon('plus')}Add another effect</button></div>
+      <div class="stk-b"><div class="stk-i"><div class="stk-r" title="Press or drag to play from another place. Double-click to go back to the start"></div><div class="stk-g" role="group" aria-label="Effects in the stack"></div><i class="stk-hit"></i><i class="stk-snap" hidden></i><i class="stk-at" hidden></i><button class="stk-gr" role="slider" aria-label="Playhead" hidden></button><output class="en-tip" hidden></output></div><button class="btn stk-m" data-s="open">${icon('plus')}Add another effect</button></div>
       <div class="stk-0"><p>Put a riser, a sub and a boom on top of each other and use them as one sound. Choose an effect above and press <b>Add to stack</b>, or start with one of these and change what you like.</p>${USES.map(([id, say]) => `<div class="stk-u"><h3>${say}</h3><div>${START.map((x, i) => (x.use === id ? `<button class="btn" data-start="${i}" title="${esc(x.clips.map((c) => KINDS[c.k].name).join(', '))}">${esc(x.name)}</button>` : '')).join('')}</div></div>`).join('')}<button class="btn stk-bk" data-s="browse">${icon('left')}Back to your stack</button></div>`;
     const body = $('.stk-i', el), rows = $('.stk-g', el), ruler = $('.stk-r', el), tip = $('.en-tip', el), name = $('.stk-t', el), hitLine = $('.stk-hit', el), snapLine = $('.stk-snap', el), head = $('.stk-at', el), grab = $('.stk-gr', el);
     const X = (t) => ((t - view.a) / (view.b - view.a)) * W, T = (px) => (px / W) * (view.b - view.a);
@@ -127,6 +144,16 @@
     const again = () => { if (alone && sel >= 0) o.hear(); else play(); };
     function remove(i = sel) { const c = clips()[i]; if (!c) return; sel = -1; if (solo === i) solo = -1; else if (solo > i) solo--; edit((s) => { s.clips.splice(i, 1); }); quiet(); ui.toast(`${KINDS[c.k].name} is off the stack`, { act: { label: 'Undo', fn: undo } }); }
     function twice(i = sel) { const c = clips()[i]; if (!c || clips().length >= MOST) return; const s = spanOf(c, runs[i] && runs[i].x); edit((q) => { q.clips.splice(i + 1, 0, clip(Object.assign({}, c, { t: c.t + Math.max(0.1, Math.min(1, s.sec / 4)) }))); sel = i + 1; }); play(); }
+    /** Its row goes to another place, and the ones between move over. The sound stays the same, so it plays on. */
+    function move(i, to) {
+      to = clamp(to, 0, clips().length - 1); if (!clips()[i] || i === to) return false;
+      const at = (q) => (q === i ? to : q > i && q <= to ? q - 1 : q < i && q >= to ? q + 1 : q), known = last.key === gist(S()) + solo;
+      edit((s) => {
+        inTurn(s.clips).forEach((c, j) => { c.o = j; }); for (const l of [s.clips, runs]) l.splice(to, 0, l.splice(i, 1)[0]); sel = at(sel); solo = at(solo);
+        if (known) last = { key: gist(s) + solo, mix: last.mix, runs: last.runs.map((r) => Object.assign({}, r, { i: at(r.i) })).sort((a, b) => a.i - b.i) };
+      });
+      return true;
+    }
     function choose(i, quietly) { if (i === sel) return; sel = i; marks(); o.keep(); if (!quietly) o.onSel(); }
     /** Another stack takes the place of this one. */
     function load(x, say) { const had = clips().length > 0; sel = solo = -1; browse = false; St().stackAt = null; St().stackOpen = true; edit(() => { St().stack = clean(x); }); if (had) ui.toast(say || `${nameOf(S())} is open`, { act: { label: 'Undo', fn: undo } }); play(); }
@@ -159,14 +186,14 @@
     function open(on) { St().stackOpen = on; o.keep(); draw(); }
     function draw() {
       const s = S(), n = s.clips.length, is = St().stackOpen, x = last.key === gist(s) + -1 ? last.mix : null; if (!n) browse = false;
-      el.classList.toggle('open', is); el.classList.toggle('bare', !n || browse); el.classList.toggle('browse', browse); if (el.parentNode) el.parentNode.classList.toggle('stk-on', is);
+      el.classList.toggle('open', is); el.classList.toggle('bare', !n || browse); el.classList.toggle('starters', browse); if (el.parentNode) el.parentNode.classList.toggle('stk-on', is);
       if (document.activeElement !== name) name.value = s.name; name.placeholder = nameOf(Object.assign({}, s, { name: '' })); $('.stk-o', el).setAttribute('aria-expanded', is); $('.stk-o', el).title = is ? 'Close' : 'Open';
       if (drag) return;
-      const list = s.clips.map((c, i) => { const r = runs[i], ok = holds(r, c), had = ok ? r.x : desk.peek(specOf(c)) || null; return Object.assign({ c, i, x: had, spec: ok ? r.spec : specOf(c) }, spanOf(c, had)); }); runs = list;
+      const list = s.clips.map((c, i) => { const r = runs[i], ok = holds(r, c), had = F.cut(ok ? r.x : desk.peek(specOf(c)), c); return Object.assign({ c, i, x: had, spec: ok ? r.spec : specOf(c) }, spanOf(c, had)); }); runs = list;
       const a = Math.min(-0.3, ...list.map((r) => r.at)), b = Math.max(0.7, ...list.map((r) => r.at + r.sec)); view = { a: a - (b - a) * 0.03, b: b + (b - a) * 0.03 };
       $('.stk-n p', el).textContent = n ? `${n} ${n === 1 ? 'effect' : 'effects'} · ${(Math.max(0.05, ...list.filter((r) => !r.c.off).map((r) => r.at + r.sec)) - Math.min(0, ...list.filter((r) => !r.c.off).map((r) => r.at))).toFixed(1)} s${x && x.gain < 0.42 ? ' · very full' : ''}` : '';
-      const had = el.contains(document.activeElement) && document.activeElement.closest('[data-i]'), focus = had && [had.dataset.i, ['data-m', 'data-o', 'data-nm', 'data-d'].find((q) => document.activeElement.hasAttribute(q)) || 'data-c'];
-      rows.innerHTML = s.clips.map((c, i) => `<div class="stk-row" data-i="${i}"><div class="stk-k"><button class="stk-nm" data-nm title="Change this one">${esc(KINDS[c.k].name)}</button><button class="ib" data-m aria-pressed="${c.off}" aria-label="${c.off ? 'Turn on' : 'Turn off'} ${esc(KINDS[c.k].name)}" title="${c.off ? 'Turn on' : 'Turn off'}">${icon(c.off ? 'muted' : 'volume')}</button><button class="ib" data-o aria-label="Hear only ${esc(KINDS[c.k].name)}" title="Hear only this one">${icon('solo')}</button><button class="ib" data-d aria-label="More for ${esc(KINDS[c.k].name)}" title="Duplicate, and more" aria-haspopup="menu">${icon('more')}</button></div><div class="stk-l"><button class="fc${KINDS[c.k].loop ? ' loop' : ''}" data-c aria-label="${esc(KINDS[c.k].name)}"><span></span><i></i>${F.rises(c.k) && F.facts(c.k).long ? '<u class="l"></u>' : KINDS[c.k].loop ? '<u class="r"></u>' : ''}</button></div></div>`).join('');
+      const had = el.contains(document.activeElement) && document.activeElement.closest('[data-i]'), focus = had && [had.dataset.i, ['data-m', 'data-o', 'data-nm', 'data-d', 'data-g'].find((q) => document.activeElement.hasAttribute(q)) || 'data-c'];
+      rows.innerHTML = s.clips.map((c, i) => `<div class="stk-row" data-i="${i}">${n > 1 ? `<button class="stk-mv" data-g aria-label="Move ${esc(KINDS[c.k].name)}, row ${i + 1} of ${n}" title="Drag up or down to move this row" aria-haspopup="menu"></button>` : ''}<div class="stk-k"><button class="stk-nm" data-nm title="Change this one">${esc(KINDS[c.k].name)}</button><button class="ib" data-m aria-pressed="${c.off}" aria-label="${c.off ? 'Turn on' : 'Turn off'} ${esc(KINDS[c.k].name)}" title="${c.off ? 'Turn on' : 'Turn off'}">${icon(c.off ? 'muted' : 'volume')}</button><button class="ib" data-o aria-label="Hear only ${esc(KINDS[c.k].name)}" title="Hear only this one">${icon('solo')}</button><button class="ib" data-d aria-label="More for ${esc(KINDS[c.k].name)}" title="Duplicate, and more" aria-haspopup="menu">${icon('more')}</button></div><div class="stk-l"><button class="fc${KINDS[c.k].loop ? ' loop' : ''}" data-c aria-label="${esc(KINDS[c.k].name)}"><span></span><i></i>${grips(c)}</button></div></div>`).join('');
       if (focus) { const f = $(`[data-i="${Math.min(+focus[0], n - 1)}"] [${focus[1]}]`, rows); if (f) f.focus({ preventScroll: true }); }
       place(); marks(); state();
     }
@@ -175,9 +202,9 @@
     function place() {
       const lane = $('.stk-l', rows); W = lane ? lane.clientWidth : 0; if (!W) return; const left = lane.getBoundingClientRect().left - body.getBoundingClientRect().left; el.style.setProperty('--left', left + 'px');
       runs.forEach((r, i) => {
-        const b = $(`[data-i="${i}"] .fc`, rows); if (!b) return; const l = X(r.at), w = Math.max(14, X(r.at + r.sec) - l), key = clamp(X(r.at + r.lead) - l, 0, w);
-        b.style.left = l.toFixed(1) + 'px'; b.style.width = w.toFixed(1) + 'px'; b.style.setProperty('--g', (0.4 + r.c.g / 200).toFixed(2)); const cols = clamp(Math.round(w / 4), 6, 140), was = `${r.c.k}/${r.c.s}/${cols}/${r.x ? desk.keyOf(r.spec) : ''}`;
-        if (b.dataset.was !== was) { b.dataset.was = was; $('span', b).innerHTML = o.wave(r.c.k, r.x, cols); } const line = $('i', b); line.style.left = key.toFixed(1) + 'px'; line.hidden = key < 3; b.title = `${KINDS[r.c.k].name}: ${KINDS[r.c.k].loop ? 'starts' : 'lands'} ${where(r.c.t)}`; b.setAttribute('aria-label', b.title);
+        const b = $(`[data-i="${i}"] .fc`, rows); if (!b) return; const l = X(r.at), w = Math.max(14, X(r.at + r.sec) - l), key = X(r.at + r.lead) - l;
+        b.style.left = l.toFixed(1) + 'px'; b.style.width = w.toFixed(1) + 'px'; b.style.setProperty('--g', (0.4 + r.c.g / 200).toFixed(2)); const cols = clamp(Math.round(w / 4), 6, 140), was = `${r.c.k}/${r.c.s}/${cols}/${r.c.a}/${r.c.z}/${r.x ? desk.keyOf(r.spec) : ''}`;
+        if (b.dataset.was !== was) { b.dataset.was = was; $('span', b).innerHTML = o.wave(r.c.k, r.x, cols, F.heard(r.c, r.x)); } const line = $('i', b); line.style.left = key.toFixed(1) + 'px'; line.hidden = key < 3 || key > w + 1; b.classList.toggle('tiny', w < 30); b.title = `${KINDS[r.c.k].name}: ${KINDS[r.c.k].loop ? 'starts' : 'lands'} ${where(r.c.t)}`; b.setAttribute('aria-label', b.title);
       });
       const per = [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 20].find((s) => X(view.a + s) >= 52) || 30, marksAt = []; for (let t = Math.ceil(view.a / per) * per; t < view.b; t += per) { const u = cent(t); if (Math.abs(X(u) - X(0)) > 30 || Math.abs(u) < 0.001) marksAt.push(u); }
       ruler.innerHTML = marksAt.map((t) => `<span class="${t ? '' : 'z'}" style="left:${X(t).toFixed(1)}px">${t ? `${t < 0 ? '−' : '+'}${Math.abs(t)} s` : 'Hit'}</span>`).join(''); hitLine.style.left = left + X(0) + 'px'; frame();
@@ -196,59 +223,95 @@
     function frame() {
       const p = desk.now(), one = p && p.key === 'page' && runs[sel], on = p && (p.key === 'stack' || one), show = St().stackOpen && !browse && clips().length > 0 && W > 0;
       head.hidden = grab.hidden = !show; if (!show) { if (p && p.key === 'stack') ui.poke(); return; }
-      if (scrub) return; const rest = pin(), t = !on ? (rest == null ? first() : rest) : one ? one.at + p.p * p.x.sec : p.p * p.x.sec - p.x.lead;
+      if (scrub) return; const rest = pin(), t = !on ? (rest == null ? first() : rest) : one ? one.c.t - p.x.lead + p.p * p.x.sec : p.p * p.x.sec - p.x.lead;
       el.classList.toggle('far', !!on || rest != null); stand(t); if (on) ui.poke(); else { grab.setAttribute('aria-valuemin', first()); grab.setAttribute('aria-valuemax', cent(ends())); grab.setAttribute('aria-valuenow', cent(t)); grab.setAttribute('aria-valuetext', where(t)); }
     }
 
     // ---------------------------------------------------------------- hands on
     /** The nearest place where it lines up with something: the hit, or where another one lands, starts or ends. */
     function snap(i, t) {
-      const r = runs[i], own = KINDS[r.c.k].loop ? [0, r.sec] : [0, -r.lead, r.sec - r.lead], to = [0]; runs.forEach((q, j) => { if (j !== i && !q.c.off) to.push(q.c.t, q.at, q.at + q.sec); });
+      const r = runs[i], own = (KINDS[r.c.k].loop || r.lead < 0 || r.lead > r.sec ? [] : [0]).concat(-r.lead, r.sec - r.lead), to = [0]; runs.forEach((q, j) => { if (j !== i && !q.c.off) to.push(q.c.t, q.at, q.at + q.sec); });
       let best = null; own.forEach((d, j) => { for (const x of to) { const far = Math.abs(X(t + d) - X(x)) + j * 1.5; if (far < 7 && (!best || far < best.far)) best = { far, t: x - d, at: x }; } }); return best;
     }
+    const pane = body.parentNode; let late = 0; // the part that scrolls; when a row was let go, for the click that comes right after
+    /** A row in the hand: it follows, the others make room, and the list scrolls along when the hand is at its edge. */
+    function lift(e) {
+      const d = drag; d.y = e.clientY; if (d.all) { carry(); return; } const all = $$('.stk-row', rows);
+      Object.assign(d, { all, step: all[1].offsetTop - all[0].offsetTop, top: pane.scrollTop, goes: d.i, moved: true }); all[d.i].setPointerCapture(e.pointerId); el.classList.add('lift'); all[d.i].classList.add('up'); carry(); edge();
+    }
+    function carry() {
+      const d = drag, y = clamp(d.y - d.y0 + pane.scrollTop - d.top, -d.i * d.step, (d.all.length - 1 - d.i) * d.step); d.goes = d.i + Math.round(y / d.step);
+      d.all.forEach((r, j) => { r.style.transform = j === d.i ? `translateY(${y.toFixed(1)}px)` : j > d.i && j <= d.goes ? `translateY(${-d.step}px)` : j < d.i && j >= d.goes ? `translateY(${d.step}px)` : ''; });
+    }
+    function edge() {
+      const d = drag; if (!d || !d.all) return; const b = pane.getBoundingClientRect(), up = b.top + ruler.offsetHeight + 16 - d.y, down = d.y - b.bottom + 28, v = up > 0 ? -Math.min(9, 1 + up / 5) : down > 0 ? Math.min(9, 1 + down / 5) : 0;
+      if (v) { const was = pane.scrollTop; pane.scrollTop += v; if (pane.scrollTop !== was) carry(); } requestAnimationFrame(edge);
+    }
+    /** Puts the keyboard on a row. */
+    const reach = (i, on = 'data-c') => { const x = $(`[data-i="${i}"] [${on}]`, rows); if (x) { x.focus({ preventScroll: true }); x.closest('.stk-row').scrollIntoView({ block: 'nearest' }); } };
     rows.addEventListener('pointerdown', (e) => {
-      const b = e.target.closest('.fc'); if (!b || e.button) return; const i = +b.closest('[data-i]').dataset.i, r = runs[i];
-      drag = { i, b, x: e.clientX, t: r.c.t, n: r.c.n, grip: e.target.matches('u'), moved: false, to: null }; b.setPointerCapture(e.pointerId); e.preventDefault(); b.focus({ preventScroll: true });
+      if (e.button || drag) return; const h = e.target.closest('.stk-mv') || (e.pointerType === 'mouse' && clips().length > 1 && e.target.closest('.stk-nm')); // (a finger on a name scrolls the list)
+      if (h) { drag = { i: +h.closest('[data-i]').dataset.i, y0: e.clientY, held: h, moved: false }; h.setPointerCapture(e.pointerId); return; }
+      const b = e.target.closest('.fc'); if (!b) return; const i = +b.closest('[data-i]').dataset.i, r = runs[i];
+      drag = { i, b, x: e.clientX, y0: e.clientY, t: r.c.t, n: r.c.n, grip: e.target.matches('u') ? e.target.className[0] : '', moved: false, to: null }; drag.stretch = drag.grip === 'l' && e.shiftKey && stretchy(r.c); b.setPointerCapture(e.pointerId); e.preventDefault(); b.focus({ preventScroll: true });
     });
     rows.addEventListener('pointermove', (e) => {
-      if (!drag) return; const { i, b, grip } = drag, r = runs[i], d = T(e.clientX - drag.x); if (!drag.moved && Math.abs(e.clientX - drag.x) < 3) return; drag.moved = true; b.classList.add('drag');
+      if (!drag) return; const far = Math.abs(e.clientY - drag.y0);
+      if (drag.all || (drag.held ? far > 3 : !drag.moved && !drag.grip && clips().length > 1 && far > 4 && far > Math.abs(e.clientX - drag.x))) { lift(e); return; } if (drag.held) return; // up or down: to another row; sideways: to another second
+      const { i, b, grip } = drag, r = runs[i], d = T(e.clientX - drag.x); if (!drag.moved && Math.abs(e.clientX - drag.x) < 3) return; drag.moved = true; b.classList.add('drag');
       let line = null, t = drag.t, text;
-      if (grip) { // longer or shorter: a riser at its start, one that repeats at its end
-        const loop = KINDS[r.c.k].loop, [lo, hi] = loop ? [0.3, 2 * FAR] : F.range(r.c.k), was = drag.n || (loop ? r.sec : r.lead); let n = clamp(loop ? was + d : was - d, lo, hi); const edge = loop ? t + n : t - n, near = e.altKey ? null : [0].concat(...runs.map((q, j) => (j === i ? [] : [q.at, q.at + q.sec, q.c.t]))).find((x) => Math.abs(X(x) - X(edge)) < 6);
-        if (near != null) { const m = loop ? near - t : t - near; if (m >= lo && m <= hi) { n = m; line = near; } } n = Math.round(n * 10) / 10; drag.to = { n }; b.style.left = X(loop ? t : t - n) + 'px'; b.style.width = Math.max(14, X(n) - X(0) + (loop ? 0 : X(r.sec) - X(r.lead))) + 'px'; text = `${n.toFixed(1)} s`;
-      } else { t = clamp(drag.t + d, -FAR, FAR); const s = e.altKey ? null : snap(i, t); if (s) { t = s.t; line = s.at; } t = cent(t); drag.to = { t }; b.style.left = X(t - r.lead) + 'px'; text = Math.abs(t) < 0.005 ? 'On the hit' : `${t < 0 ? '−' : '+'}${Math.abs(t).toFixed(2)} s`; }
+      let edge = t; const near = (p) => (e.altKey ? null : [0, pin()].concat(...runs.map((q, j) => (j === i ? [] : [q.at, q.at + q.sec, q.c.t]))).find((x) => x != null && Math.abs(X(x) - X(p)) < 6)); // an end lines up with the hit, the playhead and the other effects
+      if (drag.stretch) { // a riser made longer or shorter: another sound
+        const [lo, hi] = F.range(r.c.k), was = drag.n || r.lead + (r.c.a || 0), m = near(t - was + d); let n = clamp(was - d, lo, hi); if (m != null && t - m >= lo && t - m <= hi) { n = t - m; line = m; } n = Math.round(n * 10) / 10; drag.to = { n }; edge = t - n;
+        b.style.left = X(edge) + 'px'; b.style.width = Math.max(14, X(n) - X(0) + X(r.sec) - X(r.lead)) + 'px'; text = `${n.toFixed(1)} s`;
+      } else if (grip) { // cropped, or uncovered again; one that repeats starts or stops there
+        const loop = KINDS[r.c.k].loop, p = (grip === 'l' ? r.at : r.at + r.sec) + d, m = near(p), h = F.heard(r.c, r.x); drag.to = F.pull(r.c, r.x, grip, m == null ? p : m); const y = Object.assign({}, r.c, drag.to), s = spanOf(y, r.x); edge = grip === 'l' ? s.at : s.at + s.sec; if (m != null && Math.abs(edge - m) < 0.06) line = m;
+        if (!loop && !drag.peel) drag.peel = peel(b, o.wave(r.c.k, r.x && (r.x.whole || r.x), clamp(Math.round((X(h.all) - X(0)) / 4), 6, 140)), X(r.at - h.a), X(r.at - h.a + h.all)); if (loop) { b.style.left = X(s.at) + 'px'; b.style.width = X(s.sec) - X(0) + 'px'; } else drag.peel(X(s.at), X(s.at + s.sec)); text = said(s.sec) + (loop || s.sec > h.all - 0.002 ? '' : `</b><span>of ${said(h.all)}</span><b>`);
+      } else { t = clamp(drag.t + d, -FAR, FAR); const s = e.altKey ? null : snap(i, t); if (s) { t = s.t; line = s.at; } t = cent(t); drag.to = { t }; edge = t; b.style.left = X(t - r.lead) + 'px'; text = Math.abs(t) < 0.005 ? 'On the hit' : `${t < 0 ? '−' : '+'}${Math.abs(t).toFixed(2)} s`; }
       const left = parseFloat(el.style.getPropertyValue('--left')); snapLine.hidden = line == null; if (line != null) snapLine.style.left = left + X(line) + 'px';
-      tip.hidden = false; tip.innerHTML = `<b>${text}</b>`; tip.style.left = clamp(left + X(grip ? (KINDS[r.c.k].loop ? t + drag.to.n : t - drag.to.n) : t) - tip.offsetWidth / 2, 0, body.clientWidth - tip.offsetWidth) + 'px'; tip.style.top = Math.max(0, b.getBoundingClientRect().top - body.getBoundingClientRect().top - 30) + 'px';
+      tip.hidden = false; tip.innerHTML = `<b>${text}</b>`; tip.style.left = clamp(left + X(edge) - tip.offsetWidth / 2, 0, body.clientWidth - tip.offsetWidth) + 'px'; tip.style.top = Math.max(0, b.getBoundingClientRect().top - body.getBoundingClientRect().top - 30) + 'px';
     });
+    /** The second press on an end within a moment: all of it again. */
+    const ends2 = twoPresses((d) => clips()[d.i] && (clips()[d.i].a || clips()[d.i].z));
+    const uncrop = (i) => { edit((s) => { s.clips[i] = clip(Object.assign({}, s.clips[i], { a: 0, z: 0 })); }); play(); };
     const up = (e) => {
-      if (!drag) return; const d = drag; drag = null; tip.hidden = snapLine.hidden = true; d.b.classList.remove('drag');
+      if (!drag) return; const d = drag; drag = null; tip.hidden = snapLine.hidden = true; if (d.b) d.b.classList.remove('drag');
+      if (d.all) { const no = e.type === 'pointercancel', on = d.b ? 'data-c' : d.held.matches('.stk-mv') ? 'data-g' : 'data-nm'; late = Date.now(); el.classList.remove('lift'); if (no || !move(d.i, d.goes)) draw(); reach(no ? d.i : d.goes, on); return; }
+      if (d.held) return;
       if (e.type === 'pointercancel') { draw(); return; }
+      if (!d.moved && d.grip && ends2(d)) { uncrop(d.i); return; }
       if (!d.moved || !d.to) { const same = sel === d.i; choose(d.i); alone = true; if (same && desk.now() && desk.now().key === 'page') desk.stop(); else o.hear(); return; }
       edit((s) => { s.clips[d.i] = clip(Object.assign({}, s.clips[d.i], d.to)); }); play();
     };
     rows.addEventListener('pointerup', up); rows.addEventListener('pointercancel', up);
     rows.addEventListener('click', (e) => {
-      const b = e.target.closest('button'), r = b && b.closest('[data-i]'); if (!r) return; const i = +r.dataset.i;
-      if ('m' in b.dataset) { edit((s) => { s.clips[i].off = !s.clips[i].off; }); if (mine() || wait) { if (clips().some((c) => !c.off)) play(); else quiet(); } } else if ('o' in b.dataset) { solo = solo === i ? -1 : i; marks(); play(); } else if ('d' in b.dataset) rowMenu(b, i); else if ('nm' in b.dataset) { if (sel === i) choose(-1); else { choose(i); alone = true; o.hear(); } } else if ('c' in b.dataset && !e.detail) { choose(i); alone = true; o.hear(); } // (no detail: pressed with the keyboard)
+      const b = e.target.closest('button'), r = b && b.closest('[data-i]'); if (!r || Date.now() - late < 60) return; const i = +r.dataset.i;
+      if ('m' in b.dataset) { edit((s) => { s.clips[i].off = !s.clips[i].off; }); if (mine() || wait) { if (clips().some((c) => !c.off)) play(); else quiet(); } } else if ('o' in b.dataset) { solo = solo === i ? -1 : i; marks(); play(); } else if ('d' in b.dataset || 'g' in b.dataset) rowMenu(b, i); else if ('nm' in b.dataset) { if (sel === i) choose(-1); else { choose(i); alone = true; o.hear(); } } else if ('c' in b.dataset && !e.detail) { choose(i); alone = true; o.hear(); } // (no detail: pressed with the keyboard)
     });
     rows.addEventListener('keydown', (e) => {
-      const b = e.target.closest('.fc'); if (!b || e.ctrlKey || e.metaKey) return; const i = +b.closest('[data-i]').dataset.i, go = (j) => { const x = $(`[data-i="${j}"] .fc`, rows); if (x) { x.focus({ preventScroll: true }); x.scrollIntoView({ block: 'nearest' }); } };
-      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') go(i + (e.key === 'ArrowDown' ? 1 : -1)); else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const d = (e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 0.01 : 0.1); edit((s) => { s.clips[i] = clip(Object.assign({}, s.clips[i], { t: s.clips[i].t + d })); }, 'move' + i); clearTimeout(place.t); place.t = setTimeout(() => play(), 350); } else return;
+      const b = e.target.closest('.fc, .stk-mv'), v = { ArrowUp: -1, ArrowDown: 1 }[e.key]; if (!b || e.ctrlKey || e.metaKey) return; const i = +b.closest('[data-i]').dataset.i, go = (j) => reach(j);
+      if (v && (e.altKey || b.matches('.stk-mv'))) { if (move(i, i + v)) reach(i + v, b.matches('.fc') ? 'data-c' : 'data-g'); } else if (b.matches('.stk-mv')) return; else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') go(i + (e.key === 'ArrowDown' ? 1 : -1)); else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const d = (e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 0.01 : 0.1); edit((s) => { s.clips[i] = clip(Object.assign({}, s.clips[i], { t: s.clips[i].t + d })); }, 'move' + i); clearTimeout(place.t); place.t = setTimeout(() => play(), 350); } else return;
       e.preventDefault(); e.stopPropagation();
     });
     // the playhead: take it by its handle, its line, or anywhere on the ruler, and it plays on from where it is let go
     const secondAt = (e, off = 0) => { let t = clamp(view.a + T(e.clientX - off - ruler.getBoundingClientRect().left), first(), ends() - 0.1); if (!e.altKey) { const near = [0].concat(...runs.filter((r) => !r.c.off).map((r) => [r.at, r.c.t])).filter((x) => Math.abs(X(x) - X(t)) < 5).sort((a, b) => Math.abs(a - t) - Math.abs(b - t))[0]; if (near != null) t = near; } return t; };
     function take(e) {
-      if (e.button || !clips().length || drag) return; e.preventDefault(); const on = e.currentTarget, off = on === ruler ? 0 : e.clientX - grab.getBoundingClientRect().left - grab.offsetWidth / 2; quiet(); scrub = { on, off, t: 0 }; on.setPointerCapture(e.pointerId); el.classList.add('scrub'); slide(e);
+      if (e.button > 0 || !clips().length || drag || (e.currentTarget === head && ui.handOn(e, body))) return; e.preventDefault(); const on = e.currentTarget, off = on === ruler || on === rows ? 0 : e.clientX - grab.getBoundingClientRect().left - grab.offsetWidth / 2; quiet(); scrub = { on, off, t: 0 }; on.setPointerCapture(e.pointerId); el.classList.add('pulling'); slide(e);
     }
     function slide(e) { if (!scrub) return; const t = (scrub.t = secondAt(e, scrub.off)); stand(t); tip.hidden = false; tip.innerHTML = `<b>${Math.abs(t) < 0.005 ? 'On the hit' : `${t < 0 ? '−' : '+'}${Math.abs(t).toFixed(2)} s`}</b>`; tip.style.left = clamp(leftOf() + X(t) - tip.offsetWidth / 2, 0, body.clientWidth - tip.offsetWidth) + 'px'; tip.style.top = body.parentNode.scrollTop + 24 + 'px'; }
-    function drop(e) { if (!scrub) return; const t = scrub.t; scrub = null; tip.hidden = true; el.classList.remove('scrub'); if (e.type === 'pointercancel') { frame(); return; } setPin(t); frame(); play(); }
+    function drop(e) { if (!scrub) return; const t = scrub.t; scrub = null; tip.hidden = true; el.classList.remove('pulling'); if (e.type === 'pointercancel') { frame(); return; } setPin(t); frame(); play(); }
     for (const x of [ruler, head, grab]) { x.addEventListener('pointerdown', take); x.addEventListener('pointermove', slide); x.addEventListener('pointerup', drop); x.addEventListener('pointercancel', drop); x.addEventListener('dblclick', () => { quiet(); setPin(null); frame(); }); }
+    // the empty part of a row does the same. A finger may also want to scroll there, so it has to go sideways first, or let go again
+    let still = null; const onLane = (e) => e.target.closest('.stk-l') && !e.target.closest('.fc');
+    rows.addEventListener('pointerdown', (e) => { if (e.button || !onLane(e)) return; if (e.pointerType === 'mouse') take(e); else still = [e.clientX, e.clientY]; });
+    rows.addEventListener('pointermove', (e) => { if (still && Math.abs(e.clientX - still[0]) > 6) { still = null; take(e); } slide(e); });
+    rows.addEventListener('pointerup', (e) => { if (still) { still = null; take(e); } drop(e); }); rows.addEventListener('pointercancel', (e) => { still = null; drop(e); });
+    rows.addEventListener('dblclick', (e) => { if (onLane(e)) { quiet(); setPin(null); frame(); } });
     grab.addEventListener('keydown', (e) => { if (e.ctrlKey || e.metaKey) return; const t = pin() == null ? first() : pin(), d = (e.shiftKey ? 0.01 : 0.1), to = { ArrowLeft: t - d, ArrowRight: t + d, Home: null, End: 0 }[e.key]; if (to === undefined) return; e.preventDefault(); e.stopPropagation(); quiet(); setPin(to); frame(); });
     /** What can be done with one effect of the stack. at: a button or a place. */
     function rowMenu(b, i) {
       const c = clips()[i]; if (!c) return; const loops = KINDS[c.k].loop, n = KINDS[c.k].name;
-      ui.menu(b, [{ label: 'Duplicate', hint: 'Ctrl D', icon: 'copy', act: () => twice(i) }, { label: 'New version', hint: 'The same effect, made differently', icon: 'dice', act: () => another(i) }, { label: solo === i ? 'Hear all of them' : 'Hear only this one', icon: 'solo', act: () => { solo = solo === i ? -1 : i; marks(); play(); } }, !loops && Math.abs(c.t) > 0.004 && { label: 'Put it on the hit', hint: `Now ${where(c.t)}`, icon: 'flag', act: () => { edit((s) => { s.clips[i].t = 0; }); play(); } }, { label: 'Remove', icon: 'trash', act: () => remove(i) }].filter(Boolean), { label: n, end: true });
+      ui.menu(b, [{ label: 'Duplicate', hint: 'Ctrl D', icon: 'copy', act: () => twice(i) }, { label: 'New version', hint: 'The same effect, made differently', icon: 'dice', act: () => another(i) }, { label: solo === i ? 'Hear all of them' : 'Hear only this one', icon: 'solo', act: () => { solo = solo === i ? -1 : i; marks(); play(); } }, !loops && Math.abs(c.t) > 0.004 && { label: 'Put it on the hit', hint: `Now ${where(c.t)}`, icon: 'flag', act: () => { edit((s) => { s.clips[i].t = 0; }); play(); } }, (c.a || c.z) && { label: 'Bring back all of it', hint: 'It is cropped now', icon: 'undo', act: () => uncrop(i) }, i > 0 && { label: 'Move up', hint: 'Alt ↑, or drag it', icon: 'up', act: () => { move(i, i - 1); reach(i - 1, 'data-d'); } }, i < clips().length - 1 && { label: 'Move down', hint: 'Alt ↓, or drag it', icon: 'down', act: () => { move(i, i + 1); reach(i + 1, 'data-d'); } }, { label: 'Remove', icon: 'trash', act: () => remove(i) }].filter(Boolean), { label: n, end: true });
     }
     rows.addEventListener('contextmenu', (e) => { const r = e.target.closest('[data-i]'); if (!r) return; e.preventDefault(); rowMenu($('[data-d]', r), +r.dataset.i); });
 
@@ -262,7 +325,7 @@
     }
     /** The picture of a sound, small enough to keep: like those in fx-looks.js. */
     const sketch = (m) => [...m.look].map((d) => { const n = 48, w = d.length / n; return Array.from({ length: n }, (_, j) => B36[Math.round(Math.min(1, Math.sqrt(Math.max(...d.slice(Math.floor(j * w), Math.max(Math.floor(j * w) + 1, Math.floor((j + 1) * w)))))) * 35)]).join(''); }).join(' ');
-    function toSong() { const song = o.songNow(), l = clips().filter((c) => !c.off); if (!song || !l.length) return; quiet(); MG.studio.addStack(song, l.map(({ k, s, n, p, g, t }) => ({ k, s, n, p, g, t }))); }
+    function toSong() { const song = o.songNow(), l = clips().filter((c) => !c.off); if (!song || !l.length) return; quiet(); MG.studio.addStack(song, l.map(({ k, s, n, p, g, t, a, z }) => ({ k, s, n, p, g, t, a, z }))); }
     const fileName = () => M.safeName(nameOf(S()));
     async function whole(studio) { const x = await make(true); return { name: `${fileName()}${studio ? ' 24-bit 48k' : ''}.wav`, blob: await (studio ? MG.encodeStudioWav(x.mix.buf) : MG.encodeWav(x.mix.buf)), lead: x.mix.lead }; }
     async function each(studio) { const x = await make(true), names = new Set(), out = []; for (const s of stemsOf(x.runs)) { let n = `${fileName()} - ${s.name}`, i = 2; while (names.has(n)) n = `${fileName()} - ${s.name} ${i++}`; names.add(n); out.push({ name: n + '.wav', blob: await (studio ? MG.encodeStudioWav(s.x.buf) : MG.encodeWav(s.x.buf)), lead: s.lead }); } return out; }
@@ -285,9 +348,9 @@
     new ResizeObserver(() => { if (!drag && St().stackOpen && body.clientWidth) place(); }).observe(body);
     desk.on(state); ui.painters.add(frame); now.on('track', marks);
     return {
-      el, add, change, choose, remove, twice, undo, redo, play, press, quiet, draw, marks, load, open, clear, spec, again, save, where,
+      el, add, change, choose, remove, twice, move, undo, redo, play, press, quiet, draw, marks, load, open, clear, spec, again, save, where,
       get sel() { return sel; }, get clip() { return clips()[sel] || null; }, get run() { return runs[sel] || null; }, get size() { return clips().length; }, get past() { return past.length; }, get sounding() { return !!mine(); }, get alone() { return alone; }, set alone(v) { alone = v; },
     };
   }
-  MG.fxStack = { area, clean, empty, nameOf, gist, runsOf, mixOf, stemsOf, START };
+  MG.fxStack = { grips, twoPresses, stretchy, peel, area, clean, empty, nameOf, gist, runsOf, mixOf, stemsOf, START };
 })();

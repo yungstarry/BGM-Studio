@@ -14,21 +14,51 @@
     'wleft wright wbelow wabove wrandom wacross wout wsplit wjoin wpop wbounce wspin wshake wstretch wstamp wletters wtyped wwords wwave wfall wflip wscramble wglitch wcount wunder whigh wcircle wcross wwipe wtear wfade wglow wneon wdust ' +
     'zpunch zsnap zsteps zbass zwhip zout zcrash zglitch zlens zthrough zmap zslow zslowout zcreep zdream zvertigo zendless mriser mscream mbow mchain mgears mswell mcable mspring msheet mping mblade mpipe manvil mtank munfold mvault mhull mgrind griser gcloud gfreeze gburst gshards gstretch ggun gswarm gdust grewind gmelt gvoices gapart gfocus gcuts gliquid ' +
     'gshred short arpup gated choirup heartup glassup whippan tonal thereback pullback page dive triple suckboom distant reese pressure hover toggle swipe scroll open close unlock locked loading refresh ' +
-    'cboom ciron cdust cbraam cstrings cfreeze cdrop cwhoosh czoom cout cword cember cbuild cback cchoir cclock cstorm cportal csignal cdrone cwater').split(' ');
+    'cboom ciron cdust cbraam cstrings cfreeze cdrop cwhoosh czoom cout cword cember cbuild cback cchoir cclock cstorm cportal csignal cdrone cwater ' +
+    'dchop dfest dkick dpulse dgear d808 drnb dafro dlog ddem dbreak dwar dorch dchoir dtimp dtrailer dgiant dback dslow dmarch dtribe dhands dstomp dclimb droll drain dgallop ddoor dstop dfake dsides dgrain dheart dendless ddrop ' +
+    'bhouse kend kfull kwall kheavy klong kdeep kbig kbare kdry kshort ksoft kair ktwo kfour kquick kclap kecho').split(' ');
   // how loud each family sits next to music when its level is at 100% (dB)
-  const BASE = { boom: -2.5, bass: -2.5, whoosh: -8, words: -9, zoom: -6.5, riser: -8, steel: -7, grain: -8, combo: -5, fall: -6, hit: -5, glitch: -9, ui: -9, life: -7, fun: -7, game: -9, horror: -7, nature: 1, room: 3 };
+  const BASE = { boom: -2.5, bass: -2.5, whoosh: -8, words: -9, zoom: -6.5, riser: -8, build: -8, drop: -2.5, steel: -7, grain: -8, combo: -5, fall: -6, hit: -5, glitch: -9, ui: -9, life: -7, fun: -7, game: -9, horror: -7, nature: 1, room: 3 };
 
   const facts = (k) => { const l = MG.fxLooks[k] || ['', 2, 0, 3]; return { sec: l[1], lead: l[2], long: !!(l[3] & 1), keyed: !!(l[3] & 2), parts: [...(l[4] || '')].map((c) => FX.PART_IDS[parseInt(c, 36)]) }; };
   /** The longest an effect can be on a song: one that repeats lasts as long as you like. */
   const range = (k) => { const x = KINDS[k]; return x.loop ? [1, 300] : [x.sec[0], x.sec[2]]; };
   /** Kinds that lead up to their key moment: their length is the way there. */
-  const rises = (k) => KINDS[k].family === 'riser' || ['swell', 'suck', 'drumroll', 'bombfall', 'powerup', 'mriser', 'mscream', 'mbow', 'mchain', 'mgears', 'mswell', 'griser', 'grewind', 'pullback', 'cclock', 'zslow', 'zcreep', 'zvertigo'].includes(k);
+  const rises = (k) => KINDS[k].family === 'riser' || KINDS[k].family === 'build' || ['swell', 'suck', 'drumroll', 'bombfall', 'powerup', 'mriser', 'mscream', 'mbow', 'mchain', 'mgears', 'mswell', 'griser', 'grewind', 'pullback', 'cclock', 'zslow', 'zcreep', 'zvertigo'].includes(k);
+  // ------------------------------------------------------------------ cropped on a timeline: a and z are the seconds left out at its start and at its end. The effect itself stays whole
+  const LEAST = 0.05, FINE = 500; // what always stays, in seconds; steps in a second
+  /** How long an effect is and where in it its key moment lies, before it was made. */
+  const guess = (c) => { const f = facts(c.k), lead = c.n && rises(c.k) ? c.n : f.lead; return { lead, sec: !c.n ? f.sec : rises(c.k) ? lead + Math.max(0, f.sec - f.lead) : c.n }; };
+  /** What is heard of it: how long, where in that its key moment lies (it can lie outside), what is left out, and how long all of it is. x: the finished sound, whole or cropped. */
+  function heard(c, x) {
+    const w = (x && (x.whole || x)) || guess(c), all = w.sec, a = KINDS[c.k].loop ? 0 : clamp(c.a || 0, 0, Math.max(0, all - LEAST)), z = KINDS[c.k].loop ? 0 : clamp(c.z || 0, 0, Math.max(0, all - a - LEAST));
+    return { a, z, all, lead: w.lead - a, sec: all - a - z };
+  }
+  const pieces = new WeakMap();
+  /** The finished sound without what is left out, as a sound of its own. Its ends are softened for a blink, so that they don't click. */
+  function cut(x, c) {
+    const w = x && (x.whole || x); if (!w || w.loop || !(c.a || c.z)) return w || null;
+    const { a, z } = heard(c, w), i = Math.round(a * FX.SR), j = Math.max(i + 2, w.n - Math.round(z * FX.SR)), key = i + '/' + j; let had = pieces.get(w); if (!had) pieces.set(w, (had = new Map())); if (had.has(key)) return had.get(key);
+    const n = j - i, L = w.L.slice(i, j), R = w.R.slice(i, j), up = i ? Math.min(n / 2, 0.003 * FX.SR) | 0 : 0, down = z ? Math.min(n / 2, 0.01 * FX.SR) | 0 : 0;
+    for (const d of [L, R]) { for (let q = 0; q < up; q++) d[q] *= q / up; for (let q = 0; q < down; q++) d[n - 1 - q] *= q / down; }
+    const y = Object.assign(MG.desk.wrap(Object.assign({}, w, { L, R, n, sec: n / FX.SR, lead: w.lead - i / FX.SR, power: w.power && w.power.slice(Math.floor((i / FX.SR) * RATE), Math.ceil((j / FX.SR) * RATE)) })), { whole: w, a: i / FX.SR, z: (w.n - j) / FX.SR });
+    had.set(key, y); if (had.size > 4) had.delete(had.keys().next().value); return y;
+  }
+  /** One end of it pulled to a second of the timeline: what changes. One that repeats starts or stops there; of any other, more or less is left out. */
+  function pull(c, x, end, t) {
+    const h = heard(c, x);
+    if (KINDS[c.k].loop) { const [lo, hi] = range(c.k), to = c.t + (c.n || h.all), n = round(clamp(end === 'l' ? to - t : t - c.t, lo, hi), 10); return end === 'l' ? { t: round(to - n, 100), n } : { n }; }
+    const from = c.t - h.lead - h.a, v = end === 'l' ? clamp(t - from, 0, h.all - h.z - LEAST) : clamp(from + h.all - t, 0, h.all - h.a - LEAST); return { [end === 'l' ? 'a' : 'z']: round(v, FINE) };
+  }
+  /** A drum build keeps time with the song, so its length is kept to 3 thousandths of a second: tenths, and what is left over. */
+  const finer = (n) => { const a = round(n, 10); return round(a + clamp(Math.round((n - a) / 0.003), -16, 16) * 0.003, 1000); };
   function clean(list) {
     const out = [];
     for (const c of Array.isArray(list) ? list : []) {
       if (!c || !KINDS[c.k] || !Number.isFinite(+c.t) || out.length >= MOST) continue;
       const [lo, hi] = range(c.k), p = FX.tidy(c.p, KINDS[c.k].loop); for (const k of KEYS) { const v = c.p && c.p[k] != null ? Math.round(+c.p[k]) : KNOBS[k]; if (Number.isFinite(v) && v !== KNOBS[k]) p[k] = k === 'pitch' ? clamp(v, -12, 12) : clamp(v, 0, 10); }
-      out.push({ k: c.k, s: clamp(Math.round(+c.s) || 1, 1, 46655), t: round(clamp(+c.t, 0, 300), 100), n: c.n > 0 && facts(c.k).long ? round(clamp(+c.n, lo, hi), 10) : null, g: c.g == null || !Number.isFinite(+c.g) ? 100 : Math.round(clamp(+c.g, 0, 120) / 5) * 5, p });
+      const less = {}; if (!KINDS[c.k].loop) for (const e of ['a', 'z']) if (c[e] > 0.001) less[e] = round(clamp(+c[e], 0, 90), FINE);
+      out.push(Object.assign({ k: c.k, s: clamp(Math.round(+c.s) || 1, 1, 46655), t: round(clamp(+c.t, 0, 300), 100), n: c.n > 0 && facts(c.k).long ? (KINDS[c.k].family === 'build' ? finer : (n) => round(n, 10))(clamp(+c.n, lo, hi)) : null, g: c.g == null || !Number.isFinite(+c.g) ? 100 : Math.round(clamp(+c.g, 0, 120) / 5) * 5, p }, less));
     }
     return out.sort((a, b) => a.t - b.t);
   }
@@ -37,12 +67,14 @@
   const two = (v) => B36[Math.floor(v / 36)] + B36[v % 36], three = (v) => B36[Math.floor(v / 1296)] + two(v % 1296), num = (t) => parseInt(t, 36);
   const packLen = (n) => (n == null ? 0 : n <= 90 ? Math.round(n * 10) : Math.min(1295, 900 + Math.round((n - 90) / 0.6))), openLen = (v) => (!v ? null : v <= 900 ? v / 10 : 90 + (v - 900) * 0.6);
   const FORMS = Object.keys(FX.FORM); // each by its letter: its place in that list, then its value. y and x: a part, and how loud it is. z: the volume line
-  const formText = (p) => FORMS.map((k, i) => (p[k] == null ? '' : B36[10 + i] + B36[p[k] - FX.FORM[k][1]])).join('') + (p.mix || '').replace(/(.)(.)/g, 'y$1x$2') + (p.line ? 'z' + p.line : '');
-  const openForm = (t) => { const p = {}, m = /^((?:[a-y][0-9a-z])*)(?:z([0-9a-z]+))?$/.exec(t); if (!m) return p; let mix = '', part = ''; for (const x of m[1].match(/../g) || []) { if (x[0] === 'y') { part = x[1]; continue; } if (x[0] === 'x') { mix += part + x[1]; continue; } const k = FORMS[num(x[0]) - 10]; if (k) p[k] = num(x[1]) + FX.FORM[k][1]; } if (mix) p.mix = mix; if (m[2]) p.line = m[2]; return p; };
-  const code = (list) => list.map((c) => two(ORDER.indexOf(c.k)) + three(c.s) + three(Math.round(c.t * 100)) + B36[c.g / 5] + two(packLen(c.n)) + KEYS.map((k) => B36[(c.p[k] == null ? KNOBS[k] : c.p[k]) + (k === 'pitch' ? 12 : 0)]).join('')).join('') + list.map((c, i) => { const t = formText(c.p); return t && '_' + two(i) + t; }).join('');
+  const four = (v) => two(Math.floor(v / 1296)) + two(v % 1296), cutText = (c) => [['v', c.a], ['w', c.z]].map(([l, v]) => (v ? [...four(Math.round(v * FINE))].map((d) => l + d).join('') : '')).join(''); // v and w: what is cropped off its start and its end, in four digits
+  const fineText = (n) => { const d = n ? Math.round((n - round(n, 10)) / 0.003) : 0; return d ? 'u' + B36[d + 17] : ''; }; // u: how much longer or shorter than those tenths a drum build is
+  const formText = (p, more = '') => FORMS.map((k, i) => (p[k] == null ? '' : B36[10 + i] + B36[p[k] - FX.FORM[k][1]])).join('') + (p.mix || '').replace(/(.)(.)/g, 'y$1x$2') + more + (p.line ? 'z' + p.line : '');
+  const openForm = (t) => { const p = {}, m = /^((?:[a-y][0-9a-z])*)(?:z([0-9a-z]+))?$/.exec(t); if (!m) return p; let mix = '', part = ''; const off = { v: '', w: '' }; for (const x of m[1].match(/../g) || []) { if (x[0] in off) { off[x[0]] += x[1]; continue; } if (x[0] === 'u') { p.fine = (num(x[1]) - 17) * 0.003; continue; } if (x[0] === 'y') { part = x[1]; continue; } if (x[0] === 'x') { mix += part + x[1]; continue; } const k = FORMS[num(x[0]) - 10]; if (k) p[k] = num(x[1]) + FX.FORM[k][1]; } if (mix) p.mix = mix; if (m[2]) p.line = m[2]; if (off.v) p.a = num(off.v) / FINE; if (off.w) p.z = num(off.w) / FINE; return p; };
+  const code = (list) => list.map((c) => two(ORDER.indexOf(c.k)) + three(c.s) + three(Math.round(c.t * 100)) + B36[c.g / 5] + two(packLen(c.n)) + KEYS.map((k) => B36[(c.p[k] == null ? KNOBS[k] : c.p[k]) + (k === 'pitch' ? 12 : 0)]).join('')).join('') + list.map((c, i) => { const t = formText(c.p, cutText(c) + fineText(c.n)); return t && '_' + two(i) + t; }).join('');
   function parse(text) {
     const [all, ...forms] = String(text || '').split('_'), form = {}; for (const f of forms) form[num(f.slice(0, 2))] = openForm(f.slice(2));
-    return clean((all.match(/.{17}/g) || []).map((x, j) => ({ k: ORDER[num(x.slice(0, 2))], s: num(x.slice(2, 5)), t: num(x.slice(5, 8)) / 100, g: num(x[8]) * 5, n: openLen(num(x.slice(9, 11))), p: Object.assign(Object.fromEntries(KEYS.map((k, i) => [k, num(x[11 + i]) - (k === 'pitch' ? 12 : 0)])), form[j]) })));
+    return clean((all.match(/.{17}/g) || []).map((x, j) => ({ a: (form[j] || {}).a, z: (form[j] || {}).z, k: ORDER[num(x.slice(0, 2))], s: num(x.slice(2, 5)), t: num(x.slice(5, 8)) / 100, g: num(x[8]) * 5, n: openLen(num(x.slice(9, 11))) + ((form[j] || {}).fine || 0) || null, p: Object.assign(Object.fromEntries(KEYS.map((k, i) => [k, num(x[11 + i]) - (k === 'pitch' ? 12 : 0)])), form[j]) })));
   }
 
   // ------------------------------------------------------------------ on the song
@@ -59,9 +91,8 @@
     return list.map((c) => {
       const kind = KINDS[c.k], spec = specOf(c, song), loop = !!kind.loop, f = facts(c.k), o = { c, spec, loop, gain: Math.pow(10, BASE[kind.family] / 20) * Math.pow(c.g / 100, 2), x: null };
       o.set = (x) => {
-        o.x = x || null;
-        const lead = x ? x.lead : c.n && rises(c.k) ? c.n : f.lead;
-        o.at = Math.round((loop ? c.t : c.t - lead) * FX.SR) / FX.SR; o.sec = loop ? Math.max(1, c.n || (x ? x.sec : f.sec)) : x ? x.sec : Math.max(f.sec, c.n || 0);
+        o.x = x ? cut(x, c) : null; const h = o.x || heard(c, null);
+        o.at = Math.round((loop ? c.t : c.t - h.lead) * FX.SR) / FX.SR; o.sec = loop ? Math.max(1, c.n || (x ? x.sec : f.sec)) : h.sec;
         o.id = [MG.desk ? MG.desk.keyOf(spec) : JSON.stringify(spec), o.at.toFixed(3), o.sec.toFixed(2)].join('@');
       };
       o.set(MG.desk ? MG.desk.peek(spec) : null);
@@ -106,7 +137,7 @@
       const j = b.indexOf(a[i]), d = c.t - A[i][0], long = A[i][1] - A[i][0];
       let t = (c.t / from.duration) * to.duration;
       if (j >= 0) t = d <= long / 2 ? Math.min(B[j][1], B[j][0] + d * pace) : Math.max(B[j][0], B[j][1] - (long - d) * pace);
-      return Object.assign({}, c, { t: Math.min(t, to.duration), n: c.n ? c.n * pace : null });
+      return Object.assign({}, c, { t: Math.min(t, to.duration), n: c.n ? c.n * pace : null }, c.n && c.a ? { a: c.a * pace } : {}, c.n && c.z ? { z: c.z * pace } : {});
     }));
   }
 
@@ -123,12 +154,14 @@
     fun: { rise: 'slideup drumroll revcym', hit: 'tada punchline crash', deep: '', pass: 'swish boing pop', fall: 'slidedown', stop: 'squeak', back: 'boing punchline', end: 'rimshot tada' },
   };
   const GROUP = { cinematic: 'big', epic: 'big', launch: 'big', podcast: 'big', action: 'big', fitness: 'big', docu: 'dark', suspense: 'dark', hiphop: 'beat', afro: 'beat', fashion: 'beat', tech: 'tech', gaming: 'tech', chill: 'calm', wedding: 'soft', kids: 'fun' };
+  /** The parts of a song: from, until, how strong it is, whether the music stops, whether it is a big one, and whether it is the biggest. */
+  const parts = (song) => spans(song).map(([a, b], i) => { const s = song.sections[i], p = (song.power || []).filter((x) => x.t >= a - 0.06 && x.t < b - 0.06), top = p.length ? p.reduce((q, x) => q + (x.now != null ? x.now : x.own), 0) / p.length : 5; return { a, b, top, tag: s.tag || s.type, z: s.tag === 'Z', big: s.type === 'B' || /[CX]/.test(s.tag || ''), peak: !!s.isPeak && s.type === 'B' }; });
   /** Effects for a song, chosen by how it is built. all: also from part to part, not only at the big moments. seed: another number gives another set. */
   function suggest(song, { all = false, seed = 1 } = {}) {
     const r = new MG.RNG(seed, 'fx for ' + song.settings.style + song.settings.seed), taste = TASTE[GROUP[song.settings.style] || 'light'], out = [], used = {};
     const pick = (what) => { const l = (taste[what] || '').split(' ').filter(Boolean); if (!l.length) return null; if (!used[what]) used[what] = r.pick(l); return r.chance(0.72) ? used[what] : r.pick(l); }; // mostly the same one, so that they belong together
-    const seeds = {}, add = (what, t, more) => { const k = typeof what === 'string' && KINDS[what] ? what : pick(what); if (!k || t < 0 || t > song.duration - 0.2) return null; seeds[k] = seeds[k] || r.int(1, 46655); const c = Object.assign({ k, s: seeds[k], t }, more); out.push(c); return c; };
-    const secs = spans(song).map(([a, b], i) => { const s = song.sections[i], p = (song.power || []).filter((x) => x.t >= a - 0.06 && x.t < b - 0.06), top = p.length ? p.reduce((q, x) => q + (x.now != null ? x.now : x.own), 0) / p.length : 5; return { a, b, top, z: s.tag === 'Z', big: s.type === 'B' || /[CX]/.test(s.tag || ''), peak: !!s.isPeak && s.type === 'B' }; });
+    const seeds = {}, add = (what, t, more) => { const k = typeof what === 'string' && KINDS[what] ? what : pick(what); if (!k || t < 0 || t > song.duration - 0.2) return null; seeds[k] = seeds[k] || r.int(1, 46655); const c = Object.assign({ k, s: seeds[k], t }, more); if (c.n) c.n = round(c.n, 10); out.push(c); return c; };
+    const secs = parts(song);
     let free = 0, last = -99; // until when the last effect sounds, and when the last big one came
     secs.forEach((s, i) => {
       const was = secs[i - 1], jump = was ? s.top - was.top : 0;
@@ -150,5 +183,72 @@
     return clean(out);
   }
 
-  MG.fxSong = { ORDER, MOST, RATE, facts, range, rises, clean, code, parse, specOf, clips, ease, duck, ready, lay, move, suggest, rootAt };
+  // ------------------------------------------------------------------ suggestions, with drum builds only
+  // Which builds suit which music. top: into the biggest moments; mid: into the others; small: a bar or two, from part to part. Then the boom each one ends with: drop for the big ones, soft for the rest.
+  const DRUMMERS = {
+    epic: { top: 'dorch dwar dchoir dgiant dtimp', mid: 'dwar dmarch dtribe dorch dclimb', small: 'droll dclimb drumbuild dkick', drop: 'kbig kwall kfull punchline subdrop', soft: 'subhit kend kshort' },
+    dark: { top: 'dgiant dback dchoir dwar', mid: 'dback ddoor dgrain dgiant', small: 'droll dsides dkick', drop: 'kdeep kbig klong subdrop drop808', soft: 'ksoft subhit' },
+    tender: { top: 'dchoir dorch dtimp', mid: 'dtimp dchoir droll dclimb', small: 'droll dclimb', drop: 'kend subdrop kair', soft: 'ksoft subhit', calm: true },
+    smooth: { top: 'drnb ddoor', mid: 'drnb ddoor dkick', small: 'dkick dclimb', drop: 'kend drop808 subdrop kair', soft: 'subhit ksoft', calm: true },
+    afro: { top: 'dafro dtribe dlog', mid: 'dlog ddem dafro', small: 'dsides dkick dclimb', drop: 'drop808 kfull kheavy subdrop', soft: 'subhit kshort' },
+    beat: { top: 'd808 dbreak drnb', mid: 'd808 dchop dbreak', small: 'dkick dchop drumbuild', drop: 'drop808 kfull kheavy subdrop', soft: 'subhit kshort kbare' },
+    club: { top: 'dfest dpulse dgear dchop', mid: 'dkick dchop dpulse dbreak', small: 'dkick drumbuild dstop', drop: 'kfull kwall punchline drop808 kend', soft: 'kbare subhit kshort' },
+    rock: { top: 'dmarch dstomp dwar dgear', mid: 'dmarch dclimb dstomp drumbuild', small: 'drumbuild dclimb dsides', drop: 'kwall kfull punchline kheavy', soft: 'kshort kbare subhit' },
+    pop: { top: 'dstomp dgear dfest drumbuild', mid: 'dclimb drumbuild dstomp dmarch', small: 'drumbuild dclimb dsides', drop: 'punchline kfull kend subdrop', soft: 'subhit kbare kshort' },
+    fun: { top: 'dstomp dclimb dmarch', mid: 'dclimb dsides drumbuild', small: 'dclimb dsides dstop', drop: 'punchline kend', soft: 'kbare kshort subhit' },
+  };
+  const ODD = { top: 'dtimp dgiant dgallop drain', mid: 'dgallop dtimp droll', small: 'droll' }, SLOW = { top: 'dtimp droll', mid: 'droll dtimp', small: 'droll' }; // for music in threes and sixes: builds that don't count to four. SLOW: when it is calm as well
+  const MANNER = [['smooth', /lo-fi|r&b|chill|bossa|jazzy|lounge|\bbed\b|golden hour|deep house|paris|light corporate|ambient pad|reggae sun/i], ['beat', /trap|drill|phonk|modern beat|boom bap|jazz rap|west coast|money/i], ['afro', /afro|amapiano|highlife|dancehall|soukous|tropical$|caribbean|reggaeton|merengue|latin|hang drum|desert/i],
+    ['club', /house|edm|electro|techno|hardstyle|festival|future|drum & bass|breakbeat|disco|garage|jersey|rave|synth|cyber|8-bit|arcade|speedrun|tech|runway|after dark|product/i], ['rock', /rock|punk|metal|surf|drumline|stadium/i], ['epic', /battle|chase|race against/i], ['dark', /dark|suspense|mystery|noir|horror|heist|investig|case file|red flags|shocking/i],
+    ['tender', /piano|sad |chamber|tragedy|minimalist|romantic|ceremony|first dance|love song|strings|confession|marimba/i], ['fun', /quirky/i]];
+  const manner = (song) => { const s = song.settings.style, hit = MANNER.find(([, x]) => x.test(song.flavorName || '')); return s === 'kids' ? 'fun' : hit ? hit[0] : { action: 'epic', epic: 'epic', cinematic: 'epic', launch: 'epic', podcast: 'epic', suspense: 'dark', docu: 'epic', wedding: 'tender', talking: 'smooth', hiphop: 'beat', afro: 'afro' }[s] || 'pop'; };
+  const EVEN = { dgiant: 4.5, dafro: 3, dmarch: 2.5, dgrain: 2, dchop: 1.5, dpulse: 1.5, dstomp: 1.5, dsides: 1.5, dbreak: 1, dstop: 1, drain: 1, d808: -2, dlog: -1 }; // builds that are softer or louder than the others, in dB: here they all stand equally far from the music
+  const level = (dB) => 100 * Math.pow(10, dB / 40);
+  /** Every sound this can put on a song. */
+  const DRUMMED = new Set(Object.values(DRUMMERS).concat(ODD, { away: 'subdrop ksoft' }).flatMap((x) => Object.values(x).filter((v) => typeof v === 'string').join(' ').split(' ')));
+  /** Is this a set that was made here? */
+  const drummed = (list) => list.length > 0 && list.some((c) => KINDS[c.k].family === 'build') && list.every((c) => DRUMMED.has(c.k));
+  /** Drum builds for a song: one leads into every change and ends with a boom. The biggest moments get their room first, the small ones what is left. Where the music gets quieter there is nothing to build up to: only something deep and soft.
+      A build lasts 4, 8 or 16 beats of the song, so its drums keep time with it. */
+  function drums(song, { seed = 1 } = {}) {
+    const r = new MG.RNG(seed, 'drum builds for ' + song.settings.style + song.settings.seed), way = DRUMMERS[manner(song)], odd = song.meter % 4 !== 0, set = Object.assign({}, way, odd ? (way.calm ? SLOW : ODD) : {}), out = [], bar = song.barSec;
+    const mixed = (l) => { for (let i = l.length - 1; i > 0; i--) { const j = r.int(0, i); [l[i], l[j]] = [l[j], l[i]]; } return l; }, deck = {}; for (const w of ['top', 'mid', 'small', 'drop', 'soft']) deck[w] = mixed(set[w].split(' ')); deck.top = deck.top.slice(0, 3); deck.mid = deck.mid.slice(0, 3); deck.small = deck.small.slice(0, 3); // few kinds, so that they belong together
+    const seeds = {}, add = (k, t, more) => { seeds[k] = seeds[k] || r.int(1, 46655); out.push(Object.assign({ k, s: seeds[k], t }, more)); };
+    const lines = (song.power || []).map((x) => x.t), whole = song.meter === 3 ? 8 / 3 : 2; // eight beats, in bars
+    /** The second that lies so many bars before a bar line: songs can breathe, so the lines themselves say it. */
+    const before = (t, bars) => { const i = lines.findIndex((x) => Math.abs(x - t) < 0.08); if (i - bars < 0.5) return t - bars * bar; const a = Math.floor(i - bars), f = i - bars - a; return lines[a] + (lines[a + 1] - lines[a]) * f; };
+    const secs = parts(song), all = [];
+    secs.forEach((s, i) => { // what kind of moment every change is: 3 the biggest, 2 a big one, 1 from part to part, 0 it gets quieter
+      const was = secs[i - 1]; if (!was || s.z) return; const from = was.z ? secs[i - 2] : was, jump = from ? s.top - from.top : 0;
+      if (!from) return; if (from.tag === s.tag && !s.peak && !was.z && Math.abs(jump) < 0.6) return; // the same part once more is no change
+      const size = was.z || s.peak ? 3 : jump >= 1.6 || (s.big && !from.big && jump > -0.5) ? 2 : jump > -1.2 ? 1 : 0;
+      all.push({ t: s.a, into: s.top, end: was.z ? was.a : s.a, from, prior: secs[was.z ? i - 3 : i - 2], size, jump, peak: s.peak, i });
+    });
+    const taken = [], free = (a, b) => taken.every(([x, y]) => b <= x + 0.02 || a >= y - 0.02);
+    let last = null; const used = {}, quick = bar < 1.8 ? 2 : 1; // bars of a fast song are short, so a build takes twice as many
+    for (const size of [3, 2, 1]) for (const c of all) if (c.size === size) {
+      const far = size === 3 && c.prior && !c.prior.z && !c.prior.big && c.prior.top <= c.from.top + 1 ? c.prior.a : c.from.a; // a long way up may begin one part earlier
+      const loud = c.from.top > 7.5 && c.from.big, sizes = (size === 3 ? [4, 2, 1] : size === 2 ? (loud ? [2, 1] : r.chance(0.35) ? [4, 2, 1] : [2, 1]) : way.calm ? [2] : [1, 2]).map((n) => (n * quick * whole) / 2).concat(quick > 1 && !(size === 1 && way.calm) ? whole / 2 : []);
+      const deckOf = size === 3 ? ['top', 'mid', 'small'] : size === 2 ? ['mid', 'top', 'small'] : ['small', 'mid']; let found = null;
+      for (const bars of sizes) {
+        const a = before(c.end, bars), n = c.end - a; if (a < far - 0.06 || a < 0 || n > 13 || !free(a + (size === 1 ? 0 : 0.01), c.end) || (size === 1 && !free(a - bar, a))) continue;
+        let best = 99; deckOf.forEach((w, j) => { for (const k of deck[w]) if (KINDS[k].sec[0] <= n + 0.001 && n <= KINDS[k].sec[2]) { const v = (used[k] || 0) + 1.5 * j + (k === last ? 3 : 0); if (v < best) { best = v; found = { k, n, a }; } } }); // the one heard least so far, from the group that suits the moment
+        if (found) break;
+      }
+      if (found) { last = found.k; used[last] = (used[last] || 0) + 1; add(found.k, c.end, { n: found.n, g: level((size === 3 ? 2 : size === 2 ? 0 : -4) - (way.calm ? 2.5 : 0) - (c.from.top < 4 ? 2 : 0) + (EVEN[found.k] || 0)) }); taken.push([found.a, c.end]); }
+      c.built = !!found; if (size > 1 || found) taken.push([c.t, c.t + 0.5]);
+    }
+    let main = 0, n = 0; const rare = Math.max(1, deck.drop.length - 1), away = way.calm || deck.drop.slice(0, 3).includes('subdrop') ? 'ksoft' : 'subdrop';
+    for (const c of all) { // the booms. None in the middle of a longer way up
+      if (taken.some(([a, b]) => b - a > 1 && c.t > a + 0.3 && c.t < b - 0.3)) continue;
+      const less = (way.calm ? 10 : 0) + (c.into < 4.5 ? 15 : c.into < 7 ? 5 : 0); // softer music, softer boom
+      if (c.size === 3) add(deck.drop[0], c.t, { g: 100 - (way.calm ? 10 : 0) }); else if (c.size === 2) add(deck.drop[1 + (main++ % Math.min(2, rare))] || deck.drop[0], c.t, { g: 90 - less });
+      else if (c.size === 1) { if (c.built) add(deck.soft[n++ % Math.min(2, deck.soft.length)], c.t, { g: 80 - less }); } else add(away, c.t, { g: 75 - less });
+    }
+    if (song.ending === 'stinger') { const l = song.events.filter((e) => e.part === 'drums' && e.v > 0.4 && !e.land), t = l.length ? l[l.length - 1].t : 0; if (t && out.every((x) => Math.abs(x.t - t) > bar)) add(deck.drop[0], t, { g: 85 }); }
+    if (out.length > MOST) { const small = all.filter((c) => c.size < 2); for (let i = 0; i < small.length && out.length > MOST; i += 2) for (let j = out.length - 1; j >= 0; j--) if (out[j].t === small[i].t) out.splice(j, 1); } // a long song: every second small one goes
+    return clean(out);
+  }
+
+  MG.fxSong = { ORDER, MOST, RATE, facts, range, rises, heard, cut, pull, clean, code, parse, specOf, clips, ease, duck, ready, lay, move, suggest, drums, drummed, rootAt };
 })();

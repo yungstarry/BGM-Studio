@@ -27,6 +27,8 @@ const FILES = [
   'js/fx-kinds.js',
   'js/fx-more.js',
   'js/fx-combo.js',
+  'js/fx-drums.js',
+  'js/fx-booms.js',
   'js/fx-looks.js',
   'js/fx-desk.js',
   'js/fx-song.js',

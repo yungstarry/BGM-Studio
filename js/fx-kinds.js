@@ -246,6 +246,7 @@
     if (T > 1) o.put(by(filter(pair(() => pink(T, r)), 'hp', 3500), (t) => Math.pow(t / T, 3) * on(-1, T, 0.006)(t)), 0, 0.25, { wet: 0.3 });
     o.room(1.6, { dark: 0.3, lo: 350, hi: 11000, g: 0.4 }); o.lead = T;
   });
+  group('build', 'Drum builds'); // the first of them; the others are in fx-drums.js
   add('drumbuild', 'Drum build', 'Slow, faster, faster still, then the drop', 'snare roll build up edm riser drums', [1, 4, 16], ALL, Object.assign({}, DRUMS, { push: 1.5 }), (o, k, r) => {
     const T = k.sec, u = T / 8, gap = r.chance(0.35) ? u / 2 : 0, hits = [], low = r.chance(0.5), f = k.low(47, 58);
     for (let i = 0; i < 8; i++) { const n = i < 4 ? 1 : i < 6 ? 2 : i < 7 ? 4 : 8; for (let j = 0; j < n; j++) hits.push((i + j / n) * u); }
@@ -259,6 +260,7 @@
     o.put(by(filter(pair(() => pink(T, r)), 'bp', (t) => 500 * Math.pow(14, t / T), 0.8), (t) => Math.pow(t / T, 2.6) * on(-1, T - gap, 0.01)(t)), 0, 0.5, { wet: 0.3 });
     o.room(1.3, { dark: 0.4, lo: 260, g: 0.3 }); o.lead = T;
   });
+  group('riser');
   add('siren', 'Siren riser', 'An alarm that climbs', 'rave alarm build up warning edm', [1, 3.2, 12], 'tone pitch grit space', Object.assign({}, UP, { lufs: -15 }), (o, k, r) => {
     const T = k.sec, base = mtof(k.note(57)), saw = r.chance(0.5); let a = 0;
     const lfo = make(T, (t) => { a += (1.1 + 6.5 * Math.pow(t / T, 2)) / SR; const p = a % 1; return saw ? p : 0.5 - 0.5 * Math.cos(TAU * p); }), at = (t) => lfo[Math.min(lfo.length - 1, Math.round(t * SR))], hz = (t) => base * Math.pow(2, 1.6 * Math.pow(t / T, 1.2) + 0.75 * at(t));

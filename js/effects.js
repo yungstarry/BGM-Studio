@@ -6,9 +6,11 @@
   const MG = window.MG, M = MG.model, FX = MG.fx, desk = MG.desk, stage = MG.stage, now = MG.now, ui = MG.ui, { esc, $, $$ } = ui, { icon } = MG, { KINDS, FAMILIES, KNOBS, FORM, LOOPS, line: LINE, PARTS: LAYERS, readMix, writeMix } = FX, { facts } = MG.fxSong;
   const KEY = 'bgm.fx.v1', FIRST = 1, STACK = MG.fxStack;
   /** Headings within a long group: the effect each one starts at. */
-  const PARTS = { words: { wleft: 'Coming and going', wpop: 'Landing on the spot', wletters: 'Letters and words', wunder: 'Pens, light and paper' }, zoom: { zpunch: 'Punchy', zslow: 'Slow' }, steel: { mriser: 'Metal rising', mcable: 'Struck, bent and torn' }, combo: { cboom: 'Hits', cwhoosh: 'Moves', cbuild: 'Builds', csignal: 'Textures' } };
+  const PARTS = { words: { wleft: 'Coming and going', wpop: 'Landing on the spot', wletters: 'Letters and words', wunder: 'Pens, light and paper' }, zoom: { zpunch: 'Punchy', zslow: 'Slow' }, build: { drumbuild: 'Club and street', dwar: 'Film and stage', dtribe: 'Hands and skins', ddoor: 'With a twist' }, drop: { bhouse: 'Where they all come from', kfull: 'Fuller', kbare: 'Bare bones', ktwo: 'More than one hit' }, steel: { mriser: 'Metal rising', mcable: 'Struck, bent and torn' }, combo: { cboom: 'Hits', cwhoosh: 'Moves', cbuild: 'Builds', csignal: 'Textures' } };
+  /** Families that are shown below another one too, because they belong together: what a build leads to. */
+  const ALSO = { build: ['drop'] };
   const SAY = {
-    boom: 'For titles, cuts and reveals', bass: 'Clean and tight, felt more than heard', whoosh: 'For transitions and fast moves', words: 'For text that moves: each one sounds the way the word goes', zoom: 'Punchy ones that land, slow ones that pull you in', riser: 'They build up to the moment that matters', steel: 'Risers, scrapes, cables, blades and heavy doors', grain: 'Sounds cut into splinters and put together anew', combo: 'Grains together with bass, metal, glass, voices and fire', fall: 'For endings, fails and sudden silence', hit: 'Brass, strings and drums in one blow', glitch: 'Screens, errors and bad signals',
+    boom: 'For titles, cuts and reveals', bass: 'Clean and tight, felt more than heard', whoosh: 'For transitions and fast moves', words: 'For text that moves: each one sounds the way the word goes', zoom: 'Punchy ones that land, slow ones that pull you in', riser: 'They build up to the moment that matters', build: 'Drums that lead up to the drop: long, full and round, with no metal in them', drop: 'How a drum build should end: one deep kick, big drums, nothing that rings', steel: 'Risers, scrapes, cables, blades and heavy doors', grain: 'Sounds cut into splinters and put together anew', combo: 'Grains together with bass, metal, glass, voices and fire', fall: 'For endings, fails and sudden silence', hit: 'Brass, strings and drums in one blow', glitch: 'Screens, errors and bad signals',
     ui: 'For buttons, menus and pop-ups', life: 'Things everyone recognizes', fun: 'Cartoon and comedy', game: 'Lasers, coins and other worlds', horror: 'Creaks, breath and bad news', nature: 'Weather and wildlife', room: 'What silence sounds like somewhere',
   };
 
@@ -16,11 +18,11 @@
   const B36 = '0123456789abcdefghijklmnopqrstuvwxyz';
   /** Three lists of heights (lows, middle, highs), from a finished sound, from a picture as text, or from the one of the first version. */
   const heights = (k, x) => (x && typeof x !== 'string' ? [...x.look].map((d) => [...d].map(Math.sqrt)) : (x || MG.fxLooks[k][0]).split(' ').map((t) => [...t].map((c) => B36.indexOf(c) / 35)));
-  /** A sound as a picture. cols: how many bars. */
-  function wave(k, x, cols = 48) {
-    let h = heights(k, x); const n = h[0].length;
+  /** A sound as a picture. cols: how many bars. part: what is left of it on a timeline (fxSong.heard); it looks as it does in the whole picture. */
+  function wave(k, x, cols = 48, part = null) {
+    let h = heights(k, x && x.whole ? x.whole : x); const n = h[0].length, some = part && part.a + part.z > 0 ? part : null; if (some) cols = Math.round((cols * some.all) / some.sec);
     if (n > cols) h = h.map((d) => Array.from({ length: cols }, (_, i) => Math.max(...d.slice(Math.floor((i * n) / cols), Math.max(Math.floor((i * n) / cols) + 1, Math.floor(((i + 1) * n) / cols))))));
-    const c = h[0].length, sum = h[0].map((v, i) => [v, v + h[1][i] * 0.8, v + h[1][i] * 0.8 + h[2][i] * 0.55]), top = Math.max(0.01, ...sum.map((s) => s[2]));
+    let sum = h[0].map((v, i) => [v, v + h[1][i] * 0.8, v + h[1][i] * 0.8 + h[2][i] * 0.55]), top = Math.max(0.01, ...sum.map((s) => s[2])); if (some) { const i = Math.min(sum.length - 1, Math.floor((some.a / some.all) * sum.length)); sum = sum.slice(i, Math.max(i + 1, Math.ceil((1 - some.z / some.all) * sum.length))); } const c = sum.length;
     const path = (j) => sum.map((s, i) => { const y = (s[j] / top) * 19; return y < 0.4 ? (j === 2 ? `M${i * 4 + 2} 19.5v1` : '') : `M${i * 4 + 2} ${(20 - y).toFixed(1)}v${(2 * y).toFixed(1)}`; }).join('');
     return `<svg class="fxw" viewBox="0 0 ${c * 4} 40" preserveAspectRatio="none" aria-hidden="true"><path class="h" d="${path(2)}"/><path class="m" d="${path(1)}"/><path class="l" d="${path(0)}"/></svg>`;
   }
@@ -31,7 +33,7 @@
   const HOW = { big: { bass: 7, space: 7 }, huge: { bass: 8, space: 8 }, massive: { bass: 8, space: 8 }, heavy: { bass: 8 }, bassy: { bass: 8 }, small: { space: 3, bass: 3 }, dark: { tone: 2 }, bright: { tone: 8 }, dull: { tone: 2 }, dry: { space: 1 }, echo: { space: 9 }, distorted: { grit: 9 }, dirty: { grit: 8 }, clean: { grit: 2 }, low: { pitch: -5 }, high: { pitch: 5 }, hard: { punch: 8 }, punchy: { punch: 8 }, soft: { punch: 2, tone: 3 }, short: { n: 0.4 }, quick: { n: 0.4 }, long: { n: 2.2 }, slow: { n: 1.8 },
     reversed: { back: 1 }, backwards: { back: 1 }, reverse: { back: 1 }, echoing: { echo: 6 }, repeating: { echo: 7 }, wobbly: { shake: 5 }, xsoftend: { way: 'softend' }, xstrongend: { way: 'strongend' }, xdead: { way: 'dead' }, xtail: { way: 'tail' }, xsoftstart: { way: 'softstart' }, xnohit: { way: 'nohit' } };
   // “without metal”, “no drums”: a part that should be left out
-  const LESS = { bass: 'bass|sub|low end', drum: 'drums?|kick', snap: 'attack', metal: 'metal|metallic|steel|iron', cym: 'cymbals?|gongs?', crack: 'crack', wood: 'wood', bell: 'bells?|chimes?', glass: 'glass', air: 'air|wind', rumble: 'rumble', noise: 'noise|hiss', bits: 'debris', grain: 'grains?', synth: 'synths?', voice: 'voices?|choir', strings: 'strings?', brass: 'brass|horns?', water: 'water', ring: 'ring|ringing', tick: 'ticks?|clicks?', hum: 'hum', breath: 'breath', crackle: 'crackle' };
+  const LESS = { bass: 'bass|sub|low end', drum: 'drums?|kick', snap: 'attack', metal: 'metal|metallic|steel|iron', cym: 'cymbals?|gongs?', crack: 'crack', wood: 'wood', bell: 'bells?|chimes?', glass: 'glass', air: 'air|wind', rumble: 'rumble', noise: 'noise|hiss', bits: 'debris', grain: 'grains?', synth: 'synths?', voice: 'voices?|choir', strings: 'strings?', brass: 'brass|horns?', water: 'water', ring: 'ring|ringing', tick: 'ticks?|clicks?', hum: 'hum', breath: 'breath', crackle: 'crackle', snare: 'snares?', clap: 'claps?', tom: 'toms?', shake: 'shakers?', log: 'log drums?', buzz: 'buzz|buzzing' };
   for (const id in LESS) HOW['xno' + id] = { off: id };
   // two words that belong together: “soft end”
   const END = '(end|ending|finish|landing|stop)', PHRASES = [[`(soft|softer|gentle|smooth|quiet|fading) ${END}`, 'xsoftend'], [`(hard|harder|strong|stronger|sharp|big) ${END}`, 'xstrongend'], [`(sudden|abrupt|dead|short) ${END}|stops dead|cut off`, 'xdead'], ['long (tail|ending|end|fade)|fade out|fades out', 'xtail'], ['(soft|softer|gentle|slow|smooth) (start|beginning)|fade in|fades in', 'xsoftstart'], ['(no|without|without a) hit', 'xnohit'], ...Object.keys(LESS).map((id) => [`(?:no|without|minus|remove|less) (?:the |any |a )?(?:${LESS[id]})(?: sounds?)?`, 'xno' + id])].map(([a, b]) => [new RegExp(`\\b(?:${a})\\b`, 'g'), b]);
@@ -236,7 +238,7 @@
     } else if (f === 'saved') {
       const own = S.stacks.length ? `<section class="fx-s"><div class="sec-h"><h2>Stacks</h2><p>${S.stacks.length} ${S.stacks.length === 1 ? 'stack' : 'stacks'}</p></div><div class="fx-g">${S.stacks.map((x, i) => `<div class="fx" data-stack="${i}"><button class="fx-b" aria-label="Open ${esc(STACK.nameOf(x))}">${wave('', x.look || BLANK)}<b>${esc(STACK.nameOf(x))}</b><small>${x.clips.length} ${x.clips.length === 1 ? 'effect' : 'effects'}${x.sec ? `, ${seconds(x.sec)}` : ''}</small></button><button class="ib fx-d" data-stackout aria-label="Delete ${esc(STACK.nameOf(x))}" title="Delete">${icon('trash')}</button></div>`).join('')}</div></section>` : '';
       list.innerHTML = own || S.saved.length ? own + (!S.saved.length ? '' : `<section class="fx-s"><div class="sec-h"><h2>${own ? 'Effects' : 'Saved'}</h2><p>${S.saved.length} ${S.saved.length === 1 ? 'effect' : 'effects'}</p><button class="btn slim" data-dlall>${icon('download')}Download all</button></div><div class="fx-g">${S.saved.map((c, i) => pad(c, i, true)).join('')}</div></section>`) : `<div class="none big"><h2>Nothing saved yet</h2><p>Press the heart next to an effect to keep that exact version here. Stacks you save are here too.</p><button class="btn" data-all>Show all effects</button></div>`;
-    } else list.innerHTML = FAMILIES.filter((x) => !f || x.id === f).map((x) => `<section class="fx-s" id="fx-${x.id}"><div class="sec-h"><h2>${esc(x.name)}</h2><p>${SAY[x.id]}</p></div><div class="fx-g">${x.kinds.map((k) => ((PARTS[x.id] || {})[k] ? `<h3>${PARTS[x.id][k]}</h3>` : '') + pad(current(k), 0)).join('')}</div></section>`).join('');
+    } else list.innerHTML = FAMILIES.filter((x) => !f || x.id === f || (ALSO[f] || []).includes(x.id)).map((x) => `<section class="fx-s" id="fx-${x.id}"><div class="sec-h"><h2>${esc(x.name)}</h2><p>${SAY[x.id]}</p></div><div class="fx-g">${x.kinds.map((k) => ((PARTS[x.id] || {})[k] ? `<h3>${PARTS[x.id][k]}</h3>` : '') + pad(current(k), 0)).join('')}</div></section>`).join('');
     marks();
   }
   const BLANK = Array(3).fill('1'.repeat(48)).join(' ');
@@ -269,7 +271,8 @@
       side.classList.toggle('moves', !!kind.move); side.classList.toggle('two', !own && !!MG.host); if (kind.move) $('.fxp-word', side).value = S.word;
     }
     for (const w of ['.w0', '.w1']) $(w, side).innerHTML = wave(c.k, x, 96);
-    $('.fxp-t', side).innerHTML = `<b>#${c.s}</b>${x ? ' ' + seconds(x.sec) : ''}${kind.loop ? ' · loops' : ''}${plain || !edited(c) ? ' · default' : c.p.back ? ' · reversed' : ' · changed'}`;
+    const left = own && !plain && (own.a || own.z) ? MG.fxSong.heard(own, x) : null; side.classList.toggle('cropped', !!left); if (left) { side.style.setProperty('--ca', (left.a / left.all) * 100 + '%'); side.style.setProperty('--cz', (left.z / left.all) * 100 + '%'); }
+    $('.fxp-t', side).innerHTML = `<b>#${c.s}</b>${x ? ' ' + seconds(x.sec) : ''}${left ? `, cropped to ${seconds(left.sec)} <button data-a="uncrop">Bring it all back</button>` : ''}${kind.loop ? ' · loops' : ''}${plain || !edited(c) ? ' · default' : c.p.back ? ' · reversed' : ' · changed'}`;
     if (own) {
       $('.fxp-h p', side).textContent = `In your stack, ${kind.loop ? 'from ' : ''}${stack.where(own.t)}`;
       const r = $('#fxplv', side); if (!r.matches(':active')) r.value = own.g; r.style.setProperty('--p', (r.value / 120) * 100 + '%'); $('.fxp-lv .v', side).textContent = r.value + '%';
@@ -295,13 +298,14 @@
   }
   function frame() {
     if (!el || el.hidden) return;
-    const p = desk.now(), mine = p && p.key === 'page', at = mine ? p.p * 100 + '%' : '0%';
-    side.style.setProperty('--at', at); side.classList.toggle('play', !!mine);
-    const screen = $('.fxp-m', side); if (screen) { if (mine) stage.show(screen, word(), p.x, p.p * p.x.sec); else stage.rest(screen, word()); }
+    const p = desk.now(), mine = p && p.key === 'page', at = mine ? (p.x.whole ? (p.x.a + p.p * p.x.sec) / p.x.whole.sec : p.p) * 100 + '%' : '0%';
+    if (!pull || !pull.moved) { side.style.setProperty('--at', at); side.classList.toggle('play', !!mine); }
+    const screen = $('.fxp-m', side); if (screen) { if (mine) stage.show(screen, word(), p.x.whole || p.x, (p.x.a || 0) + p.p * p.x.sec); else stage.rest(screen, word()); }
     $$('.fx', list).forEach((x) => { const on = mine && x.classList.contains('on'); if (on || x.classList.contains('play')) { x.classList.toggle('play', !!on); x.style.setProperty('--at', at); } });
     if (mine) ui.poke();
   }
 
+  let pull = null, pulled = -1e3; const from = (at) => hear(null, plain, lone, at < 0.03 ? 0 : Math.min(0.97, at));
   /** Makes the chosen effect if need be, and plays it. k: this one of the list instead. asIs: its default. part: only this part of it. at: how far into it to begin, from 0 to 1. */
   async function hear(k, asIs = false, part = '', at = 0) {
     if (k && (k !== S.k || onStack())) { S.k = k; stack.choose(-1, true); keep(); }
@@ -311,7 +315,8 @@
     if (shown !== id) drawSide(true); else if (was !== asIs) drawSide(); state();
     try {
       let x = await desk.get(spec); if (me !== turn) return; if (part && x) { x = await desk.get(Object.assign({}, spec, { only: part, gain: x.gain })); if (me !== turn) return; }
-      if (x) desk.play(x, { phone: S.phone, key: 'page', loop: loops(c.k), from: at * x.sec, gain: own ? Math.min(1, Math.pow(own.g / 100, 2)) : 1 }); waitFor = ''; if (x) { if (own) stack.draw(); else if (!asIs && !part) repad(S.k); drawSide(); }
+      const y = own && !asIs ? MG.fxSong.cut(x, own) : x, begin = x ? at * x.sec - ((y.whole && y.a) || 0) : 0; // in the stack it is heard as it is there: cropped
+      if (x) desk.play(y, { phone: S.phone, key: 'page', loop: loops(c.k), from: begin > 0 && begin < y.sec ? begin : 0, gain: own ? Math.min(1, Math.pow(own.g / 100, 2)) : 1 }); waitFor = ''; if (x) { if (own) stack.draw(); else if (!asIs && !part) repad(S.k); drawSide(); }
     } catch (e) { if (me !== turn) return; waitFor = lone = ''; paintLone(side, ''); state(); console.error(e); ui.toast(navigator.onLine === false ? 'You’re offline, and the recordings for this effect aren’t on this device yet.' : 'That effect could not be made. Check your connection and try again.'); }
   }
   const quiet = () => { turn++; waitFor = lone = ''; plain = false; paintLone(side, ''); desk.stop(); state(); };
@@ -411,7 +416,7 @@
         const k = p.dataset.k; if (p.dataset.own != null) { const c = S.saved[+p.dataset.own]; if (!same(c, current(k))) { quiet(); stack.choose(-1, true); change(k, { s: c.s, n: c.n, p: c.p }); if (c.r != null) S.key = { r: c.r, m: c.m }; else if (facts(k).keyed) S.key = null; S.k = k; shown = ''; } }
         if ('dice' in d) fresh(k); else if (asked(k)) hear(k); else press(k);
       } else if (d.f != null) ui.go(path({ f: d.f, q: '' }), { top: true }); else if ('all' in d || 'clear' in d) { ui.go(path({ f: '', q: '' }), { top: true }); if ('clear' in d) q.focus(); } else if ('dlall' in d) downloadAll();
-      else if (d.s) alter({ s: +d.s }); else if (d.a === 'play' && b.closest('.fxp-w') && e.detail) { const r = b.getBoundingClientRect(), at = (e.clientX - r.left) / r.width; hear(null, plain, lone, at < 0.03 ? 0 : Math.min(0.97, at)); } else if (d.a === 'play') press(); else if (d.a === 'loop') setLoop(!loops(target().k), target().k); else if (d.a === 'done') stack.choose(-1); else if (d.a === 'twice') stack.twice(); else if (d.a === 'drop') stack.remove(); else if (d.a === 'stack') { quiet(); stack.add(Object.assign(one(current(S.k)), S.key && facts(S.k).keyed ? S.key : {})); } else if (d.a === 'new') fresh(); else if (d.a === 'heart') save(); else if (d.a === 'clear') clear(); else if (d.a === 'add') add(); else if (d.a === 'put') MG.host.putEffect(forHost()); else if (d.a === 'up') { S.up = !S.up; keep(); drawSide(); }
+      else if (d.s) alter({ s: +d.s }); else if (d.a === 'play' && b.closest('.fxp-w') && e.detail) { if (e.timeStamp - pulled < 60) return; const r = b.getBoundingClientRect(); from((e.clientX - r.left) / r.width); } else if (d.a === 'play') press(); else if (d.a === 'loop') setLoop(!loops(target().k), target().k); else if (d.a === 'done') stack.choose(-1); else if (d.a === 'uncrop') stack.change({ a: 0, z: 0 }, true); else if (d.a === 'twice') stack.twice(); else if (d.a === 'drop') stack.remove(); else if (d.a === 'stack') { quiet(); stack.add(Object.assign(one(current(S.k)), S.key && facts(S.k).keyed ? S.key : {})); } else if (d.a === 'new') fresh(); else if (d.a === 'heart') save(); else if (d.a === 'clear') clear(); else if (d.a === 'add') add(); else if (d.a === 'put') MG.host.putEffect(forHost()); else if (d.a === 'up') { S.up = !S.up; keep(); drawSide(); }
       else if (d.a === 'files') ui.menu(b, [...(MG.host ? [...MG.host.effectActions(forHost), 'Save as a file'] : []), { label: 'WAV', hint: 'Ready for any editor', icon: 'download', act: () => download('wav') }, { label: 'Studio WAV', hint: '24-bit, 48 kHz', icon: 'video', act: () => download('studio') }, ui.canShare && { label: 'Share…', hint: 'Send it to another app', icon: 'share', act: () => download('wav', true) }], { label: MG.host ? 'Add to timeline' : 'Download', end: true });
     });
     // the mouse rests on a pad: have it ready
@@ -431,6 +436,11 @@
       if (e.target.matches('.fxp-ph')) { S.phone = e.target.checked; keep(); hear(); } else if (e.target.matches('.fxp-key select')) { const v = e.target.value; if (onStack()) { alter({ r: v ? parseInt(v, 10) : null, m: v.endsWith('m') }); return; } S.key = v ? { r: parseInt(v, 10), m: v.endsWith('m') } : null; keep(); hear(); }
     });
     desk.on(state); ui.painters.add(frame);
+    // the line over the waveform can be pulled to another place, and it plays from there
+    const onWave = (e) => e.target.closest('.fxp-w > button'), along = (e) => { const r = pull.b.getBoundingClientRect(); return M.clamp((e.clientX - r.left) / r.width, 0, 1); };
+    side.addEventListener('pointerdown', (e) => { const b = onWave(e); if (b && !e.button) pull = { b, x: e.clientX, moved: false }; });
+    side.addEventListener('pointermove', (e) => { if (!pull || (!pull.moved && Math.abs(e.clientX - pull.x) < 4)) return; if (!pull.moved) { pull.moved = true; pull.b.setPointerCapture(e.pointerId); side.classList.add('play'); } side.style.setProperty('--at', along(e) * 100 + '%'); });
+    for (const n of ['pointerup', 'pointercancel']) side.addEventListener(n, (e) => { const p = pull; if (!p) return; const at = along(e); pull = null; if (!p.moved) return; if (n === 'pointercancel') { frame(); return; } pulled = e.timeStamp; from(at); });
     side.addEventListener('dblclick', (e) => { if (e.target.id === 'fxplv') stack.change({ g: 100 }, true); });
     now.on('track', () => { if (!el.hidden) drawSide(); });
     now.on('state', () => { const p = desk.now(); if (now.player.playing && p) desk.stop(); }); // the song or an effect, not both

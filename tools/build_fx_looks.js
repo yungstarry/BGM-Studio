@@ -1,6 +1,6 @@
 /* Draws the first version of every sound effect, so that the Effects page can show them all without making any: js/fx-looks.js
      node tools/build_fx_looks.js        (needs ffmpeg on the PATH, to unpack the recordings)
-   Run it again after changing fx-synth.js, fx-shape.js, fx-kinds.js, fx-more.js, fx-combo.js or the packs of tools/build_fx.js. */
+   Run it again after changing fx-synth.js, fx-shape.js, fx-kinds.js, fx-more.js, fx-combo.js, fx-drums.js, fx-booms.js or the packs of tools/build_fx.js. */
 const fs = require('fs'), path = require('path'), os = require('os'), { spawnSync } = require('child_process'), { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
 const root = path.join(__dirname, '..') + path.sep, COLS = 48, SR = 44100, B36 = '0123456789abcdefghijklmnopqrstuvwxyz';
 
@@ -33,7 +33,7 @@ if (isMainThread) {
   const run = (f) => (0, eval)(fs.readFileSync(root + 'js/' + f + '.js', 'utf8'));
   // the mastering tools stand inside cine-render.js, which needs a browser: take only that function
   run('core'); const src = fs.readFileSync(root + 'js/cine-render.js', 'utf8'), a = src.indexOf('function masterKernel()'), b = src.indexOf('const K = masterKernel();'); MG.audio = { kernel: (0, eval)(`(${src.slice(a, b).trim()})`)() };
-  run('fx-synth'); run('fx-shape'); run('fx-kinds'); run('fx-more'); run('fx-combo'); MG.fx.keep(workerData.list);
+  run('fx-synth'); run('fx-shape'); run('fx-kinds'); run('fx-more'); run('fx-combo'); run('fx-drums'); run('fx-booms'); MG.fx.keep(workerData.list);
   const { KINDS, render, look } = MG.fx;
   Object.values(KINDS).forEach((k, i) => {
     if (i % workerData.of !== workerData.at) return;

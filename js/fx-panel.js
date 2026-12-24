@@ -2,7 +2,7 @@
    moment (the peak of a whoosh, the end of a riser), and that moment snaps to sections, beats, the big moment and, inside a video editor, its cuts. */
 (function () {
   'use strict';
-  const MG = window.MG, M = MG.model, now = MG.now, player = now.player, desk = MG.desk, F = MG.fxSong, E = MG.effects, ui = MG.ui, { esc, $, $$ } = ui, { icon } = MG, { clamp } = M, { KINDS } = MG.fx;
+  const MG = window.MG, M = MG.model, now = MG.now, player = now.player, desk = MG.desk, F = MG.fxSong, K = MG.fxStack, E = MG.effects, ui = MG.ui, { esc, $, $$ } = ui, { icon } = MG, { clamp } = M, { KINDS } = MG.fx;
 
   /** c: the timeline it belongs to. {side, main, X(seconds), get song, track, secs, width, mix, cuts (seconds where the picture changes, if known), peakTime(), snap(seconds, seconds per pixel), onFx(list, label), onFxNew(list, label)} */
   function panel(c) {
@@ -35,8 +35,8 @@
       const lanes = clamp(ends.length, 4, 7), h = map.clientHeight / lanes;
       map.style.setProperty('--lane', Math.floor(h) + 'px'); map.style.setProperty('--lines', secs.slice(1).map((s) => `linear-gradient(var(--line), var(--line)) ${c.X(s.start).toFixed(1)}px 0 / 1px 100% no-repeat`).concat(c.cuts.slice(0, 300).map((t) => `linear-gradient(#ffb566, #ffb566) ${c.X(t).toFixed(1)}px 100% / 1px 10px no-repeat`)).join(', ') || 'none');
       row.innerHTML = runs.map((o, i) => {
-        const k = KINDS[o.c.k], key = clamp(c.X(o.c.t) - o.l, 0, o.w), grip = F.rises(o.c.k) ? 'l' : k.loop ? 'r' : '';
-        return `<button class="fc${o.loop ? ' loop' : ''}${i === sel ? ' on' : ''}" data-i="${i}" tabindex="${i === Math.max(0, sel) ? 0 : -1}" style="left:${o.l.toFixed(1)}px;width:${o.w.toFixed(1)}px;top:${Math.round((o.lane % lanes) * h) + 2}px;height:${Math.floor(h) - 4}px;--g:${(0.4 + o.c.g / 200).toFixed(2)}" aria-pressed="${i === sel}" aria-label="${esc(k.name)}, lands at ${time(o.c.t)}" title="${esc(k.name)}, lands at ${time(o.c.t)}">${o.room > 34 || o.back ? `<b style="max-width:${Math.floor((o.back ? long(o) : Math.max(o.w, o.room)) - 9)}px;margin-left:${o.back.toFixed(0)}px">${esc(k.name)}</b>` : ''}<span>${E.wave(o.c.k, o.x, clamp(Math.round(o.w / 5), 6, 96))}</span>${key > 3 ? `<i style="left:${key.toFixed(1)}px"></i>` : ''}${grip && o.w > 22 ? `<u class="${grip}"></u>` : ''}</button>`;
+        const k = KINDS[o.c.k], key = c.X(o.c.t) - o.l;
+        return `<button class="fc${o.loop ? ' loop' : ''}${i === sel ? ' on' : ''}${o.w < 30 ? ' tiny' : ''}" data-i="${i}" tabindex="${i === Math.max(0, sel) ? 0 : -1}" style="left:${o.l.toFixed(1)}px;width:${o.w.toFixed(1)}px;top:${Math.round((o.lane % lanes) * h) + 2}px;height:${Math.floor(h) - 4}px;--g:${(0.4 + o.c.g / 200).toFixed(2)}" aria-pressed="${i === sel}" aria-label="${esc(k.name)}, lands at ${time(o.c.t)}" title="${esc(k.name)}, lands at ${time(o.c.t)}">${o.room > 34 || o.back ? `<b style="max-width:${Math.floor((o.back ? long(o) : Math.max(o.w, o.room)) - 9)}px;margin-left:${o.back.toFixed(0)}px">${esc(k.name)}</b>` : ''}<span>${E.wave(o.c.k, o.x, clamp(Math.round(o.w / 5), 6, 96), F.heard(o.c, o.x))}</span>${key > 3 && key < o.w + 3 ? `<i style="left:${key.toFixed(1)}px"></i>` : ''}${K.grips(o.c)}</button>`;
       }).join('');
       none.hidden = !!list.length; tip.hidden = true;
       if (had >= 0) { const b = $(`[data-i="${Math.min(had, runs.length - 1)}"]`, row); if (b) b.focus({ preventScroll: true }); }
@@ -58,8 +58,8 @@
       if (!x) { $('[data-f=none]', c.side).hidden = $('[data-f=version]', c.side).hidden = !list.length; $('.en-h h2', c.side).textContent = list.length ? `${list.length} ${list.length === 1 ? 'effect' : 'effects'}` : 'Effects'; return; }
       const r = $('#fxlv', c.side); if (!r.matches(':active')) r.value = x.g; r.style.setProperty('--p', (r.value / 120) * 100 + '%'); $('[data-lv] .v', c.side).textContent = r.value + '%';
       const s = c.secs.find((q) => x.t >= q.start - 0.06 && x.t < q.end - 0.06), first = s && Math.abs(x.t - s.start) < 0.06;
-      $('.fxs-t', c.side).innerHTML = `Lands at <b>${time(x.t)}</b>${s ? (first ? ', where the ' : ', in the ') + esc(s.name.toLowerCase()) + (first ? ' starts' : '') : ''}`;
-      const o = runs[sel], made = o && o.c === x ? o.x || null : undefined, w = $('.fxl-w', c.side); if (w && made !== undefined) w.innerHTML = E.wave(x.k, made, 60);
+      $('.fxs-t', c.side).innerHTML = `Lands at <b>${time(x.t)}</b>${s ? (first ? ', where the ' : ', in the ') + esc(s.name.toLowerCase()) + (first ? ' starts' : '') : ''}${x.a || x.z ? ' · cropped <button data-f="uncrop">Bring it all back</button>' : ''}`;
+      const o = runs[sel], made = o && o.c === x ? (o.x && (o.x.whole || o.x)) || null : undefined, w = $('.fxl-w', c.side); if (w && made !== undefined) w.innerHTML = E.wave(x.k, made, 60);
       E.paintDials(c.side, x, made);
     }
     const choose = (i) => { if (i === sel) return; sel = i; $$('.fc', row).forEach((b, j) => { b.classList.toggle('on', j === i); b.setAttribute('aria-pressed', j === i); b.tabIndex = j === Math.max(0, i) ? 0 : -1; }); paintSide(); };
@@ -68,7 +68,7 @@
       const o = runs[i]; if (!o || (player.playing && !always)) return;
       player.unlock(); const spec = F.specOf(asMade ? Object.assign({}, list[i], { p: {} }) : list[i], c.song); hear.last = spec; E.paintLone(c.side, part);
       if (player.playing) player.pause();
-      desk.get(spec).then((x) => (x && part ? desk.get(Object.assign({}, spec, { only: part, gain: x.gain })) : x)).then((x) => { if (x && hear.last === spec) { desk.play(x, { gain: Math.min(1, Math.pow(list[i] ? list[i].g / 100 : 1, 2)), key: 'clip' }); E.paintLone(c.side, part); } }).catch((e) => { console.error(e); ui.toast('That effect could not be made. Check your connection and try again.'); });
+      desk.get(spec).then((x) => (x && part ? desk.get(Object.assign({}, spec, { only: part, gain: x.gain })) : x)).then((x) => { if (x && hear.last === spec) { desk.play(asMade || !list[i] ? x : F.cut(x, list[i]), { gain: Math.min(1, Math.pow(list[i] ? list[i].g / 100 : 1, 2)), key: 'clip' }); E.paintLone(c.side, part); } }).catch((e) => { console.error(e); ui.toast('That effect could not be made. Check your connection and try again.'); });
     }
 
     // ---------------------------------------------------------------- where a new one goes
@@ -89,16 +89,17 @@
       t = clamp(t, Math.max(0, ...l.map((x) => -x.t)), c.song.duration - 0.1); send(c.mix.fx.concat(l.map((x) => Object.assign({}, x, { t: clamp(t + x.t, 0, c.song.duration - 0.05), n: KINDS[x.k].loop ? Math.min(x.n || KINDS[x.k].sec[1], c.song.duration - t - x.t) : x.n }))), `+ ${l.length} effects`, null); return t;
     }
     const pick = (t) => E.pick({ title: 'Add an effect', say: `It lands at ${time(t)}. You can drag it afterwards.`, ok: 'Add it', song: c.song, at: t, pick: (x) => put(x, t) });
-    function auto(all) {
-      const seed = 1 + Math.floor(Math.random() * 99999), one = F.suggest(c.song, { all, seed }), l = one.length ? one : F.suggest(c.song, { all: true, seed }), had = list.length;
-      if (!l.length) { ui.toast('This song has no moments that call for an effect. Add one yourself where you want it.'); return; }
+    /** all: at every change, and not only at the big moments. drums: only drum builds, each with its boom. */
+    function auto(all, drums) {
+      const seed = 1 + Math.floor(Math.random() * 99999), one = drums ? F.drums(c.song, { seed }) : F.suggest(c.song, { all, seed }), l = one.length || drums ? one : F.suggest(c.song, { all: true, seed }), had = list.length;
+      if (!l.length) { ui.toast(drums ? 'This song has no change that a drum build could lead into. Add one yourself where you want it.' : 'This song has no moments that call for an effect. Add one yourself where you want it.'); return; }
       sel = -1; send(l, 'Effects added', null); ui.toast(`${l.length} ${l.length === 1 ? 'effect' : 'effects'} added${had ? ' in place of the ones you had' : ''}. Press play to hear them.`, { act: { label: 'Undo', fn: () => MG.studio.undo() } });
     }
 
     /** Goes on with a new version of the song: with other effects, the same ones, or none. The one with these stays. */
     function version(what) {
       let l = []; const n = list.length;
-      if (what === 'same') l = list.slice(); else if (what === 'other') { const seed = 1 + Math.floor(Math.random() * 99999), few = F.suggest(c.song, { seed }), many = F.suggest(c.song, { all: true, seed }); l = n > few.length + 2 || !few.length ? many : few; }
+      if (what === 'same') l = list.slice(); else if (what === 'other') { const seed = 1 + Math.floor(Math.random() * 99999), few = F.suggest(c.song, { seed }), many = F.suggest(c.song, { all: true, seed }); l = F.drummed(list) ? F.drums(c.song, { seed }) : n > few.length + 2 || !few.length ? many : few; }
       if (what === 'other' && !l.length) { ui.toast('This song has no moments that call for an effect. Add one yourself where you want it.'); return; }
       sel = -1; c.onFxNew(l, what === 'none' ? 'No effects' : ''); show();
     }
@@ -107,13 +108,15 @@
     c.side.addEventListener('click', (e) => {
       const b = e.target.closest('[data-f]'); if (!b || !c.song) return; const x = list[sel];
       ({
-        add: () => pick(spot()), auto: () => ui.menu(b, [{ label: 'At the big moments', hint: 'Risers and hits', icon: 'flag', act: () => auto(false) }, { label: 'At every change', hint: 'Also from part to part', icon: 'effects', act: () => auto(true) }], { label: 'Add them for me' }),
+        add: () => pick(spot()), auto: () => ui.menu(b, [{ label: 'At the big moments', hint: 'Risers and hits', icon: 'flag', act: () => auto(false) }, { label: 'At every change', hint: 'Also from part to part', icon: 'effects', act: () => auto(true) }, { label: 'At every change, with drum builds', hint: 'Drums lead in, a boom ends it', icon: 'drum', act: () => auto(true, true) }], { label: 'Add them for me' }),
         version: () => ui.menu(b, [{ label: 'No effects', hint: 'The music alone, to compare', icon: 'trash', act: () => version('none') }, { label: 'Other effects', hint: 'Chosen for you again', icon: 'dice', act: () => version('other') }, { label: 'The same effects', hint: 'To try changes on', icon: 'plus', act: () => version('same') }], { label: 'New version' }),
-        none: () => { sel = -1; send([], 'No effects', null); ui.toast('All effects are off the song', { act: { label: 'Undo', fn: () => MG.studio.undo() } }); }, done: () => choose(-1), hear: () => hear(sel, true), new: again,
-        swap: () => E.pick({ title: `Instead of ${KINDS[x.k].name}`, say: 'It lands at the same moment.', ok: 'Use it', song: c.song, at: x.t, k: x.k, pick: (y) => { const kind = KINDS[y.k]; shown = ''; change(Object.assign({}, y, { n: kind.loop ? x.n || kind.sec[1] : F.rises(y.k) && x.n ? clamp(x.n, kind.sec[0], kind.sec[2]) : y.n }), kind.name); } }),
-        copy: () => { const s = c.secs.find((q) => q.start > x.t + 0.5); put({ k: x.k, s: x.s, n: x.n, p: x.p, g: x.g }, s ? s.start : beat(Math.min(c.song.duration - 1, x.t + c.song.barSec))); }, out: remove,
+        none: () => { sel = -1; send([], 'No effects', null); ui.toast('All effects are off the song', { act: { label: 'Undo', fn: () => MG.studio.undo() } }); }, done: () => choose(-1), hear: () => hear(sel, true), new: again, uncrop: () => uncrop(sel),
+        swap: () => E.pick({ title: `Instead of ${KINDS[x.k].name}`, say: 'It lands at the same moment.', ok: 'Use it', song: c.song, at: x.t, k: x.k, pick: (y) => { const kind = KINDS[y.k]; shown = ''; change(Object.assign({ a: 0, z: 0 }, y, { n: kind.loop ? x.n || kind.sec[1] : F.rises(y.k) && x.n ? clamp(x.n, kind.sec[0], kind.sec[2]) : y.n }), kind.name); } }),
+        copy: () => { const s = c.secs.find((q) => q.start > x.t + 0.5); put({ k: x.k, s: x.s, n: x.n, p: x.p, g: x.g, a: x.a, z: x.z }, s ? s.start : beat(Math.min(c.song.duration - 1, x.t + c.song.barSec))); }, out: remove,
       }[b.dataset.f] || (() => {}))();
     });
+    /** Everything that was cropped off it is there again. */
+    function uncrop(i) { sel = i; change({ a: 0, z: 0 }, 'All of the effect'); hear(i); }
     function again() { change({ s: 1 + Math.floor(Math.random() * 46654) }, 'New version'); hear(sel); }
     function remove() { const i = sel, name = KINDS[list[i].k].name; sel = -1; send(list.filter((_, j) => j !== i), 'Without ' + name, null); }
     c.side.addEventListener('input', (e) => { if (e.target.id === 'fxlv') { list = list.slice(); list[sel] = Object.assign({}, list[sel], { g: +e.target.value }); paintSide(); } });
@@ -132,7 +135,7 @@
     }
     map.addEventListener('pointerdown', (e) => {
       const b = e.target.closest('.fc'); held = !!b; if (!b || e.button) return;
-      const i = +b.dataset.i, o = runs[i]; drag = { i, b, x: X(e), t: o.c.t, grip: e.target.matches('u'), moved: false, clip: Object.assign({}, list[i]) };
+      const i = +b.dataset.i, o = runs[i]; drag = { i, b, x: X(e), t: o.c.t, grip: e.target.matches('u') ? e.target.className[0] : '', moved: false, clip: Object.assign({}, list[i]) }; drag.stretch = drag.grip === 'l' && e.shiftKey && K.stretchy(o.c);
       map.setPointerCapture(e.pointerId); e.preventDefault(); e.stopPropagation(); b.focus({ preventScroll: true }); choose(i);
     });
     map.addEventListener('pointermove', (e) => {
@@ -140,20 +143,25 @@
       const d = X(e) - drag.x, o = runs[drag.i]; if (!drag.moved && Math.abs(d) < 3) return;
       drag.moved = true; drag.b.classList.add('drag');
       const free = e.altKey ? (t) => t : snap;
-      if (drag.grip) { // longer or shorter
-        const [lo, hi] = F.range(o.c.k), rise = F.rises(o.c.k), edge = free(rise ? o.c.t - (o.c.n || o.sec) + S(d) : o.c.t + o.sec + S(d)), n = clamp(rise ? o.c.t - edge : edge - o.c.t, lo, Math.min(hi, rise ? hi : c.song.duration - o.c.t));
-        drag.clip.n = Math.round(n * 10) / 10; const a = rise ? o.c.t - n : o.at; drag.b.style.left = c.X(Math.max(0, a)) + 'px'; drag.b.style.width = Math.max(16, c.X(rise ? o.sec - (o.c.n || o.sec) + n : n)) + 'px'; say(E.seconds(drag.clip.n), rise ? a : a + n);
+      if (drag.stretch) { // a riser made longer or shorter: another sound
+        const [lo, hi] = F.range(o.c.k), edge = free(o.c.t - (o.c.n || o.sec) + S(d)), n = clamp(o.c.t - edge, lo, hi), a = o.c.t - n;
+        drag.clip.n = Math.round(n * 10) / 10; drag.b.style.left = c.X(Math.max(0, a)) + 'px'; drag.b.style.width = Math.max(16, c.X(o.sec - (o.c.n || o.sec) + n)) + 'px'; say(E.seconds(drag.clip.n), a);
+      } else if (drag.grip) { // cropped, or uncovered again; one that repeats starts or stops there
+        const left = drag.grip === 'l', dur = c.song.duration, h = F.heard(o.c, o.x), at = o.c.t - (o.loop ? 0 : h.lead), end = o.loop ? o.c.t + o.sec : at + h.sec, x = F.pull(o.c, o.x, drag.grip, clamp(free((left ? Math.max(0, at) : Math.min(dur, end)) + S(d)), 0, dur)), y = Object.assign({}, o.c, x), g = F.heard(y, o.x), a = o.loop ? y.t : y.t - g.lead, b = o.loop ? y.t + y.n : a + g.sec;
+        Object.assign(drag.clip, x); const l = c.X(Math.max(0, a)), r = c.X(Math.min(dur, b)) - 2; if (o.loop) { drag.b.style.left = l + 'px'; drag.b.style.width = Math.max(4, r - l) + 'px'; } else { const from = c.X(at - h.a); if (!drag.peel) drag.peel = K.peel(drag.b, E.wave(o.c.k, o.x && (o.x.whole || o.x), clamp(Math.round(c.X(h.all) / 5), 6, 96)), from, from + c.X(h.all) - 2); drag.peel(l, Math.max(l + 2, r)); }
+        say(E.seconds(o.loop ? y.n : g.sec) + (o.loop || g.sec > h.all - 0.002 ? '' : `</b><span>of ${E.seconds(h.all)}</span><b>`), left ? Math.max(0, a) : b);
       } else {
         const t = clamp(free(clamp(drag.t + S(d), 0, c.song.duration - 0.05)), 0, c.song.duration - 0.05); drag.clip.t = t;
         drag.b.style.left = o.l + c.X(t - o.c.t) + 'px'; say(time(t), t);
       }
     });
     function say(text, t) { tip.hidden = false; tip.innerHTML = `<b>${text}</b>`; tip.style.left = clamp(c.X(t) - tip.offsetWidth / 2, 0, c.width - tip.offsetWidth) + 'px'; tip.style.top = Math.max(0, drag.b.offsetTop - 32) + 'px'; }
+    const ends2 = K.twoPresses((d) => list[d.i] && (list[d.i].a || list[d.i].z));
     const up = (e) => {
       if (!drag) return; const d = drag; drag = null; tip.hidden = true; d.b.classList.remove('drag');
       if (e.type === 'pointercancel') { show(); return; }
-      if (!d.moved) { hear(d.i); return; }
-      const l = list.slice(); l[d.i] = d.clip; send(l, d.grip ? 'Effect length' : `${KINDS[d.clip.k].name} at ${time(d.clip.t)}`, d.i); show();
+      if (!d.moved) { if (d.grip && ends2(d)) uncrop(d.i); else hear(d.i); return; }
+      const l = list.slice(); l[d.i] = d.clip; send(l, d.stretch || (d.grip && KINDS[d.clip.k].loop) ? 'Effect length' : d.grip ? 'Effect cropped' : `${KINDS[d.clip.k].name} at ${time(d.clip.t)}`, d.i); show();
     };
     map.addEventListener('pointerup', up); map.addEventListener('pointercancel', up);
     c.main.closest('.tl').addEventListener('dblclick', (e) => { const at = document.elementsFromPoint(e.clientX, e.clientY); if (mode === 'on' && c.song && at.includes(map) && !at.some((x) => x.closest('.fc'))) pick(snap(clamp(S(X(e)), 0, c.song.duration - 0.1))); });

@@ -131,7 +131,7 @@
     }
     function frame() {
       if (!song || !box.offsetParent || !width) return;
-      const mine = live(), pos = mine ? player.position() : 0, tape = mine ? player.tape : null, going = tape && !tape.done && (tape.running || player.waiting);
+      const mine = live(), held = drag && drag.seek && (!drag.head || drag.moved) && ghost >= 0, pos = held ? S(ghost) : mine ? player.position() : 0, tape = mine ? player.tape : null, going = tape && !tape.done && (tape.running || player.waiting);
       head.style.transform = `translateX(${X(pos).toFixed(2)}px)`;
       if (ghost >= 0) ghostEl.style.transform = `translateX(${ghost.toFixed(1)}px)`;
       ghostEl.hidden = ghost < 0;
@@ -283,7 +283,8 @@
     box.addEventListener('pointerdown', (e) => {
       if (!song || e.button) return;
       if (e.target.closest('.hit')) { drag = { hit: true, moved: false, from: xOf(e), at: peakTime() }; hit.setPointerCapture(e.pointerId); hit.classList.add('drag'); e.preventDefault(); return; }
-      if (e.target.closest(TIME) && !e.target.closest('button')) { drag = { seek: true }; box.setPointerCapture(e.pointerId); ghost = M.clamp(xOf(e), 0, width); ui.poke(); }
+      if (e.target.closest('.head') && !ui.handOn(e, box)) { drag = { seek: true, head: true, from: xOf(e) }; box.setPointerCapture(e.pointerId); box.classList.add('seek'); e.preventDefault(); return; }
+      if (e.target.closest(TIME) && !e.target.closest('button')) { drag = { seek: true }; box.classList.add('seek'); box.setPointerCapture(e.pointerId); ghost = M.clamp(xOf(e), 0, width); ui.poke(); }
     });
     box.addEventListener('pointermove', (e) => {
       if (!song) return;
@@ -296,6 +297,7 @@
         drag.now = Math.round(s * 10) / 10; placeHit(drag.now); o.onHit(drag.now, false);
         return;
       }
+      if (drag && drag.head && !drag.moved) { if (Math.abs(x - drag.from) < 3) return; drag.moved = true; }
       const inside = (e.target.closest(TIME) && !e.target.closest('button')) || (drag && drag.seek);
       ghost = inside && (e.pointerType === 'mouse' || drag) ? M.clamp(x, 0, width) : -1;
       if (ghost >= 0) ghostEl.dataset.t = M.fmtTenths(S(ghost));
@@ -305,7 +307,8 @@
     const up = (e) => {
       if (!drag) return;
       const d = drag; drag = null;
-      hit.classList.remove('drag');
+      hit.classList.remove('drag'); box.classList.remove('seek');
+      if (d.head && !d.moved) { const b = e.type === 'pointerup' && document.elementsFromPoint(e.clientX, e.clientY).map((x) => x.closest('button')).find((x) => x && box.contains(x)); if (b) b.click(); return; } // only pressed: that was for what lies below it
       if (d.hit) { if (d.moved && e.type === 'pointerup') o.onHit(d.now, true); else if (d.moved) { placeHit(); o.onHit(null, false); } else o.onSeek(peakTime(), true); } else if (e.type === 'pointerup') o.onSeek(S(M.clamp(xOf(e), 0, width)));
       if (e.pointerType !== 'mouse') ghost = -1;
       ui.poke();

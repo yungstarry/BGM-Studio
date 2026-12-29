@@ -4,7 +4,7 @@
                                              after that, changes to the website or to resolve/ need no new install */
 const fs = require('fs'), path = require('path'), root = path.join(__dirname, '..'), ID = 'com.bgmstudio.resolve';
 const mac = process.platform === 'darwin', support = mac ? '/Library/Application Support/Blackmagic Design/DaVinci Resolve' : path.join(process.env.PROGRAMDATA || 'C:/ProgramData', 'Blackmagic Design', 'DaVinci Resolve', 'Support');
-const SHELL = ['main.js', 'manifest.xml', 'package.json'], SITE = ['index.html', 'manifest.webmanifest', 'css', 'js', 'icons', 'samples'], PAGE = ['app.js', 'bridge.js', 'preload.js', 'page.js', 'page.css', 'current.lua'];
+const SHELL = ['main.js', 'manifest.xml', 'package.json'], SITE = ['index.html', 'manifest.webmanifest', 'css', 'js', 'icons', 'samples'], PAGE = ['app.js', 'bridge.js', 'sounds.js', 'projects.js', 'cursor.js', 'hands.ps1', 'preload.js', 'page.js', 'page.css', 'levels.js', 'levels.css', 'cleanup.js', 'cleanup.css', 'library.js', 'alone.js', 'own.js', 'own-page.js', 'own-page.css', 'current.lua', 'levels.lua'];
 
 function build(dir) {
   const mine = path.join(dir, 'manifest.xml'); // only ever clears a folder that is this extension

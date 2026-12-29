@@ -243,7 +243,7 @@
     if (ending === 'fade' ? tail < 0.1 || tail > 1.2 : tail < Math.min(1.5, wantTail) || tail > wantTail + 1.1) { tail = wantTail; barSec = (usable - tail) / bars; bpm = 240 / barSec; }
     // the form: which sections there are, and how the track opens (forms.js)
     const form = MG.FORM.plan({ settings, r: R('form'), kind: cx.kind, shapes: cx.shapes, starts: cx.starts, arcs: cx.arcs, bars, barSec, beats: 4, wantTail, introI: 0.16, drums: cx.drum[0] !== 'none' && cx.drum[0] !== 'soft' });
-    const hit = form.pre ? form : null, arcName = form.shape, introBars = form.introBars;
+    const hit = form.pre && !form.edge ? form : null, arcName = form.shape, introBars = form.introBars;
     if (form.bars) ({ bars, barSec, bpm, tail } = form);
     const beatSec = barSec / 4, stepSec = beatSec / 4, total = bars * 16;
     const [grid, amt] = cx.sw, cell = grid === 8 ? 4 : 2;
@@ -253,7 +253,7 @@
     // ---------------- form
     let at = 0; const occ = {};
     const sections = form.list.map((s, i) => {
-      const o = s.run ? occ[s.type] - 1 : (occ[s.type] = (occ[s.type] || 0) + 1) - 1, sec = { type: s.type, bars: s.bars, start: at, index: i, occ: o, I: clamp(s.I, 0.06, 1), shift: 0, time: at ? tm(at * 16) : 0 };
+      const o = s.run ? occ[s.type] - 1 : (occ[s.type] = (occ[s.type] || 0) + 1) - 1, sec = { type: s.type, box: s.box, bars: s.bars, start: at, index: i, occ: o, I: clamp(s.I, 0.06, 1), shift: 0, time: at ? tm(at * 16) : 0 };
       if (s.flat) Object.assign(sec, { flat: true, tag: s.tag, way: s.way, sub: s.sub || 0, run: s.run || 0, sung: s.sung || 0, touch: s.touch || 1, out: new Set((s.out || '').split(' ').filter(Boolean)), peak: !!s.peak, stop: s.stop, set: !!s.set, lv0: s.lv, lv1: s.lv1 == null ? s.lv : s.lv1 });
       at += s.bars; return sec;
     });

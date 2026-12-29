@@ -14,17 +14,16 @@
     ui: 'For buttons, menus and pop-ups', life: 'Things everyone recognizes', fun: 'Cartoon and comedy', game: 'Lasers, coins and other worlds', horror: 'Creaks, breath and bad news', nature: 'Weather and wildlife', room: 'What silence sounds like somewhere',
   };
 
-  // ------------------------------------------------------------------ drawing: the lows in the middle, everything above them around it
-  const B36 = '0123456789abcdefghijklmnopqrstuvwxyz';
-  /** Three lists of heights (lows, middle, highs), from a finished sound, from a picture as text, or from the one of the first version. */
-  const heights = (k, x) => (x && typeof x !== 'string' ? [...x.look].map((d) => [...d].map(Math.sqrt)) : (x || MG.fxLooks[k][0]).split(' ').map((t) => [...t].map((c) => B36.indexOf(c) / 35)));
-  /** A sound as a picture. cols: how many bars. part: what is left of it on a timeline (fxSong.heard); it looks as it does in the whole picture. */
-  function wave(k, x, cols = 48, part = null) {
-    let h = heights(k, x && x.whole ? x.whole : x); const n = h[0].length, some = part && part.a + part.z > 0 ? part : null; if (some) cols = Math.round((cols * some.all) / some.sec);
-    if (n > cols) h = h.map((d) => Array.from({ length: cols }, (_, i) => Math.max(...d.slice(Math.floor((i * n) / cols), Math.max(Math.floor((i * n) / cols) + 1, Math.floor(((i + 1) * n) / cols))))));
-    let sum = h[0].map((v, i) => [v, v + h[1][i] * 0.8, v + h[1][i] * 0.8 + h[2][i] * 0.55]), top = Math.max(0.01, ...sum.map((s) => s[2])); if (some) { const i = Math.min(sum.length - 1, Math.floor((some.a / some.all) * sum.length)); sum = sum.slice(i, Math.max(i + 1, Math.ceil((1 - some.z / some.all) * sum.length))); } const c = sum.length;
-    const path = (j) => sum.map((s, i) => { const y = (s[j] / top) * 19; return y < 0.4 ? (j === 2 ? `M${i * 4 + 2} 19.5v1` : '') : `M${i * 4 + 2} ${(20 - y).toFixed(1)}v${(2 * y).toFixed(1)}`; }).join('');
-    return `<svg class="fxw" viewBox="0 0 ${c * 4} 40" preserveAspectRatio="none" aria-hidden="true"><path class="h" d="${path(2)}"/><path class="m" d="${path(1)}"/><path class="l" d="${path(0)}"/></svg>`;
+  // ------------------------------------------------------------------ drawing: the loudest moment of every column, in one colour, around a thin line
+  /** How high each column is (0 to 1), from a finished sound, from a picture as text, or from the one of the first version. Stacks saved before 2026-12-25 have a coarser picture, in three rows. */
+  const heights = (k, x) => { const t = x && typeof x !== 'string' ? x.look : x || MG.fxLooks[k][0]; if (typeof t !== 'string') return [...t]; if (!t.includes(' ')) return FX.unsketch(t); const [a, b, c] = t.split(' ').map((r) => [...r].map((v) => (parseInt(v, 36) / 35) ** 2)); return a.map((v, i) => Math.max(v, b[i], c[i] * 0.7)); };
+  /** A sound as a picture. cols: how many columns, best one for each pixel. part: what is left of it on a timeline (fxSong.heard); it looks as it does in the whole picture. */
+  function wave(k, x, cols = FX.PICTURE, part = null) {
+    let h = heights(k, x && x.whole ? x.whole : x); const n = h.length, some = part && part.a + part.z > 0 ? part : null; if (some) cols = Math.round((cols * some.all) / some.sec);
+    if (n > cols) h = Array.from({ length: cols }, (_, i) => Math.max(...h.slice(Math.floor((i * n) / cols), Math.max(Math.floor((i * n) / cols) + 1, Math.floor(((i + 1) * n) / cols)))));
+    const top = Math.max(0.01, ...h); if (some) { const i = Math.min(h.length - 1, Math.floor((some.a / some.all) * h.length)); h = h.slice(i, Math.max(i + 1, Math.ceil((1 - some.z / some.all) * h.length))); } const c = h.length, y = h.map((v) => Math.round((v / top) * 195) / 10);
+    let d = 'M0 20'; for (let i = 0; i < c; i++) d += `V${20 - y[i]}H${i + 1}`; for (let i = c - 1; i >= 0; i--) d += `V${20 + y[i]}H${i}`;
+    return `<svg class="fxw${k[0] === '@' ? ' my' : ''}" viewBox="0 0 ${c} 40" preserveAspectRatio="none" aria-hidden="true"><path class="z" d="M0 20H${c}"/><path d="${d}Z"/></svg>`;
   }
 
   // ------------------------------------------------------------------ finding one by what it is called or what it is for
@@ -40,7 +39,7 @@
   const text = {};
   for (const f of FAMILIES) for (const k of f.kinds) { const x = KINDS[k], w = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' '); text[k] = { name: w(x.name), say: w(x.say), words: w(x.words), family: w(f.name) }; }
   const near = (list, w) => { const s = w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w; return list.some((x) => x === w || x === s) ? 1 : w.length > 2 && list.some((x) => x.startsWith(s) || (x.length > 3 && s.startsWith(x))) ? 0.7 : 0; };
-  const hits = (k, w) => { const t = text[k]; return Math.max(near(t.name, w) * 5, near(t.words, w) * 3, near(t.family, w) * 2.5, near(t.say, w) * 1.5) + (k === w ? 0.5 : 0); }; // “glass” is first of all glass breaking
+  const hits = (k, w) => { const t = text[k]; if (!t) return 0; return Math.max(near(t.name, w) * 5, near(t.words, w) * 3, near(t.family, w) * 2.5, near(t.say, w) * 1.5) + (k === w ? 0.5 : 0); }; // “glass” is first of all glass breaking
   /** {list: kinds, best first; said: the words that describe how it should be} */
   function find(q) {
     let t = q.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); for (const [a, b] of PHRASES) t = t.replace(a, b);
@@ -203,7 +202,7 @@
     S.phone = !!was.phone; S.up = !!was.up; S.word = String(was.word || '').slice(0, 24); S.key = was.key && Number.isInteger(was.key.r) ? was.key : null;
   }
   /** Saved stacks: each with its picture, as three rows of heights. */
-  const bringStacks = (l) => (Array.isArray(l) ? l : []).map((x) => Object.assign(STACK.clean(x), { look: /^[0-9a-z]{48}( [0-9a-z]{48}){2}$/.test((x && x.look) || '') ? x.look : '', sec: +(x && x.sec) || 0 })).filter((x) => x.clips.length && x.id).slice(0, STACKS);
+  const bringStacks = (l) => (Array.isArray(l) ? l : []).map((x) => Object.assign(STACK.clean(x), { look: /^([\w-]{160}|[0-9a-z]{48}( [0-9a-z]{48}){2})$/.test((x && x.look) || '') ? x.look : '', sec: +(x && x.sec) || 0 })).filter((x) => x.clips.length && x.id).slice(0, STACKS);
   /** An effect with every value in range. */
   const one = (c) => { const x = MG.fxSong.clean([Object.assign({}, c, { t: 0 })])[0]; return { k: x.k, s: x.s, n: c.n > 0 && facts(c.k).long ? M.clamp(+c.n, KINDS[c.k].sec[0], KINDS[c.k].sec[2]) : null, p: x.p }; };
   const madeOf = (k) => S.made[k] || { s: FIRST, n: null, p: {}, t: [] };
@@ -220,7 +219,7 @@
   const same = (a, b) => desk.keyOf(specOf(a)) === desk.keyOf(specOf(b));
   const savedAt = (c) => S.saved.findIndex((x) => same(x, c));
   const titleOf = (c) => KINDS[c.k].name;
-  const fileOf = (c) => M.safeName(`${titleOf(c)} #${c.s}${Object.keys(c.p).length || c.n ? ' (edited)' : ''}`);
+  const fileOf = (c) => M.safeName(`${titleOf(c)}${KINDS[c.k].own ? '' : ` #${c.s}`}${Object.keys(c.p).length || c.n ? ' (edited)' : ''}`);
 
   // ------------------------------------------------------------------ the page
   let plain = false, lone = ''; // the default is being heard, next to what was made of it; or only this part
@@ -228,20 +227,23 @@
   const NOTES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
   /** The song effects would be added to: the one in Create, or else the one that is loaded. */
   const songNow = () => MG.studio.track || now.track;
-  const pad = (c, i, own) => { const x = desk.peek(specOf(c)), k = KINDS[c.k], loop = k.loop; return `<div class="fx" data-k="${c.k}"${own ? ` data-own="${i}"` : ''}><button class="fx-b" aria-label="Play ${esc(k.name)}. ${esc(k.say)}">${wave(c.k, x)}<i class="fx-at"></i><b>${esc(k.name)}${own ? ` <em>#${c.s}${edited(c) ? ', changed' : ''}</em>` : ''}</b><small>${esc(k.say.replace(/\. Loops$/, ''))}</small></button>${loop ? `<span class="fx-loop" title="It repeats without a seam">${icon('loop')}</span>` : ''}<button class="ib fx-d" data-dice tabindex="-1" aria-label="New version of ${esc(k.name)}" title="New version (V)">${icon('dice')}</button></div>`; };
+  const pad = (c, i, own) => { const x = desk.peek(specOf(c)), k = KINDS[c.k], loop = k.loop; return `<div class="fx" data-k="${c.k}"${own ? ` data-own="${i}"` : ''}><button class="fx-b" aria-label="Play ${esc(k.name)}. ${esc(k.say)}">${wave(c.k, x)}<i class="fx-at"></i><b>${esc(k.name)}${own && (!k.own || edited(c)) ? ` <em>${k.own ? 'changed' : `#${c.s}${edited(c) ? ', changed' : ''}`}</em>` : ''}</b><small>${esc(k.say.replace(/\. Loops$/, ''))}</small></button>${loop ? `<span class="fx-loop" title="It repeats without a seam">${icon('loop')}</span>` : ''}${k.own ? '' : `<button class="ib fx-d" data-dice tabindex="-1" aria-label="New version of ${esc(k.name)}" title="New version (V)">${icon('dice')}</button>`}</div>`; };
+  /** Words that were typed look in everything, but when “My sounds” is chosen only in those. They are kept on the way there, and from there to everything. */
+  const keeps = (to, from) => (to === 'own' ? from !== 'own' : to === '' && from === 'own'), HINT = ['Find an effect, like “deep boom” or “whoosh”', 'Search my sounds'];
   function drawList() {
-    const f = Q.f, q = Q.q.trim(); said = [];
-    $$('.fx-cats button', el).forEach((b) => b.setAttribute('aria-pressed', !q && b.dataset.f === f)); count();
-    if (q) {
-      const r = find(q); said = r.said;
-      list.innerHTML = r.list.length ? `<section class="fx-s"><div class="sec-h"><h2>${r.list.length} ${r.list.length === 1 ? 'effect' : 'effects'}</h2>${said.length ? '<p>Set up the way you describe it</p>' : ''}</div><div class="fx-g">${r.list.map((k) => pad(current(k), 0)).join('')}</div></section>` : `<div class="none big"><h2>Nothing by that name yet</h2><p>Try what it does, like “hit”, “rise” or “stop”, or where it happens, like “rain” or “phone”.</p><button class="btn" data-all>Show all effects</button></div>`;
-    } else if (f === 'saved') {
+    const f = Q.f, q = Q.q.trim(), own = f === 'own'; said = [];
+    $$('.fx-cats button', el).forEach((b) => b.setAttribute('aria-pressed', (own || !q) && b.dataset.f === f)); count(); const box = $('#fxq', el); box.placeholder = HINT[+own]; box.setAttribute('aria-label', own ? 'Search my sounds' : 'Find an effect');
+    if (q && !own) {
+      const r = find(q), more = MG.own ? MG.own.found(q) : ''; said = r.said;
+      list.innerHTML = r.list.length || more ? (!r.list.length ? '' : `<section class="fx-s"><div class="sec-h"><h2>${r.list.length} ${r.list.length === 1 ? 'effect' : 'effects'}</h2>${said.length ? '<p>Set up the way you describe it</p>' : ''}</div><div class="fx-g">${r.list.map((k) => pad(current(k), 0)).join('')}</div></section>`) + more : `<div class="none big"><h2>Nothing by that name yet</h2><p>Try what it does, like “hit”, “rise” or “stop”, or where it happens, like “rain” or “phone”.</p><button class="btn" data-all>Show all effects</button></div>`;
+    } else if (own) list.innerHTML = MG.own.page(q, q ? find(q).list.length : 0);
+    else if (f === 'saved') {
       const own = S.stacks.length ? `<section class="fx-s"><div class="sec-h"><h2>Stacks</h2><p>${S.stacks.length} ${S.stacks.length === 1 ? 'stack' : 'stacks'}</p></div><div class="fx-g">${S.stacks.map((x, i) => `<div class="fx" data-stack="${i}"><button class="fx-b" aria-label="Open ${esc(STACK.nameOf(x))}">${wave('', x.look || BLANK)}<b>${esc(STACK.nameOf(x))}</b><small>${x.clips.length} ${x.clips.length === 1 ? 'effect' : 'effects'}${x.sec ? `, ${seconds(x.sec)}` : ''}</small></button><button class="ib fx-d" data-stackout aria-label="Delete ${esc(STACK.nameOf(x))}" title="Delete">${icon('trash')}</button></div>`).join('')}</div></section>` : '';
       list.innerHTML = own || S.saved.length ? own + (!S.saved.length ? '' : `<section class="fx-s"><div class="sec-h"><h2>${own ? 'Effects' : 'Saved'}</h2><p>${S.saved.length} ${S.saved.length === 1 ? 'effect' : 'effects'}</p><button class="btn slim" data-dlall>${icon('download')}Download all</button></div><div class="fx-g">${S.saved.map((c, i) => pad(c, i, true)).join('')}</div></section>`) : `<div class="none big"><h2>Nothing saved yet</h2><p>Press the heart next to an effect to keep that exact version here. Stacks you save are here too.</p><button class="btn" data-all>Show all effects</button></div>`;
     } else list.innerHTML = FAMILIES.filter((x) => !f || x.id === f || (ALSO[f] || []).includes(x.id)).map((x) => `<section class="fx-s" id="fx-${x.id}"><div class="sec-h"><h2>${esc(x.name)}</h2><p>${SAY[x.id]}</p></div><div class="fx-g">${x.kinds.map((k) => ((PARTS[x.id] || {})[k] ? `<h3>${PARTS[x.id][k]}</h3>` : '') + pad(current(k), 0)).join('')}</div></section>`).join('');
     marks();
   }
-  const BLANK = Array(3).fill('1'.repeat(48)).join(' ');
+  const BLANK = '0'.repeat(FX.PICTURE);
   const padOf = (k) => $(`.fx[data-k="${k}"]:not([data-own])`, list);
   /** Shows which pad is chosen and which one is heard. */
   function marks() {
@@ -259,10 +261,10 @@
       side.innerHTML = `<div class="fxp-h"><div><h2>${esc(kind.name)}</h2><p>${esc(kind.say)}</p></div>${own ? `<button class="ib" data-a="done" aria-label="Back to the list" title="Back to the list (Esc)">${icon('close')}</button>` : '<button class="ib" data-a="heart"></button>'}<button class="ib fxp-up" data-a="up" aria-label="Controls" aria-expanded="false">${icon('edit')}</button></div>
         ${stage.html(kind, word())}
         <div class="fxp-w"><button data-a="play" aria-label="Play"><span class="w0"></span><span class="w1"></span><i class="fx-at"></i></button>${LINES}</div>
-        <div class="fxp-r"><button class="playb" data-a="play" aria-label="Play"></button><button class="ib" data-a="loop" aria-label="Loop"></button><button class="btn" data-a="new" title="The same effect, made differently (V)">${icon('dice')}New version</button><button class="btn" data-w="back" aria-pressed="false" title="Play it backwards (R)">${icon('back')}Reverse</button></div>
+        <div class="fxp-r"><button class="playb" data-a="play" aria-label="Play"></button><button class="ib" data-a="loop" aria-label="Loop"></button><button class="btn" data-a="new" title="${kind.own ? 'Another one like it, from your folder' : 'The same effect, made differently'} (V)">${icon('dice')}${kind.own ? 'Another one' : 'New version'}</button><button class="btn" data-w="back" aria-pressed="false" title="Play it backwards (R)">${icon('back')}Reverse</button></div>
         <p class="fxp-t"></p>
-        <div class="fxp-b"><div class="fxp-q"><button class="btn sq" data-a="loop" aria-label="Loop"></button><button class="btn" data-a="new">${icon('dice')}New version</button><button class="btn" data-w="back" aria-pressed="false">${icon('back')}Reverse</button></div><div class="fxp-v" role="group" aria-label="Versions you tried" hidden></div>
-          ${own ? '<div class="ctl fxp-lv"><div class="ctl-h"><label for="fxplv">Level in the stack</label><span class="v"></span></div><input type="range" id="fxplv" min="0" max="120" step="5"></div>' : ''}
+        <div class="fxp-b"><div class="fxp-q"><button class="btn sq" data-a="loop" aria-label="Loop"></button><button class="btn" data-a="new">${icon('dice')}${kind.own ? 'Another one' : 'New version'}</button><button class="btn" data-w="back" aria-pressed="false">${icon('back')}Reverse</button></div><div class="fxp-v" role="group" aria-label="Versions you tried" hidden></div>
+          ${own ? '<div class="ctl fxp-lv"><div class="ctl-h"><label for="fxplv">Volume in the stack</label><span class="v"></span></div><input type="range" id="fxplv" min="0" max="120" step="5"></div>' : ''}
           ${dials(c, own && kind.loop ? ['n'] : [])}
           ${kind.move ? '<label class="ctl fxp-key"><span class="lab">Word shown</span><input class="field fxp-word" maxlength="24" placeholder="Your word" autocomplete="off" spellcheck="false"></label>' : ''}
           ${f.keyed ? '<label class="ctl fxp-key"><span class="lab">Key</span><select class="field"></select></label>' : ''}
@@ -270,9 +272,9 @@
         <div class="fxp-f">${own ? `<button class="btn" data-a="twice" title="Put it in the stack once more">${icon('plus')}<span>Duplicate</span></button><button class="btn" data-a="drop" title="Take it off the stack (Delete)">${icon('trash')}<span>Remove</span></button>` : MG.host ? put + files + stackIt : stackIt + files}</div>`;
       side.classList.toggle('moves', !!kind.move); side.classList.toggle('two', !own && !!MG.host); if (kind.move) $('.fxp-word', side).value = S.word;
     }
-    for (const w of ['.w0', '.w1']) $(w, side).innerHTML = wave(c.k, x, 96);
+    for (const w of ['.w0', '.w1']) $(w, side).innerHTML = wave(c.k, x, 292);
     const left = own && !plain && (own.a || own.z) ? MG.fxSong.heard(own, x) : null; side.classList.toggle('cropped', !!left); if (left) { side.style.setProperty('--ca', (left.a / left.all) * 100 + '%'); side.style.setProperty('--cz', (left.z / left.all) * 100 + '%'); }
-    $('.fxp-t', side).innerHTML = `<b>#${c.s}</b>${x ? ' ' + seconds(x.sec) : ''}${left ? `, cropped to ${seconds(left.sec)} <button data-a="uncrop">Bring it all back</button>` : ''}${kind.loop ? ' · loops' : ''}${plain || !edited(c) ? ' · default' : c.p.back ? ' · reversed' : ' · changed'}`;
+    $('.fxp-t', side).innerHTML = `${kind.own ? '' : `<b>#${c.s}</b>`}${x ? ' ' + seconds(x.sec) : ''}${left ? `, cropped to ${seconds(left.sec)} <button data-a="uncrop">Bring it all back</button>` : ''}${kind.loop ? ' · loops' : ''}${kind.own && MG.own.lost.has(c.k) ? ' · its file can’t be found' : plain || !edited(c) ? (kind.own ? ' · your own sound' : ' · default') : c.p.back ? ' · reversed' : ' · changed'}`;
     if (own) {
       $('.fxp-h p', side).textContent = `In your stack, ${kind.loop ? 'from ' : ''}${stack.where(own.t)}`;
       const r = $('#fxplv', side); if (!r.matches(':active')) r.value = own.g; r.style.setProperty('--p', (r.value / 120) * 100 + '%'); $('.fxp-lv .v', side).textContent = r.value + '%';
@@ -325,7 +327,8 @@
   /** Changes what the panel shows and plays it again. done: false while a slider is still in the hand. */
   function alter(x, done = true) { if (onStack()) { stack.change(x, done); return; } change(S.k, x); if (done) { drawSide(); hear(); } }
   function fresh(k) {
-    if (k) stack.choose(-1, true); const own = onStack(), m = own || madeOf(k || S.k), s = 1 + Math.floor(Math.random() * 46654), had = own ? own.v : m.t, t = (had.length ? had : [m.s]).filter((x) => x !== s).concat(s).slice(-8);
+    if (k) stack.choose(-1, true); const own = onStack(), at = own ? own.k : k || S.k; if (KINDS[at].own) { const to = MG.own.next(at); if (own) stack.change({ k: to, a: 0, z: 0 }, true); else { hear(to); const p = padOf(to); if (p) p.scrollIntoView({ block: 'nearest' }); } return; } // a recording has no other versions: another one like it
+    const m = own || madeOf(k || S.k), s = 1 + Math.floor(Math.random() * 46654), had = own ? own.v : m.t, t = (had.length ? had : [m.s]).filter((x) => x !== s).concat(s).slice(-8);
     if (own) { stack.change({ s, v: t }, true); return; } change(k || S.k, { s, t }); if (shown === (k || S.k)) drawSide(); hear(k);
   }
   /** Empties the list of versions that were tried. The one that is chosen stays. */
@@ -360,7 +363,7 @@
     try { const f = await file(kind); if (toApp) await ui.share([f], titleOf(current(S.k))); else ui.toast(`Saved to ${await M.saveFiles([f])}`); } catch (e) { if (e.name !== 'AbortError') { console.error(e); ui.toast('That didn’t work. Check your connection and try again.'); } }
   }
   /** For another program: the finished file, and where in it the key moment is. */
-  const forHost = () => { const c = current(S.k), k = KINDS[c.k]; quiet(); return { name: titleOf(c), make: async () => { const x = await desk.get(specOf(c)); return { file: await file('studio', c), lead: k.loop ? 0 : x.lead || 0 }; } }; };
+  const forHost = () => { const c = current(S.k), k = KINDS[c.k]; quiet(); return { name: titleOf(c), own: k.own && !edited(c) ? c.k : '', make: async () => { const x = await desk.get(specOf(c)); return { file: await file('studio', c), lead: k.loop ? 0 : x.lead || 0 }; } }; };
   async function downloadAll() {
     const m = ui.toast(`Making 1 of ${S.saved.length}`, { stay: true });
     try { const out = [], names = new Set(); for (const [i, c] of S.saved.entries()) { m.set(`Making ${i + 1} of ${S.saved.length}`, i / S.saved.length); const f = await file('wav', c); if (names.has(f.name)) f.name = f.name.replace('.wav', ` ${i + 1}.wav`); names.add(f.name); out.push(f); } const where = await M.saveFiles(out); m.done(`${out.length} ${out.length === 1 ? 'file' : 'files'} saved to ${where}`); } catch (e) { if (e.name !== 'AbortError') console.error(e); m.done('That didn’t work. Check your connection and try again.'); }
@@ -370,26 +373,27 @@
 
   /** Asks which effect, in a window. o: {title, say, ok, song (for its key), at (second), k (the one that is there), pick(effect)} */
   function pick(o) {
-    const d = ui.dialog(`<div class="pk-h"><div><h2>${esc(o.title)}</h2><p>${esc(o.say)}</p></div><input class="field" type="search" placeholder="Find an effect" aria-label="Find an effect" autocomplete="off" spellcheck="false"></div><div class="fx-cats"><button data-f="">All</button><button data-f="saved">${icon('heart')}Saved<small></small></button>${FAMILIES.map((f) => `<button data-f="${f.id}">${esc(f.name)}</button>`).join('')}</div><div class="fxk-g"></div><div class="fxk-f"><p></p><button class="btn" data-dice disabled>${icon('dice')}New version</button><button class="btn main" data-ok disabled>${esc(o.ok)}</button></div>`, { cls: 'picker fxk', onClose: () => { off = true; ui.painters.delete(tick); if (desk.now() && desk.now().key === 'pick') desk.stop(); } });
-    let f = '', c = null, off = false, me = 0, kept = pick.f || ''; const box = $('.fxk-g', d), field = $('.field', d);
+    const d = ui.dialog(`<div class="pk-h"><div><h2>${esc(o.title)}</h2><p>${esc(o.say)}</p></div><input class="field" type="search" placeholder="Find an effect" aria-label="Find an effect" autocomplete="off" spellcheck="false"></div><div class="fx-cats"><button data-f="">All</button><button data-f="saved">${icon('heart')}Saved<small></small></button>${MG.own ? MG.own.chip : ''}${FAMILIES.map((f) => `<button data-f="${f.id}">${esc(f.name)}</button>`).join('')}</div><div class="fxk-g"></div><div class="fxk-f"><p></p><button class="btn" data-dice disabled>${icon('dice')}New version</button><button class="btn main" data-ok disabled>${esc(o.ok)}</button></div>`, { cls: 'picker fxk', onClose: () => { off = true; ui.painters.delete(tick); if (desk.now() && desk.now().key === 'pick') desk.stop(); } });
+    let f = '', c = null, off = false, me = 0, kept = pick.f || '', most = 60; const box = $('.fxk-g', d), field = $('.field', d);
     const spec = (x) => MG.fxSong.specOf(Object.assign({ t: o.at }, x), o.song);
     const draw = () => {
-      const q = field.value.trim(); $$('.fx-cats button', d).forEach((b) => b.setAttribute('aria-pressed', !q && b.dataset.f === f)); $('.fx-cats small', d).textContent = S.saved.length || '';
-      const l = q ? find(q).list.map((k) => one(current(k))) : f === 'saved' ? S.saved : FAMILIES.filter((x) => !f || x.id === f).flatMap((x) => x.kinds.map((k) => one(current(k))));
-      draw.list = l; box.innerHTML = l.length ? l.map((x, i) => `<button class="fx fx-b" data-i="${i}" aria-label="${esc(KINDS[x.k].name)}. ${esc(KINDS[x.k].say)}">${wave(x.k, desk.peek(spec(x)))}<i class="fx-at"></i><b>${esc(KINDS[x.k].name)}</b><small>${esc(KINDS[x.k].say.replace(/\. Loops$/, ''))}</small></button>`).join('') : `<p class="none">${f === 'saved' && !q ? 'Nothing saved yet. Press the heart next to an effect on the Effects page.' : 'Nothing by that name yet. Try what it does, like “hit” or “rise”.'}</p>`;
-      box.scrollTop = 0; mark();
+      const q = field.value.trim(), own = f === 'own'; $$('.fx-cats button', d).forEach((b) => b.setAttribute('aria-pressed', (own || !q) && b.dataset.f === f)); field.placeholder = own ? 'Search my sounds' : 'Find an effect'; field.setAttribute('aria-label', field.placeholder); $('.fx-cats small', d).textContent = S.saved.length || '';
+      const mine = MG.own && (q || own) ? MG.own.find(q).map((k) => one(current(k))) : [], ours = q ? find(q).list : [], l = own ? mine.slice(0, most) : q ? ours.map((k) => one(current(k))).concat(mine.slice(0, most)) : f === 'saved' ? S.saved : FAMILIES.filter((x) => !f || x.id === f).flatMap((x) => x.kinds.map((k) => one(current(k))));
+      draw.list = l; box.innerHTML = l.length ? l.map((x, i) => `<button class="fx fx-b" data-i="${i}" aria-label="${esc(KINDS[x.k].name)}. ${esc(KINDS[x.k].say)}">${wave(x.k, desk.peek(spec(x)))}<i class="fx-at"></i><b>${esc(KINDS[x.k].name)}</b><small>${esc(KINDS[x.k].say.replace(/\. Loops$/, ''))}</small></button>`).join('') + (mine.length > most ? '<button class="btn" data-more>Show more</button>' : '') : `<p class="none">${own && q && MG.own.list().length ? `None of your sounds is called “${esc(q)}”.` : f === 'saved' && !q ? 'Nothing saved yet. Press the heart next to an effect on the Effects page.' : own ? 'No sounds of yours yet. Choose a folder under My sounds on the Effects page.' : 'Nothing by that name yet. Try what it does, like “hit” or “rise”.'}</p>`;
+      if (own && ours.length) box.insertAdjacentHTML('beforeend', `<button class="btn fx-else" data-f="">${icon('search')}Show ${ours.length} from BGM Studio</button>`);
+      if (!draw.stay) box.scrollTop = 0; mark();
     };
-    const mark = () => { $$('.fx', box).forEach((b) => b.classList.toggle('on', !!c && draw.list[+b.dataset.i] === c.from)); $('.fxk-f p', d).innerHTML = c ? `<b>${esc(KINDS[c.k].name)}</b> #${c.s}` : 'Press one to hear it'; $('[data-ok]', d).disabled = $('[data-dice]', d).disabled = !c; };
+    const mark = () => { $$('.fx', box).forEach((b) => b.classList.toggle('on', !!c && draw.list[+b.dataset.i] === c.from)); $('.fxk-f p', d).innerHTML = c ? `<b>${esc(KINDS[c.k].name)}</b>${KINDS[c.k].own ? '' : ` #${c.s}`}` : 'Press one to hear it'; $('[data-ok]', d).disabled = $('[data-dice]', d).disabled = !c; if (c && KINDS[c.k].own) $('[data-dice]', d).disabled = true; };
     const tick = () => { const p = desk.now(), mine = p && p.key === 'pick'; $$('.fx', box).forEach((b) => { const on = !!mine && b.classList.contains('on'); b.classList.toggle('play', on); b.style.setProperty('--at', on ? p.p * 100 + '%' : '0%'); }); if (mine) ui.poke(); };
     async function hearIt() { const mine = ++me; now.player.unlock(); if (now.player.playing) now.player.pause(); try { const x = await desk.get(spec(c)); if (x && mine === me && !off) { desk.play(x, { key: 'pick' }); const w = $('.fx.on .fxw', box); if (w) w.outerHTML = wave(c.k, x); ui.poke(); } } catch (e) { console.error(e); if (mine === me) ui.toast('That effect could not be made. Check your connection and try again.'); } }
     const done = () => { if (!c) return; const { k, s, n, p } = c; d.close(); o.pick({ k, s, n, p }); };
-    if (kept === 'saved' ? S.saved.length : FAMILIES.some((x) => x.id === kept)) f = kept; if (o.k) f = KINDS[o.k].family;
+    if (kept === 'saved' ? S.saved.length : kept === 'own' ? !!MG.own : FAMILIES.some((x) => x.id === kept)) f = kept; if (o.k) f = KINDS[o.k].own ? 'own' : KINDS[o.k].family;
     ui.painters.add(tick); draw(); if (!M.TOUCH) field.focus();
     const on = $('.fx-cats [aria-pressed=true]', d); if (on) on.scrollIntoView({ block: 'nearest', inline: 'center' });
-    field.addEventListener('input', draw); field.addEventListener('keydown', (e) => { if (e.key === 'Enter' && draw.list.length) { e.preventDefault(); $('.fx', box).click(); } });
+    field.addEventListener('input', () => { most = 60; draw(); }); field.addEventListener('keydown', (e) => { if (e.key === 'Enter' && draw.list.length) { e.preventDefault(); $('.fx', box).click(); } });
     d.addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.f != null) { f = pick.f = b.dataset.f; field.value = ''; draw(); } else if (b.dataset.i != null) { const x = draw.list[+b.dataset.i]; c = Object.assign({}, x, { from: x }); mark(); hearIt(); } else if ('dice' in b.dataset) { c.s = 1 + Math.floor(Math.random() * 46654); mark(); hearIt(); } else if ('ok' in b.dataset) done();
+      if ('more' in b.dataset) { most += 120; draw.stay = true; draw(); draw.stay = false; } else if (b.dataset.f != null) { if (!keeps(b.dataset.f, f)) field.value = ''; f = pick.f = b.dataset.f; most = 60; draw(); } else if (b.dataset.i != null) { const x = draw.list[+b.dataset.i]; c = Object.assign({}, x, { from: x }); mark(); hearIt(); } else if ('dice' in b.dataset) { c.s = 1 + Math.floor(Math.random() * 46654); mark(); hearIt(); } else if ('ok' in b.dataset) done();
     });
     box.addEventListener('dblclick', (e) => { if (e.target.closest('.fx')) done(); });
     let over = 0; box.addEventListener('pointerover', (e) => { const b = e.pointerType === 'mouse' && e.target.closest('.fx'); if (!b) return; clearTimeout(over); over = setTimeout(() => { const x = draw.list[+b.dataset.i]; if (x && !off) desk.get(spec(x), { soon: true }).catch(() => {}); }, 90); });
@@ -398,24 +402,25 @@
   const path = (q) => { const s = new URLSearchParams(); if (q.f) s.set('f', q.f); if (q.q) s.set('q', q.q); const t = s.toString(); return 'effects' + (t ? '?' + t : ''); };
   function init(box) {
     el = box; restore();
-    el.innerHTML = `<div class="fx-l" data-scroll><div class="wrap"><div class="fx-top"><h1>Sound effects</h1><p>${Object.keys(KINDS).length} effects, each in more than 46,000 versions, made on your device.</p></div>
+    el.innerHTML = `<div class="fx-l" data-scroll><div class="wrap"><div class="fx-top"><h1>Sound effects</h1><p>${FAMILIES.reduce((n, f) => n + f.kinds.length, 0)} effects, each in more than 46,000 versions, made on your device.</p></div>
         <div class="find">${icon('search')}<input id="fxq" type="search" placeholder="Find an effect, like “deep boom” or “whoosh”" aria-label="Find an effect" autocomplete="off" spellcheck="false"><button class="ib" data-clear aria-label="Clear" hidden>${icon('close')}</button></div>
-        <div class="fx-cats" role="group" aria-label="Kinds of effects"><button data-f="">All</button><button data-f="saved">${icon('heart')}Saved<small></small></button>${FAMILIES.map((f) => `<button data-f="${f.id}">${esc(f.name)}</button>`).join('')}</div>
+        <div class="fx-cats" role="group" aria-label="Kinds of effects"><button data-f="">All</button><button data-f="saved">${icon('heart')}Saved<small></small></button>${MG.own ? MG.own.chip : ''}${FAMILIES.map((f) => `<button data-f="${f.id}">${esc(f.name)}</button>`).join('')}</div>
         <div class="fx-list"></div></div></div><aside class="fxp" aria-label="The chosen effect"></aside>`;
     list = $('.fx-list', el); side = $('.fxp', el);
     stack = STACK.area({ get state() { return S; }, get loop() { return S.loop; }, setLoop: (on) => setLoop(on), keep, wave, songNow, hear: () => hear(), onSel: () => { if (plain || lone) quiet(); drawSide(); marks(); }, onSaved: () => { count(); if (Q.f === 'saved' && !Q.q) drawList(); } }); side.before(stack.el); stack.draw();
     const q = $('#fxq', el); let t = 0, over = 0;
-    const search = () => { clearTimeout(t); ui.go(path({ f: q.value.trim() ? '' : Q.f, q: q.value.trim() }), { replace: true }); };
+    const search = () => { clearTimeout(t); ui.go(path({ f: q.value.trim() && Q.f !== 'own' ? '' : Q.f, q: q.value.trim() }), { replace: true }); };
     q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(search, 160); }); q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { search(); if (M.TOUCH) q.blur(); } });
     el.addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
       const p = b.closest('.fx'), d = b.dataset;
       if (stack.el.contains(b)) return; // it looks after itself (fx-stack.js)
+      if (MG.own && MG.own.click(b)) return;
       if (p && p.dataset.stack != null) { const i = +p.dataset.stack, x = S.stacks[i]; if ('stackout' in d) { S.stacks.splice(i, 1); keep(); drawList(); stack.draw(); ui.toast(`Deleted ${STACK.nameOf(x)}`, { act: { label: 'Undo', fn: () => { S.stacks.splice(i, 0, x); keep(); stack.draw(); if (Q.f === 'saved') drawList(); count(); } } }); } else stack.load(x); return; }
       if (p) {
         const k = p.dataset.k; if (p.dataset.own != null) { const c = S.saved[+p.dataset.own]; if (!same(c, current(k))) { quiet(); stack.choose(-1, true); change(k, { s: c.s, n: c.n, p: c.p }); if (c.r != null) S.key = { r: c.r, m: c.m }; else if (facts(k).keyed) S.key = null; S.k = k; shown = ''; } }
         if ('dice' in d) fresh(k); else if (asked(k)) hear(k); else press(k);
-      } else if (d.f != null) ui.go(path({ f: d.f, q: '' }), { top: true }); else if ('all' in d || 'clear' in d) { ui.go(path({ f: '', q: '' }), { top: true }); if ('clear' in d) q.focus(); } else if ('dlall' in d) downloadAll();
+      } else if (d.f != null) ui.go(path({ f: d.f, q: keeps(d.f, Q.f) ? Q.q : '' }), { top: true }); else if ('all' in d || 'clear' in d) { ui.go(path({ f: 'clear' in d && Q.f === 'own' ? 'own' : '', q: '' }), { top: true }); if ('clear' in d) q.focus(); } else if ('dlall' in d) downloadAll();
       else if (d.s) alter({ s: +d.s }); else if (d.a === 'play' && b.closest('.fxp-w') && e.detail) { if (e.timeStamp - pulled < 60) return; const r = b.getBoundingClientRect(); from((e.clientX - r.left) / r.width); } else if (d.a === 'play') press(); else if (d.a === 'loop') setLoop(!loops(target().k), target().k); else if (d.a === 'done') stack.choose(-1); else if (d.a === 'uncrop') stack.change({ a: 0, z: 0 }, true); else if (d.a === 'twice') stack.twice(); else if (d.a === 'drop') stack.remove(); else if (d.a === 'stack') { quiet(); stack.add(Object.assign(one(current(S.k)), S.key && facts(S.k).keyed ? S.key : {})); } else if (d.a === 'new') fresh(); else if (d.a === 'heart') save(); else if (d.a === 'clear') clear(); else if (d.a === 'add') add(); else if (d.a === 'put') MG.host.putEffect(forHost()); else if (d.a === 'up') { S.up = !S.up; keep(); drawSide(); }
       else if (d.a === 'files') ui.menu(b, [...(MG.host ? [...MG.host.effectActions(forHost), 'Save as a file'] : []), { label: 'WAV', hint: 'Ready for any editor', icon: 'download', act: () => download('wav') }, { label: 'Studio WAV', hint: '24-bit, 48 kHz', icon: 'video', act: () => download('studio') }, ui.canShare && { label: 'Share…', hint: 'Send it to another app', icon: 'share', act: () => download('wav', true) }], { label: MG.host ? 'Add to timeline' : 'Download', end: true });
     });
@@ -446,7 +451,7 @@
     now.on('state', () => { const p = desk.now(); if (now.player.playing && p) desk.stop(); }); // the song or an effect, not both
   }
   function show(to, was) {
-    const f = to.query.get('f') || '', q = to.query.get('q') || ''; Q = { f: f === 'saved' || FAMILIES.some((x) => x.id === f) ? f : '', q };
+    const f = to.query.get('f') || '', q = to.query.get('q') || ''; Q = { f: f === 'saved' || (f === 'own' && MG.own) || FAMILIES.some((x) => x.id === f) ? f : '', q };
     const box = $('#fxq', el); if (document.activeElement !== box) box.value = q; $('[data-clear]', el).hidden = !q;
     drawList(); drawSide(!was || was.page !== 'effects'); stack.draw();
     const on = $('.fx-cats [aria-pressed=true]', el); if (on) { const r = on.parentNode; r.scrollLeft = on.offsetLeft - r.clientWidth / 2 + on.offsetWidth / 2; }
@@ -473,5 +478,7 @@
     for (const x of bringStacks(b.stacks)) if (!S.stacks.some((y) => STACK.gist(y) === STACK.gist(x)) && S.stacks.length < STACKS) { if (S.stacks.some((y) => y.id === x.id)) x.id += 'b' + S.stacks.length; S.stacks.push(x); n++; }
     if (n) { keep(); count(); } return n;
   }
-  MG.effects = { title: 'Sound effects', init, backup, takeBack, show, key, pick, wave, find, dials, paintDials, paintLone, bindDials, seconds, SAY, pad, get saved() { return S.saved; } };
+  /** The list anew, where it stands: something about the user's own sounds changed. */
+  const redraw = () => { if (!el || el.hidden) return; if (Q.f === 'own' || Q.q) { const b = $('.fx-l', el), y = b.scrollTop; drawList(); b.scrollTop = y; } drawSide(); };
+  MG.effects = { title: 'Sound effects', redraw, press: (k) => press(k), current: (k) => current(k), song: () => songNow(), get at() { return el && !el.hidden ? Q : null; }, init, backup, takeBack, show, key, pick, wave, find, dials, paintDials, paintLone, bindDials, seconds, SAY, pad, get saved() { return S.saved; } };
 })();

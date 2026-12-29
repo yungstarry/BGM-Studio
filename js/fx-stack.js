@@ -6,7 +6,7 @@
   'use strict';
   const MG = window.MG, M = MG.model, FX = MG.fx, desk = MG.desk, F = MG.fxSong, now = MG.now, ui = MG.ui, { esc, $, $$ } = ui, { icon } = MG, { KINDS } = FX, { clamp } = M;
   const said = (n) => (n < 10 ? n.toFixed(2) : n.toFixed(1)) + ' s';
-  const MOST = 24, FAR = 60, B36 = '0123456789abcdefghijklmnopqrstuvwxyz', cent = (t) => Math.round(t * 100) / 100, HERE = { keyPc: null, duration: 1e6 };
+  const MOST = 24, FAR = 60, cent = (t) => Math.round(t * 100) / 100, HERE = { keyPc: null, duration: 1e6 };
   /** What has to be made for one effect of a stack. */
   const specOf = (c) => { const s = F.specOf(c, HERE); if (c.r != null && F.facts(c.k).keyed) { s.root = c.r; s.minor = c.m; } return s; };
 
@@ -126,7 +126,7 @@
     /** moving: a slider is still in the hand. */
     function after(moving) { if (sel >= clips().length) sel = -1; if (solo >= clips().length) solo = -1; o.keep(); draw(); if (!moving) o.onSel(); }
     /** Takes one more like it, but made differently. */
-    function another(i) { const c = clips()[i]; if (!c) return; const s = 1 + Math.floor(Math.random() * 46654), v = (c.v.length ? c.v : [c.s]).filter((q) => q !== s).concat(s).slice(-8); edit((q) => { q.clips[i] = clip(Object.assign({}, c, { s, v })); }); play(); }
+    function another(i) { const c = clips()[i]; if (!c) return; if (KINDS[c.k].own) { edit((q) => { q.clips[i] = clip(Object.assign({}, c, { k: MG.own.next(c.k), a: 0, z: 0 })); }); play(); return; } const s = 1 + Math.floor(Math.random() * 46654), v = (c.v.length ? c.v : [c.s]).filter((q) => q !== s).concat(s).slice(-8); edit((q) => { q.clips[i] = clip(Object.assign({}, c, { s, v })); }); play(); }
     function step(from, to) { const x = from.pop(); if (!x) return false; to.push([copy(), sel]); St().stack = clean(x[0]); sel = x[1]; solo = -1; kind = ''; if (!clips().length) quiet(); after(); return true; }
     const undo = () => step(past, next), redo = () => step(next, past);
     /** Puts an effect on the stack: it lands on the hit; one that repeats lies under all of it. */
@@ -203,7 +203,7 @@
       const lane = $('.stk-l', rows); W = lane ? lane.clientWidth : 0; if (!W) return; const left = lane.getBoundingClientRect().left - body.getBoundingClientRect().left; el.style.setProperty('--left', left + 'px');
       runs.forEach((r, i) => {
         const b = $(`[data-i="${i}"] .fc`, rows); if (!b) return; const l = X(r.at), w = Math.max(14, X(r.at + r.sec) - l), key = X(r.at + r.lead) - l;
-        b.style.left = l.toFixed(1) + 'px'; b.style.width = w.toFixed(1) + 'px'; b.style.setProperty('--g', (0.4 + r.c.g / 200).toFixed(2)); const cols = clamp(Math.round(w / 4), 6, 140), was = `${r.c.k}/${r.c.s}/${cols}/${r.c.a}/${r.c.z}/${r.x ? desk.keyOf(r.spec) : ''}`;
+        b.style.left = l.toFixed(1) + 'px'; b.style.width = w.toFixed(1) + 'px'; b.style.setProperty('--g', (0.4 + r.c.g / 200).toFixed(2)); const cols = clamp(Math.round(w), 12, 480), was = `${r.c.k}/${r.c.s}/${cols}/${r.c.a}/${r.c.z}/${r.x ? desk.keyOf(r.spec) : ''}`;
         if (b.dataset.was !== was) { b.dataset.was = was; $('span', b).innerHTML = o.wave(r.c.k, r.x, cols, F.heard(r.c, r.x)); } const line = $('i', b); line.style.left = key.toFixed(1) + 'px'; line.hidden = key < 3 || key > w + 1; b.classList.toggle('tiny', w < 30); b.title = `${KINDS[r.c.k].name}: ${KINDS[r.c.k].loop ? 'starts' : 'lands'} ${where(r.c.t)}`; b.setAttribute('aria-label', b.title);
       });
       const per = [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 20].find((s) => X(view.a + s) >= 52) || 30, marksAt = []; for (let t = Math.ceil(view.a / per) * per; t < view.b; t += per) { const u = cent(t); if (Math.abs(X(u) - X(0)) > 30 || Math.abs(u) < 0.001) marksAt.push(u); }
@@ -266,7 +266,7 @@
         b.style.left = X(edge) + 'px'; b.style.width = Math.max(14, X(n) - X(0) + X(r.sec) - X(r.lead)) + 'px'; text = `${n.toFixed(1)} s`;
       } else if (grip) { // cropped, or uncovered again; one that repeats starts or stops there
         const loop = KINDS[r.c.k].loop, p = (grip === 'l' ? r.at : r.at + r.sec) + d, m = near(p), h = F.heard(r.c, r.x); drag.to = F.pull(r.c, r.x, grip, m == null ? p : m); const y = Object.assign({}, r.c, drag.to), s = spanOf(y, r.x); edge = grip === 'l' ? s.at : s.at + s.sec; if (m != null && Math.abs(edge - m) < 0.06) line = m;
-        if (!loop && !drag.peel) drag.peel = peel(b, o.wave(r.c.k, r.x && (r.x.whole || r.x), clamp(Math.round((X(h.all) - X(0)) / 4), 6, 140)), X(r.at - h.a), X(r.at - h.a + h.all)); if (loop) { b.style.left = X(s.at) + 'px'; b.style.width = X(s.sec) - X(0) + 'px'; } else drag.peel(X(s.at), X(s.at + s.sec)); text = said(s.sec) + (loop || s.sec > h.all - 0.002 ? '' : `</b><span>of ${said(h.all)}</span><b>`);
+        if (!loop && !drag.peel) drag.peel = peel(b, o.wave(r.c.k, r.x && (r.x.whole || r.x), clamp(Math.round(X(h.all) - X(0)), 12, 480)), X(r.at - h.a), X(r.at - h.a + h.all)); if (loop) { b.style.left = X(s.at) + 'px'; b.style.width = X(s.sec) - X(0) + 'px'; } else drag.peel(X(s.at), X(s.at + s.sec)); text = said(s.sec) + (loop || s.sec > h.all - 0.002 ? '' : `</b><span>of ${said(h.all)}</span><b>`);
       } else { t = clamp(drag.t + d, -FAR, FAR); const s = e.altKey ? null : snap(i, t); if (s) { t = s.t; line = s.at; } t = cent(t); drag.to = { t }; edge = t; b.style.left = X(t - r.lead) + 'px'; text = Math.abs(t) < 0.005 ? 'On the hit' : `${t < 0 ? '−' : '+'}${Math.abs(t).toFixed(2)} s`; }
       const left = parseFloat(el.style.getPropertyValue('--left')); snapLine.hidden = line == null; if (line != null) snapLine.style.left = left + X(line) + 'px';
       tip.hidden = false; tip.innerHTML = `<b>${text}</b>`; tip.style.left = clamp(left + X(edge) - tip.offsetWidth / 2, 0, body.clientWidth - tip.offsetWidth) + 'px'; tip.style.top = Math.max(0, b.getBoundingClientRect().top - body.getBoundingClientRect().top - 30) + 'px';
@@ -311,7 +311,7 @@
     /** What can be done with one effect of the stack. at: a button or a place. */
     function rowMenu(b, i) {
       const c = clips()[i]; if (!c) return; const loops = KINDS[c.k].loop, n = KINDS[c.k].name;
-      ui.menu(b, [{ label: 'Duplicate', hint: 'Ctrl D', icon: 'copy', act: () => twice(i) }, { label: 'New version', hint: 'The same effect, made differently', icon: 'dice', act: () => another(i) }, { label: solo === i ? 'Hear all of them' : 'Hear only this one', icon: 'solo', act: () => { solo = solo === i ? -1 : i; marks(); play(); } }, !loops && Math.abs(c.t) > 0.004 && { label: 'Put it on the hit', hint: `Now ${where(c.t)}`, icon: 'flag', act: () => { edit((s) => { s.clips[i].t = 0; }); play(); } }, (c.a || c.z) && { label: 'Bring back all of it', hint: 'It is cropped now', icon: 'undo', act: () => uncrop(i) }, i > 0 && { label: 'Move up', hint: 'Alt ↑, or drag it', icon: 'up', act: () => { move(i, i - 1); reach(i - 1, 'data-d'); } }, i < clips().length - 1 && { label: 'Move down', hint: 'Alt ↓, or drag it', icon: 'down', act: () => { move(i, i + 1); reach(i + 1, 'data-d'); } }, { label: 'Remove', icon: 'trash', act: () => remove(i) }].filter(Boolean), { label: n, end: true });
+      ui.menu(b, [{ label: 'Duplicate', hint: 'Ctrl D', icon: 'copy', act: () => twice(i) }, { label: KINDS[c.k].own ? 'Another one of your sounds' : 'New version', hint: KINDS[c.k].own ? 'In its place' : 'The same effect, made differently', icon: 'dice', act: () => another(i) }, { label: solo === i ? 'Hear all of them' : 'Hear only this one', icon: 'solo', act: () => { solo = solo === i ? -1 : i; marks(); play(); } }, !loops && Math.abs(c.t) > 0.004 && { label: 'Put it on the hit', hint: `Now ${where(c.t)}`, icon: 'flag', act: () => { edit((s) => { s.clips[i].t = 0; }); play(); } }, (c.a || c.z) && { label: 'Bring back all of it', hint: 'It is cropped now', icon: 'undo', act: () => uncrop(i) }, i > 0 && { label: 'Move up', hint: 'Alt ↑, or drag it', icon: 'up', act: () => { move(i, i - 1); reach(i - 1, 'data-d'); } }, i < clips().length - 1 && { label: 'Move down', hint: 'Alt ↓, or drag it', icon: 'down', act: () => { move(i, i + 1); reach(i + 1, 'data-d'); } }, { label: 'Remove', icon: 'trash', act: () => remove(i) }].filter(Boolean), { label: n, end: true });
     }
     rows.addEventListener('contextmenu', (e) => { const r = e.target.closest('[data-i]'); if (!r) return; e.preventDefault(); rowMenu($('[data-d]', r), +r.dataset.i); });
 
@@ -321,10 +321,9 @@
       if (i >= 0 && gist(clean(l[i])) === gist(s) && l[i].name === s.name) { const was = l.splice(i, 1)[0]; o.keep(); marks(); o.onSaved(); ui.toast('Removed from your saved stacks', { act: { label: 'Undo', fn: () => { l.splice(i, 0, was); o.keep(); marks(); o.onSaved(); } } }); return; }
       if (!s.id) s.id = Date.now().toString(36); const x = Object.assign(copy(), { look: '', sec: 0 }); if (i >= 0) l[i] = x; else l.unshift(x); if (l.length > 100) l.pop();
       o.keep(); marks(); o.onSaved(); ui.toast(i >= 0 ? 'Saved over the one you had' : 'Saved. It’s under Saved, at the top of this page');
-      make(true).then((r) => { if (!r) return; Object.assign(x, { look: sketch(r.mix), sec: cent(r.mix.sec) }); o.keep(); o.onSaved(); }).catch(() => {}); // its picture, once it is made
+      make(true).then((r) => { if (!r) return; Object.assign(x, { look: FX.sketch(r.mix.look), sec: cent(r.mix.sec) }); o.keep(); o.onSaved(); }).catch(() => {}); // its picture, once it is made
     }
     /** The picture of a sound, small enough to keep: like those in fx-looks.js. */
-    const sketch = (m) => [...m.look].map((d) => { const n = 48, w = d.length / n; return Array.from({ length: n }, (_, j) => B36[Math.round(Math.min(1, Math.sqrt(Math.max(...d.slice(Math.floor(j * w), Math.max(Math.floor(j * w) + 1, Math.floor((j + 1) * w)))))) * 35)]).join(''); }).join(' ');
     function toSong() { const song = o.songNow(), l = clips().filter((c) => !c.off); if (!song || !l.length) return; quiet(); MG.studio.addStack(song, l.map(({ k, s, n, p, g, t, a, z }) => ({ k, s, n, p, g, t, a, z }))); }
     const fileName = () => M.safeName(nameOf(S()));
     async function whole(studio) { const x = await make(true); return { name: `${fileName()}${studio ? ' 24-bit 48k' : ''}.wav`, blob: await (studio ? MG.encodeStudioWav(x.mix.buf) : MG.encodeWav(x.mix.buf)), lead: x.mix.lead }; }
@@ -336,7 +335,7 @@
     /** For another program: the finished file and where in it the hit is, or one file for each effect. */
     const forHost = (apart) => { quiet(); return { name: nameOf(S()), make: async () => { if (apart) { const l = await each(true); return { files: l, lead: l[0].lead }; } const f = await whole(true); return { file: f, lead: f.lead }; } }; };
     const some = () => clips().some((c) => !c.off) || (ui.toast(clips().length ? 'Every effect in the stack is off. Turn one on first.' : 'The stack is empty. Add an effect first.'), false);
-    function fresh() { if (!clips().length) return; edit((s) => { for (const c of s.clips) c.s = 1 + Math.floor(Math.random() * 46654); }); play(); }
+    function fresh() { if (!clips().length) return; edit((s) => { for (const c of s.clips) if (!KINDS[c.k].own) c.s = 1 + Math.floor(Math.random() * 46654); }); play(); }
     const act = {
       play: press, loop: () => o.setLoop(!o.loop), browse: () => { browse = !browse; draw(); }, undo, new: fresh, heart: save, song: toSong, open: () => open(!St().stackOpen), put: () => { if (some()) MG.host.putEffect(forHost()); },
       files: (b) => { if (some()) ui.menu(b, [...(MG.host ? [...MG.host.effectActions(forHost, clips().filter((c) => !c.off).length > 1), 'Save as a file'] : []), { label: 'WAV', hint: 'All of it as one sound', icon: 'download', act: () => download('wav') }, { label: 'Studio WAV', hint: '24-bit, 48 kHz', icon: 'video', act: () => download('studio') }, clips().filter((c) => !c.off).length > 1 && { label: 'Each effect as its own file', hint: 'They all start together', icon: 'folder', act: () => download('each') }, ui.canShare && { label: 'Share…', hint: 'Send it to another app', icon: 'share', act: () => download('wav', true) }], { label: MG.host ? 'Add to timeline' : 'Download', end: true }); },

@@ -22,6 +22,8 @@
       this.holes = MG.STEMS.map(() => []); // where the boxes of each lane are turned off, in seconds
       this.fx = [];         // sound effects: {id, at, sec, gain, loop, x (the finished sound, or null while it is being made)}
       this.room = null;     // how far the music steps back for them (fx-song.js)
+      this.only = false;    // nothing but the effects is heard, until playback is paused
+      this.skip = false;    // and long silences between them are left out
       this.volume = 0.8;
       this.hot = new Map(); // pieces unpacked for the moment about to be played
       this.ears = {};
@@ -79,16 +81,17 @@
       this.levels = levels.slice();
       this.holes = opts.holes || MG.STEMS.map(() => []);
       this.fx = opts.fx || []; this.room = opts.room || null; this.since = performance.now();
-      this.off = tape.on((what) => { if (what === 'error') { this.want = false; this.halt(); this.emit('error'); this.emit('state'); } else this.tick(); this.emit('tape'); });
+      this.off = tape.on((what) => { if (what === 'error' && !this.only) { this.want = false; this.halt(); this.emit('error'); this.emit('state'); } else this.tick(); this.emit('tape'); });
       if (!opts.keep || !this.run) { this.halt(); this.offset = Math.min(at, tape.duration - 0.1); }
+      if (!opts.keep) this.only = false;
       if (!opts.keep) this.loop = null; else if (this.loop && this.loop.end > tape.duration) this.loop = null;
       MG.tape.only(tape);
       const soon = tape.lanes.filter((l) => l.todo.length).length > 1 ? 1.6 : 0.7; // by the time it is ready, the old version has moved on
-      if (!opts.idle) tape.aim(Math.min(tape.duration - 0.1, this.run ? at + soon : at));
+      if (!opts.idle && !this.only) tape.aim(Math.min(tape.duration - 0.1, this.run ? at + soon : at));
       this.emit('load'); this.emit('state');
       if (this.want) this.tick();
     }
-    unload() { this.want = false; this.halt(); if (this.off) this.off(); this.tape = null; this.offset = 0; this.loop = null; this.emit('load'); this.emit('state'); }
+    unload() { this.want = this.only = false; this.halt(); if (this.off) this.off(); this.tape = null; this.offset = 0; this.loop = null; this.emit('load'); this.emit('state'); }
 
     position() {
       const r = this.run;
@@ -105,16 +108,28 @@
       this.want = true; this.since = performance.now();
       if (this.offset >= this.duration - 0.05) this.offset = 0;
       if (this.loop && (this.offset < this.loop.start || this.offset >= this.loop.end)) this.offset = this.loop.start;
-      this.tape.aim(this.offset);
+      if (!this.only) this.tape.aim(this.offset);
       this.emit('play'); this.emit('state');
       this.tick();
     }
     pause() {
       if (!this.want) return;
       this.offset = this.position();
-      this.want = false;
+      this.want = this.only = false;
       this.halt();
       this.emit('state');
+    }
+    /** Plays the sound effects without the music, from where it stands. skip: goes on to the next one instead of playing a long silence. on = false: the music comes back. */
+    alone(on, skip = false) {
+      if (!this.tape || this.only === on) return;
+      this.unlock(); this.skip = skip; if (!this.want) { this.only = on; if (on) this.play(); return; }
+      this.offset = this.position(); this.halt(); this.only = on; this.since = performance.now(); if (!on) this.tape.aim(this.offset); this.emit('state'); this.tick();
+    }
+    /** With only the effects playing: where to go on if there is nothing to hear for a while, null to stay, Infinity when the last one is over. */
+    gap() {
+      const p = this.position(), [a, b] = this.loop ? [this.loop.start, this.loop.end] : [0, this.duration], on = this.fx.filter((f) => f.gain && f.at < b && f.at + f.sec > a); if (!on.length || on.some((f) => f.at <= p + 0.3 && f.at + f.sec > p)) return null;
+      const next = Math.min(...on.map((f) => f.at).filter((t) => t > p)), first = Math.max(a, Math.min(...on.map((f) => f.at)) - 1); if (next < Infinity) return next - p > 2.5 ? Math.max(a, next - 1) : null;
+      return !this.run || this.loop ? first : p > Math.max(...on.map((f) => f.at + f.sec)) + 0.4 ? Infinity : null;
     }
     toggle() { if (this.want) this.pause(); else this.play(); }
     seek(t) {
@@ -122,7 +137,7 @@
       this.offset = Math.max(0, Math.min(this.duration - 0.05, t));
       if (this.loop && (this.offset < this.loop.start || this.offset >= this.loop.end)) this.loop = null;
       this.halt(); this.since = performance.now();
-      this.tape.aim(this.offset);
+      if (!this.only) this.tape.aim(this.offset);
       this.emit('state');
       this.tick();
     }
@@ -204,7 +219,7 @@
       }
     }
     /** The first effect is finished, or it takes so long that the song shouldn't wait for it. */
-    fxReady(t) { return performance.now() - this.since > 2500 || !this.fx.some((f) => !f.x && f.gain && f.at < t + 0.5 && f.at + f.sec > t); }
+    fxReady(t) { return performance.now() - this.since > (this.only ? 8000 : 2500) || !this.fx.some((f) => !f.x && f.gain && f.at < t + 0.5 && f.at + f.sec > t); }
     /** The gate of a lane during one stretch of playback, from a moment on. */
     gate(s, i, since = 0) {
       const r = this.run, H = r.holes[i], g = r.gates[i].gain, at = Math.max(s.at, since), x = s.from + at - s.at;
@@ -226,6 +241,7 @@
     // ---------------------------------------------------------------- one uninterrupted stretch of playback
     /** Unpack what sounds at a moment before the clock is read, so that all instruments start together. */
     prime(t) {
+      if (this.only) return;
       const x = Math.floor(t * SR);
       for (const l of this.tape.lanes) { const p = l.pieces.find((q) => q.a <= x + SR / 5 && q.b > x + SR / 5); if (p && !p.buf && !this.hot.has(p)) this.hot.set(p, this.tape.sound(p)); }
     }
@@ -240,7 +256,7 @@
       auto.connect(duck); duck.connect(fade); fade.connect(this.input);
       const lanes = this.levels.map((v, i) => { const g = ctx.createGain(); g.gain.value = v; g.connect(auto); g.connect(this.taps[i]); return g; }), holes = this.holes.slice();
       const gates = lanes.map((l, i) => { const g = ctx.createGain(); g.gain.value = shut(holes[i], t) ? 0 : 1; g.connect(l); return g; });
-      this.run = { tape, auto, duck, fade, lanes, gates, holes, echoes: new Map(), fx: this.fx, fxs: new Map(), room: this.room, duckTo: when, sources: new Set(), segs: [], count: 0, gainTo: when, gain: null };
+      this.run = { tape, only: this.only, auto, duck, fade, lanes, gates, holes, echoes: new Map(), fx: this.fx, fxs: new Map(), room: this.room, duckTo: when, sources: new Set(), segs: [], count: 0, gainTo: when, gain: null };
       this.offset = t;
       this.extend(t, when);
       this.fill();
@@ -257,7 +273,8 @@
     /** Hand recorded pieces and the mastering gain to the browser, a few seconds ahead. */
     fill() {
       const r = this.run, ctx = this.ctx, now = ctx.currentTime, last = () => r.segs[r.segs.length - 1];
-      for (const s of r.segs) r.tape.lanes.forEach((lane, i) => {
+      if (r.only) for (const s of r.segs) s.next.fill(Math.floor(s.to * SR)); // no music, so nothing has to be recorded for it
+      else for (const s of r.segs) r.tape.lanes.forEach((lane, i) => {
         const end = Math.floor(s.to * SR);
         if (lane.silent) { s.next[i] = end; return; }
         while (s.next[i] < end) {
@@ -273,10 +290,10 @@
           s.next[i] = Math.min(end, p.b);
         }
       });
-      this.echoes(r, now);
+      if (!r.only) this.echoes(r, now);
       this.effects(r, now);
       // the mastering curve, a second at a time; a better estimate is eased in, never jumped to
-      for (;;) {
+      while (!r.only) {
         const s = r.segs.find((q) => r.gainTo < q.at + q.to - q.from - 1e-4);
         if (!s || r.gainTo > now + 2.5) break;
         const over = s.at + s.to - s.from, a = Math.min(over, Math.max(r.gainTo, s.at, ctx.currentTime + 0.004)), b = Math.min(a + 1, over);
@@ -314,14 +331,15 @@
     /** Seconds of recording needed before it is safe to start here. */
     need(tape, t) {
       const left = tape.duration - t;
-      if (tape.done) return 0;
+      if (tape.done || this.only) return 0;
       return Math.min(left, Math.max(tape.speed && tape.speed < 1.25 ? Math.max(3, left * (1 - tape.speed / 1.25)) : 1.5, tape.due(t) * 1.2 + 0.1)); // the next piece must be there in time
     }
     tick() {
       if (!this.want || !this.tape || !this.ctx) return;
+      if (this.only && this.skip && (!this.run || this.run.tape === this.tape)) { const to = this.gap(); if (to === Infinity) { this.finish(); return; } if (to != null) { this.offset = to; this.since = performance.now(); if (this.run) { this.halt(); this.emit('state'); } } }
       const r = this.run, tape = this.tape;
       if (!r) { // waiting for the recording
-        if (tape.ready(this.offset) - this.offset >= this.need(tape, this.offset) - 0.02 && this.fxReady(this.offset)) this.begin(this.offset); else { tape.aim(this.offset); this.watch(); }
+        if (tape.ready(this.offset) - this.offset >= this.need(tape, this.offset) - 0.02 && this.fxReady(this.offset)) this.begin(this.offset); else { if (!this.only) tape.aim(this.offset); this.watch(); }
         return;
       }
       if (r.tape !== tape) { // a new version is taking over
@@ -333,12 +351,13 @@
       this.fill();
       const s = r.segs[r.segs.length - 1], now = this.ctx.currentTime, end = Math.floor(s.to * SR), got = Math.min(...s.next);
       if (now >= s.at + s.to - s.from - 0.01) { // the end
-        this.halt(); this.offset = 0; this.want = false;
-        this.emit('ended'); this.emit('state');
+        this.finish();
       } else if (got < end && now >= s.at + got / SR - s.from - 0.03) { // caught up with the recording
         this.offset = got / SR; this.halt(); r.tape.aim(this.offset); this.emit('state');
       }
     }
+    /** The end. After the whole song the next one may follow, after nothing but its effects it stops. */
+    finish() { const song = !this.only; this.halt(); this.offset = 0; this.want = this.only = false; if (song) this.emit('ended'); this.emit('state'); }
     watch() { if (!this.timer) this.timer = setInterval(() => { if (this.want) this.tick(); else { clearInterval(this.timer); this.timer = 0; } }, 100); }
     /** Stop sounding, now or at a given moment, without a click. */
     halt(when) {

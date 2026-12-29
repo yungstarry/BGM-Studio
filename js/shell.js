@@ -20,7 +20,7 @@
     let t = 0;
     const off = () => { clearTimeout(t); el.classList.add('out'); setTimeout(() => el.remove(), 180); }, later = (ms) => { clearTimeout(t); t = setTimeout(off, ms); };
     if (o.act) $('button', el).addEventListener('click', () => { off(); o.act.fn(); });
-    if (!o.stay) { later(o.act ? 6000 : 3200); el.addEventListener('click', off); el.dataset.brief = 1; }
+    if (!o.stay) { later(o.ms || (o.act ? 6000 : 3200)); el.addEventListener('click', off); el.dataset.brief = 1; }
     return { set(text, frac) { $('span', el).textContent = text; if (frac != null) el.style.setProperty('--p', frac); }, done(text) { $('span', el).textContent = text; el.style.removeProperty('--p'); later(3200); }, off };
   }
 
@@ -227,9 +227,10 @@
       m.done(`${n} ${n === 1 ? 'file' : 'files'} saved to ${where}`);
     } catch (e) { if (e.name !== 'AbortError') console.error(e); m.done(`${n} of ${list.length} saved. Check your connection, then try again.`); } finally { making.delete('all'); }
   }
-  /** The playhead lies over the ends of an effect, where its length is pulled: a press right beside the line is for that end, one on the line for the line. True when it was passed on. */
+  /** The playhead lies over the ends of an effect, where its length is pulled: a press right beside the line is for that end, one on the line for the line.
+      A finger covers both: it takes the end of the chosen effect, and the line by its top or beside the effect. True when it was passed on. */
   function handOn(e, box) {
-    const l = e.target.getBoundingClientRect(); if (Math.abs(e.clientX - l.left - l.width / 2) < 3) return false;
+    const l = e.target.getBoundingClientRect(); if (e.pointerType !== 'touch' && Math.abs(e.clientX - l.left - l.width / 2) < 3) return false;
     const u = document.elementsFromPoint(e.clientX, e.clientY).find((x) => x.matches('.fc u') && box.contains(x)); if (!u) return false;
     e.preventDefault(); u.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: e.pointerId, pointerType: e.pointerType, isPrimary: e.isPrimary, button: 0, buttons: e.buttons, shiftKey: e.shiftKey, altKey: e.altKey, clientX: e.clientX, clientY: e.clientY })); return true;
   }
@@ -245,8 +246,8 @@
     canShare && { label: 'Share…', hint: 'Send it to another app', icon: 'share', act: () => download(t, 'wav', true) },
   ];
   async function copyCode(t) {
-    const code = M.codeOf(t.settings, now.mixOf(t.id)), url = /^https?:/.test(location.protocol) ? location.origin + location.pathname + '#' + code : code;
-    try { await navigator.clipboard.writeText(url); toast(url === code ? 'Track code copied' : 'Link copied. It opens this exact track on any device.'); } catch (e) { ask('Copy this track code', { value: url, ok: 'Done', max: 4000 }); }
+    const mix = now.mixOf(t.id), own = mix.fx.some((c) => MG.fx.KINDS[c.k].own), code = M.codeOf(t.settings, mix), url = /^https?:/.test(location.protocol) ? location.origin + location.pathname + '#' + code : code;
+    try { await navigator.clipboard.writeText(url); toast((url === code ? 'Track code copied' : 'Link copied. It opens this exact track on any device.') + (own ? '. Your own sounds stay on this computer: they aren’t in it' : '')); } catch (e) { ask('Copy this track code', { value: url, ok: 'Done', max: 4000 }); }
   }
   const edit = (t) => { MG.studio.open(t); go('create'); };
   const similar = (t) => go('discover?like=' + encodeURIComponent(M.codeOf(t.settings)), { top: true });

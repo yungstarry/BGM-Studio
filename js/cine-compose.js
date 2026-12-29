@@ -229,7 +229,7 @@
     const occ = {};
     const sections = form.list.map((s, i) => {
       const o = s.run ? occ[s.type] - 1 : (occ[s.type] = (occ[s.type] || 0) + 1) - 1, m = s.flat ? eTop : eMul;
-      const sec = { type: s.type, bars: s.bars, start: sb, index: i, occ: o, I: clamp(s.I * m, 0.06, ceil), I0: s.I0 != null ? clamp(s.I0 * m, 0.06, ceil) : null, shift: 0 };
+      const sec = { type: s.type, box: s.box, bars: s.bars, start: sb, index: i, occ: o, I: clamp(s.I * m, 0.06, ceil), I0: s.I0 != null ? clamp(s.I0 * m, 0.06, ceil) : null, shift: 0 };
       if (s.flat) Object.assign(sec, { flat: true, tag: s.tag, way: s.way, sub: s.sub || 0, run: s.run || 0, sung: s.sung || 0, touch: s.touch || 1, I1: clamp((s.I1 == null ? s.I : s.I1) * m, 0.06, ceil), out: new Set((s.out || '').split(' ').filter(Boolean)), peak: !!s.peak, stop: s.stop, set: !!s.set });
       sb += s.bars;
       return sec;
@@ -238,7 +238,7 @@
     const toward = (s) => { const n = sections[s.index + 1]; return n && n.tag === 'Z' ? sections[n.index + 1] : n; };
     const lastB = sections.map((s) => s.type).lastIndexOf('B');
     const firstB = sections.findIndex((s) => s.type === 'B');
-    sections.forEach((s) => { s.isPeak = s.flat ? s.peak : s.index === (hit ? firstB : lastB); });
+    sections.forEach((s) => { s.isPeak = s.flat ? s.peak : s.index === (hit && !hit.edge ? firstB : lastB); });
     let lift = null;
     if (settings.lift && lastB > 0 && sections[lastB].start >= bars * 0.35) {
       for (let i = lastB; i < sections.length; i++) sections[i].shift = 2;
@@ -965,7 +965,7 @@
     // ================================================================== pauses: everything stops dead, so that one line can be heard
     for (const s of sections) {
       if (s.tag !== 'Z') continue;
-      const nx = sections[s.index + 1], a = s.time, z = nx ? nx.time : OFFSET + bars * barSec, b0 = s.start * bpb, len = s.bars * bpb, key = mod12(keyPc + s.shift), loud = sections[s.index - 1].I1 || 0.5;
+      const nx = sections[s.index + 1], a = s.time, z = nx ? nx.time : OFFSET + bars * barSec, b0 = s.start * bpb, len = s.bars * bpb, key = mod12(keyPc + s.shift), loud = (sections[s.index - 1] || {}).I1 || 0.5;
       for (let i = ev.length - 1; i >= 0; i--) {
         const e = ev[i];
         if (e.land) continue;

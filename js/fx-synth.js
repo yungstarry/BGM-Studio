@@ -407,21 +407,33 @@
   const zones = new Map(), loading = new Map(), kept = new Set();
   /** The recordings of one pack, unpacked. */
   function pack(name) {
+    if (name[0] === '@') return MG.fx.own(name); // a sound of the user's own: whoever keeps those hands it over
     if (!loading.has(name)) loading.set(name, MG.rawPack(name).then((p) => Promise.all(p.zones.map(async (z) => { const b = await MG.decodeB64(z.d), at = Math.floor(MG.onsetOf(b) * b.sampleRate); return { id: z.id, n: z.n, ls: z.ls, le: z.le, ch: [0, Math.min(1, b.numberOfChannels - 1)].map((c) => b.getChannelData(c).slice(at)) }; })))); // (all at once: each is short)
     return loading.get(name).catch((e) => { loading.delete(name); throw e; });
   }
   /** Gets everything ready to make this kind right here. */
-  const ready = (kind) => Promise.all((kind.uses || []).map((name) => pack(name).then((list) => { if (!kept.has(name)) { kept.add(name); keep(list); } })));
-  const keep = (list) => { for (const z of list) { if (!zones.has(z.id)) zones.set(z.id, []); zones.get(z.id).push(z); } };
+  const ready = (kind) => Promise.all((kind.uses || []).map((name) => pack(name).then((list) => { if (name[0] === '@') keep(list); else if (!kept.has(name)) { kept.add(name); keep(list); } })));
+  const keep = (list) => { for (const z of list) { if (z.own) { for (const id of zones.keys()) if (id[0] === '@') zones.delete(id); zones.set(z.id, [z]); KINDS[z.id] = recorded(z.id, z.own); continue; } if (!zones.has(z.id)) zones.set(z.id, []); zones.get(z.id).push(z); } }; // (of the user's own only the one that is being made)
   /** One recording: the nearest to a note, or one of its takes. */
   const S = (id, take, note) => { const l = zones.get(id); return note != null ? l.reduce((a, b) => (Math.abs(b.n - note) < Math.abs(a.n - note) ? b : a)) : l[take % l.length]; };
 
   // ------------------------------------------------------------------ what the pages use
   const KINDS = {}, FAMILIES = [];
+  /** A sound of the user's own as a kind of effect: the recording as it is, unless a control says otherwise.
+      f: {name, say, family, at (second of the file it starts at), sec, lead, lufs}. */
+  function recorded(id, f) {
+    return { id, name: f.name, say: f.say || '', words: '', family: f.family, sec: [f.sec, f.sec, f.sec], knobs: ['bass', 'tone', 'pitch', 'space'], uses: [id], own: true, lufs: f.lufs, make(o, k) {
+      const z = o.S(id, 0), a = N(f.at), x = z.ch.map((d) => { const y = d.slice(a, a + N(f.sec)); return k.tune === 1 ? y : play(y, k.tune); }), far = Math.max(0, (k.space - 1) / 3);
+      if (k.bass !== 1) { const low = x.map((d) => d.slice()); filter(low, 'lp', 140); x.forEach((d, c) => { for (let i = 0; i < d.length; i++) d[i] += (k.bass - 1) * low[c][i]; }); }
+      if (far) o.room(0.5 + 1.8 * far, { g: (0.7 * far) / k.space });
+      o.put(x, 0, 1, { wet: far ? 1 : 0 }); o.lead = f.lead / k.tune; o.cut = !far;
+    } };
+  }
+  const STILL = { range: (a, b) => (a < 0 && b > 0 ? 0 : 1), int: () => 0, float: () => 0.5, chance: () => false, pick: (l) => l[0] }; // a recording has only one version
   /** spec: {k: kind, s: seed, n: seconds (or null), p: {controls that are not in the middle}, root, minor, deep}. Returns {L, R, n, sec, lead, loop}.
       only: a part to hear by itself, and gain: how loud everything together was, so that it is as loud as it is in there. */
   function render(spec) {
-    const kind = KINDS[spec.k], r = new RNG(spec.s, 'fx/' + spec.k), k = controls(kind, spec, r), o = new Stage(k, r, S), form = MG.fx.tidy(spec.p, kind.loop), set = readMix(form.mix); delete form.mix; const any = Object.keys(form).length > 0;
+    const kind = KINDS[spec.k], r = kind.own ? STILL : new RNG(spec.s, 'fx/' + spec.k), k = controls(kind, spec, r), o = new Stage(k, r, S), form = MG.fx.tidy(spec.p, kind.loop), set = readMix(form.mix); delete form.mix; const any = Object.keys(form).length > 0;
     if (Object.keys(set).length) { o.mix = {}; for (const id in set) o.mix[id] = MG.fx.line.gain(set[id]); } if (spec.only) { o.only = spec.only; o.fixed = +spec.gain || 0; }
     if (form.hit != null) o.log = [];
     kind.make(o, k, r);
@@ -440,20 +452,19 @@
     const gain = Math.min(1, db(HOT + 0.691 - 10 * Math.log10(most)), (CEIL / pk) * db(2.2)); cap(out, n, gain); // one that is loud on its own stays that loud; together they never get louder than one can be
     return { L: out[0], R: out[1], n, sec: n / SR, lead: -from, loop: false, beats: [], gain };
   }
-  /** How strong the lows, the middle and the highs are, in `cols` columns: three lists from 0 to 1. For drawing. */
+  /** How high the peaks of a sound are, in `cols` columns, from 0 to 1. For drawing. */
   function look(x, cols) {
-    const n = x.n, out = [0, 1, 2].map(() => new Float32Array(cols)), a = 1 - Math.exp((-TAU * 140) / SR), b = 1 - Math.exp((-TAU * 1800) / SR); let p = 0, q = 0, s = 0, most = 1e-6;
-    for (let i = 0; i < n; i++) {
-      const v = (x.L[i] + x.R[i]) / 2; p += a * (v - p); q += a * (p - q); s += b * (v - s);
-      const c = Math.min(cols - 1, Math.floor((i / n) * cols)), l = Math.abs(q), m = Math.abs(s - p), h = Math.abs(v - s) * 1.6;
-      if (l > out[0][c]) out[0][c] = l; if (m > out[1][c]) out[1][c] = m; if (h > out[2][c]) out[2][c] = h;
-    }
-    for (let c = 0; c < cols; c++) most = Math.max(most, out[0][c], out[1][c], out[2][c]);
-    out.forEach((d) => { for (let c = 0; c < cols; c++) d[c] /= most; });
+    const n = x.n, out = new Float32Array(cols); let most = 1e-6;
+    for (let c = 0; c < cols; c++) { const z = Math.max(Math.floor((c / cols) * n) + 1, Math.floor(((c + 1) / cols) * n)); let p = 0; for (let i = Math.floor((c / cols) * n); i < z && i < n; i++) p = Math.max(p, Math.abs(x.L[i]), Math.abs(x.R[i])); out[c] = p; if (p > most) most = p; }
+    for (let c = 0; c < cols; c++) out[c] /= most;
     return out;
   }
+  /** The same as text, one letter a column, and back again. */
+  const B64 = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_', PICTURE = 160;
+  const sketch = (d) => { const w = d.length / PICTURE; let t = ''; for (let j = 0; j < PICTURE; j++) { let p = 0; for (let i = Math.floor(j * w); i < Math.max(Math.floor(j * w) + 1, Math.floor((j + 1) * w)); i++) p = Math.max(p, d[i] || 0); t += B64[Math.round(clamp(p, 0, 1) * 63)]; } return t; };
+  const unsketch = (t) => Array.from(t, (c) => Math.max(0, B64.indexOf(c)) / 63);
   MG.fx = {
-    SR, KINDS, FAMILIES, KNOBS, PARTS, PART_IDS, readMix, writeMix, pack, ready, render, blend, look, keep,
+    SR, KINDS, FAMILIES, KNOBS, PARTS, PART_IDS, readMix, writeMix, pack, ready, render, blend, look, sketch, unsketch, PICTURE, keep, recorded,
     /** for the recipes */
     kit: { as, like, partOf, SR, TAU, clamp, mix, db, N, smooth, mtof, make, pair, each, by, sum, hiss, pink, white, wander, filter, steep, tilt, peak, push, crush, tone, sub, saws, sine, ring, body, plate, puff, rush, bubble, play, stretch, hall, echo, thump, debris },
   };

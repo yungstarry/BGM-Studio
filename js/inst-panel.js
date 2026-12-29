@@ -14,7 +14,7 @@
     const list = $('.ins-l', c.main), all = $('.ins-t button', c.main);
     const isOff = (p, k) => c.mix.muted[p] || !!(c.mix.off[p] && c.mix.off[p].includes(k));
 
-    const line = (i) => `<div class="ins" data-k="${i.key}"><button class="ins-n" data-k="${i.key}" tabindex="-1"><i></i><span>${esc(cap(i.name))}</span></button><b class="ins-v"></b><button class="ib ins-o" data-k="${i.key}" tabindex="-1">${icon('solo')}</button><div class="ins-g"><input type="range" min="0" max="${M.LOUDEST}" step="5" data-k="${i.key}" tabindex="-1" aria-label="${esc(cap(i.name))} level"></div><div class="ins-w"><canvas></canvas></div></div>`;
+    const line = (i) => `<div class="ins" data-k="${i.key}"><button class="ins-n" data-k="${i.key}" tabindex="-1"><i></i><span>${esc(cap(i.name))}</span></button><b class="ins-v"></b><button class="ib ins-o" data-k="${i.key}" tabindex="-1">${icon('solo')}</button><div class="ins-g"><input type="range" min="0" max="${M.LOUDEST}" step="5" data-k="${i.key}" tabindex="-1" aria-label="${esc(cap(i.name))} volume"></div><div class="ins-w"><canvas></canvas></div></div>`;
     function show() {
       const had = MG.instruments.list(c.song), what = PARTS.map((p) => p + had[p].map((i) => i.key)).join('|');
       if (what !== drawn) {
@@ -44,7 +44,7 @@
         o.setAttribute('aria-pressed', alone); o.setAttribute('aria-label', `Hear only the ${r.name}`); o.title = alone ? 'Hear everything again' : 'Hear only this';
       }
       const loud = Object.keys(m.vol).length, quiet = m.lone || m.solo || Object.keys(m.off).length || PARTS.some((p) => m.muted[p]);
-      all.hidden = !loud && !quiet; $('span', all).textContent = !loud ? 'Turn all on' : quiet ? 'All back to normal' : 'All levels back to normal';
+      all.hidden = !loud && !quiet; $('span', all).textContent = !loud ? 'Turn all on' : quiet ? 'All back to normal' : 'All volumes back to normal';
     }
     /** What a slider shows. v: percent, or null while it is being moved. */
     function level(r, v) {

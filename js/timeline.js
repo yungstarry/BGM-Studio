@@ -47,25 +47,26 @@
   }
 
   const MODES = { mix: 'Mix', inst: 'Instruments', energy: 'Energy', fx: 'Effects' }, MODE = 'bgm.mode.v1';
-  /** o: onHit(seconds, done), onTake(part), onMix(mix), onPlay(), onSeek(seconds), onLoop(section|null), onCurve(text|null, done|null), onFx(list, label), onFxNew(list, label): on a new version */
+  /** o: onHit(seconds, done), onTake(part), onMix(mix), onPlay(), onSeek(seconds), onGo(seconds): a time that was typed; what stands still stays still, onLoop(section|null), onCurve(text|null, done|null), onFx(list, label), onFxNew(list, label): on a new version, onAlone(): plays the effects without the music */
   function timeline(box, o) {
     let song = null, t = null, mix = null, secs = [], lanes = [], width = 0, tall = 0, drag = null, ghost = -1, shown = '', trying = false, mode = M.store.get(MODE, 'mix');
     if (!MODES[mode]) mode = 'mix';
-    box.innerHTML = `<div class="tl-corner"><button class="playb" data-t="play" aria-label="Play"></button><div class="tl-clock"><b>0:00</b><span></span></div><button class="ib" data-t="vol" aria-label="Volume" title="Volume (M mutes)" aria-haspopup="true"></button><button class="ib" data-t="loop" aria-label="Loop"></button></div>
+    box.innerHTML = `<div class="tl-corner"><button class="playb" data-t="play" aria-label="Play"></button><div class="tl-clock"><button data-t="at" title="Press to type a time, like 0:12.5. The white line goes there"><b>0:00</b></button><input maxlength="12" autocomplete="off" spellcheck="false" aria-label="Go to a time" title="Type a time, like 0:12.5, and press Enter"><span></span></div><button class="ib" data-t="vol" aria-label="Volume" title="Volume (M mutes)" aria-haspopup="true"></button><button class="ib" data-t="loop" aria-label="Loop"></button></div>
       <div class="tl-ruler" role="slider" tabindex="0" aria-label="Position in the track"><div class="ticks"></div><div class="wave"><div class="secs"></div><canvas></canvas></div></div>
       <div class="tl-tabs seg" role="tablist" aria-label="What to change">${Object.entries(MODES).map(([k, l]) => `<button role="tab" data-mode="${k}">${l}</button>`).join('')}</div>
       <div class="tl-film" hidden><div class="lane-h"><b>Your video</b></div><div class="film"></div></div>
-      ${PARTS.map((p) => `<div class="lane-h" data-p="${p}" style="--c:${COLOR[p]}"><div class="ln"><b>${M.LANES[p]}</b><button data-t="inst"></button></div><div class="lb"><button class="ib" data-t="mute"></button><button class="ib" data-t="solo" aria-label="Hear only ${M.LANES[p].toLowerCase()}" title="Hear only this">${icon('solo')}</button><button class="ib" data-t="take" aria-label="${TAKES[p]}" title="${TAKES[p]}: play this part differently">${icon('take')}</button></div><label class="lv"><input type="range" min="0" max="120" step="5" aria-label="${M.LANES[p]} level"><i></i></label></div><div class="lane" data-p="${p}" style="--c:${COLOR[p]}"><canvas></canvas><div class="bxs" role="group" aria-label="${M.LANES[p]}, section by section"></div></div>`).join('')}
+      ${PARTS.map((p) => `<div class="lane-h" data-p="${p}" style="--c:${COLOR[p]}"><div class="ln"><b>${M.LANES[p]}</b><button data-t="inst"></button></div><div class="lb"><button class="ib" data-t="mute"></button><button class="ib" data-t="solo" aria-label="Hear only ${M.LANES[p].toLowerCase()}" title="Hear only this">${icon('solo')}</button><button class="ib" data-t="take" aria-label="${TAKES[p]}" title="${TAKES[p]}: play this part differently">${icon('take')}</button></div><label class="lv"><input type="range" min="0" max="120" step="5" aria-label="${M.LANES[p]} volume"><i></i></label></div><div class="lane" data-p="${p}" style="--c:${COLOR[p]}"><canvas></canvas><div class="bxs" role="group" aria-label="${M.LANES[p]}, section by section"></div></div>`).join('')}
       ${Object.keys(MODES).slice(1).map((k) => `<div class="tl-side ${k}-side" hidden></div><div class="tl-main ${k}-main" hidden></div>`).join('')}
       <div class="tl-over"><i class="head"></i><i class="ghost"></i><div class="hit" role="slider" tabindex="0" aria-label="Big moment"><span>${icon('flag')}<b></b></span></div></div>`;
     const ruler = $('.tl-ruler', box), over = $('.tl-over', box), head = $('.head', box), ghostEl = $('.ghost', box), hit = $('.hit', box), film = $('.tl-film', box), waveBox = $('.wave', box);
     const wv = { cv: $('.wave canvas', box), rest: document.createElement('canvas'), lit: document.createElement('canvas'), mark: null };
     const X = (s) => (s / song.duration) * width, S = (x) => M.clamp(x / width, 0, 1) * song.duration;
     const live = () => t && now.is(t.id);
-    const about = { X, S, live, get song() { return song; }, get track() { return t; }, get secs() { return secs; }, get width() { return width; }, get mix() { return mix; }, color: COLOR, edit: (fn) => setMix(fn), peakTime: () => peakTime(), snap: (s, px) => (o.snap ? o.snap(s, px) : s), get cuts() { return MG.host ? MG.host.cuts() : []; }, onCurve: (c, done) => o.onCurve(c, done), onFx: (l, label) => o.onFx(l, label), onFxNew: (l, label) => o.onFxNew(l, label) };
+    const about = { X, S, live, get song() { return song; }, get track() { return t; }, get secs() { return secs; }, get width() { return width; }, get mix() { return mix; }, color: COLOR, edit: (fn) => setMix(fn), peakTime: () => peakTime(), snap: (s, px) => (o.snap ? o.snap(s, px) : s), get cuts() { return MG.host ? MG.host.cuts() : []; }, onCurve: (c, done) => o.onCurve(c, done), onFx: (l, label) => o.onFx(l, label), onFxNew: (l, label) => o.onFxNew(l, label), onAlone: () => o.onAlone() };
     const panels = Object.fromEntries([['inst', MG.instPanel], ['energy', MG.energyPanel], ['fx', MG.fxPanel]].map(([k, make]) => [k, make(Object.assign(Object.create(about), { side: $(`.${k}-side`, box), main: $(`.${k}-main`, box) }))]));
     function setMode(m) {
       if (panels[mode] && panels[mode].hide && m !== mode) panels[mode].hide();
+      if (m !== 'fx' && live()) player.alone(false); // the button for it is only there
       mode = m; box.dataset.mode = m; M.store.set(MODE, m);
       $$('.tl-tabs button', box).forEach((b) => { const on = b.dataset.mode === m; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
       $$('.lane-h[data-p], .lane', box).forEach((e) => { e.hidden = m !== 'mix'; });
@@ -159,7 +160,7 @@
         }
       });
       if (mode === 'inst') panels.inst.frame(mine && player.playing && player.run ? pos : -1);
-      const c = M.fmtTenths(pos); if (c !== shown) { shown = c; $('.tl-clock b', box).textContent = M.fmt(pos); ruler.setAttribute('aria-valuenow', Math.round(pos)); ruler.setAttribute('aria-valuetext', M.fmt(pos)); const i = secs.findIndex((s) => pos >= s.start && pos < s.end); $$('.sec', box).forEach((b, j) => b.classList.toggle('now', mine && j === i)); $('.tl-clock span', box).dataset.now = mine && i >= 0 ? secs[i].name : ''; }
+      const still = held || !(mine && player.playing), c = M.fmtTenths(pos) + (still ? '' : ' '); if (c !== shown) { shown = c; $('.tl-clock b', box).textContent = still && pos > 0 ? M.fmtTenths(pos) : M.fmt(pos); ruler.setAttribute('aria-valuenow', Math.round(pos)); ruler.setAttribute('aria-valuetext', M.fmt(pos)); const i = secs.findIndex((s) => pos >= s.start && pos < s.end); $$('.sec', box).forEach((b, j) => b.classList.toggle('now', mine && j === i)); $('.tl-clock span', box).dataset.now = mine && i >= 0 ? secs[i].name : ''; }
       PARTS.forEach((p, i) => { const v = mine && player.playing ? player.meter(i) : 0, m = lanes[i].meter; lanes[i].lv = v > lanes[i].lv ? v : lanes[i].lv * 0.86; m.style.transform = `scaleX(${lanes[i].lv.toFixed(3)})`; });
     }
     /** Index of the first event after a moment (events are in time order). */
@@ -273,11 +274,25 @@
       if (b.dataset.mode) { setMode(b.dataset.mode); return; }
       if (b.dataset.b) { flipBox(lanes.find((l) => l.row.contains(b)), +b.dataset.b); return; }
       const lh = b.closest('.lane-h'), p = lh && lh.dataset.p, d = b.dataset;
-      if (d.t === 'inst') { setMode('inst'); const g = $(`.inst-main [data-p=${p}]`, box); if (g) { g.scrollIntoView({ block: 'nearest' }); $('button', g).focus({ preventScroll: true }); } } else if (d.t === 'play') o.onPlay(); else if (d.t === 'vol') ui.volume(b); else if (d.t === 'loop') { if (live()) now.setLoop(now.loop === 'off' ? 'track' : 'off'); } else if (d.t === 'mute') setMix((m) => { m.muted[p] = !m.muted[p]; m.solo = m.lone = null; }); else if (d.t === 'solo') setMix((m) => { m.solo = m.solo === p && !m.lone ? null : p; m.lone = null; }); else if (d.t === 'take') o.onTake(p, TAKES[p]);
+      if (d.t === 'inst') { setMode('inst'); const g = $(`.inst-main [data-p=${p}]`, box); if (g) { g.scrollIntoView({ block: 'nearest' }); $('button', g).focus({ preventScroll: true }); } } else if (d.t === 'play') o.onPlay(); else if (d.t === 'at') askTime(); else if (d.t === 'vol') ui.volume(b); else if (d.t === 'loop') { if (live()) now.setLoop(now.loop === 'off' ? 'track' : 'off'); } else if (d.t === 'mute') setMix((m) => { m.muted[p] = !m.muted[p]; m.solo = m.lone = null; }); else if (d.t === 'solo') setMix((m) => { m.solo = m.solo === p && !m.lone ? null : p; m.lone = null; }); else if (d.t === 'take') o.onTake(p, TAKES[p]);
       else if (d.s) o.onSeek(secs[+d.s].start, true); else if (d.l) { const s = secs[+d.l], same = live() && now.loop === 'section' && player.loop && Math.abs(player.loop.start - s.start) < 0.05; o.onLoop(same ? null : { start: s.start, end: s.end }); }
     });
     box.addEventListener('input', (e) => { const lh = e.target.closest('.lane-h'); if (lh) { const v = +e.target.value; setMix((m) => { m.levels[lh.dataset.p] = Math.abs(v - 100) < 4 ? 100 : v; m.muted[lh.dataset.p] = false; }); } });
     box.addEventListener('dblclick', (e) => { const lh = e.target.closest('.lv') && e.target.closest('.lane-h'); if (lh) setMix((m) => { m.levels[lh.dataset.p] = 100; }); });
+    // The time can be typed: the white line goes to that moment and stays there.
+    const clock = $('.tl-clock', box), typed = $('input', clock);
+    function askTime() { typed.value = typed.dataset.was = M.fmtTenths(live() ? player.position() : 0); clock.classList.add('typing'); typed.focus({ preventScroll: true }); typed.select(); }
+    /** firm: Enter was pressed. Otherwise something else was pressed, and a time that can't be is forgotten. */
+    function goTo(firm) {
+      if (!clock.classList.contains('typing')) return;
+      const v = typed.value.trim().replace(',', '.').replace(/\s*(s|sec|seconds?)$/i, ''), s = M.parseTime(v, t.settings.frameRate || 30), far = s > song.duration + 0.05;
+      if (typed.value === typed.dataset.was || (!firm && (!(s >= 0) || far))) { clock.classList.remove('typing'); return; }
+      if (!(s >= 0) || far) { ui.toast(far ? `This song is ${M.fmtLen(song.duration, t.settings.frameRate)} long. Type a time before that.` : 'Type a time like 0:12, 0:12.5 or 12.5'); typed.select(); return; }
+      clock.classList.remove('typing'); if (firm) $('button', clock).focus({ preventScroll: true });
+      if (o.onScrub) o.onScrub(s); o.onGo(s); ui.poke();
+    }
+    typed.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); goTo(true); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); clock.classList.remove('typing'); $('button', clock).focus({ preventScroll: true }); } });
+    typed.addEventListener('blur', () => goTo(false));
     const TIME = '.lane, .ticks, .film, .wave, .fx-map, .ins-w'; // where a press goes to a moment of the song
     const xOf = (e) => e.clientX - over.getBoundingClientRect().left;
     box.addEventListener('pointerdown', (e) => {
@@ -333,7 +348,9 @@
     setMode(mode);
     new ResizeObserver(() => { const w = waveBox.clientWidth, h = mode === 'mix' ? $('.lane', box).clientHeight : waveBox.clientHeight; if (w && (Math.abs(w - width) > 0.5 || h !== tall)) { width = w; tall = h; layout(); if (song) show(song, t, mix); } }).observe(box);
     ui.painters.add(frame);
-    return { show, setMix(m) { mix = m; remix(); if (mode === 'fx' && song) panels.fx.show(); }, fx: panels.fx, toggle(p) { setMix((m) => { m.muted[p] = !m.muted[p]; m.solo = m.lone = null; }); }, film, setMode, get mode() { return mode; }, sections: () => secs, peakTime, resetHit: placeHit, get song() { return song; } };
+    /** A moment that is being looked for elsewhere (an edge in the song order): a thin line over the song, with words. null: gone. */
+    function point(s, say) { const on = s != null && !!song; ghost = on ? M.clamp(X(s), 0, width) : -1; ghostEl.classList.toggle('told', on); if (on) { ghostEl.hidden = false; ghostEl.dataset.t = say; ghostEl.style.setProperty('--max', `${Math.floor(width)}px`); const long = Math.ceil(parseFloat(getComputedStyle(ghostEl, '::after').width)) || 0, room = width - ghost; /* beside the line where there is room, or else moved so that all of it can be read */ ghostEl.style.setProperty('--at', `${Math.round(room >= long + 6 ? 6 : ghost >= long + 6 ? -long - 6 : Math.max(-ghost, room - long))}px`); } ui.poke(); }
+    return { show, point, setMix(m) { mix = m; remix(); if (mode === 'fx' && song) panels.fx.show(); }, fx: panels.fx, toggle(p) { setMix((m) => { m.muted[p] = !m.muted[p]; m.solo = m.lone = null; }); }, film, setMode, get mode() { return mode; }, sections: () => secs, peakTime, resetHit: placeHit, get song() { return song; } };
   }
   MG.timeline = timeline; MG.timeline.sectionsOf = sectionsOf; MG.timeline.leadOf = leadOf; MG.timeline.TAKES = TAKES;
 })();

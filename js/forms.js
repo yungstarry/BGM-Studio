@@ -4,6 +4,7 @@
      level inside, with clear steps from one to the next;
    - ARCS are one long curve, as in film music.
    A song can also be built like another one (settings.form, see GIVEN): that says where its sections meet, how strong they are and who plays.
+   Or somebody puts its sections in an order of their own and says how long they are (settings.order, see ORDER).
    Every choice is drawn in a fixed order, so picking another shape keeps the opening, and the other way round. */
 (function () {
   'use strict';
@@ -60,7 +61,7 @@
   const UP_STOP = 'V2.2 P1.6 Z0 C2.4 i1.5 V1.3 P1.1 Z0 | : V2 P1 Z0 C2 I1', AFTER_STOP = 'X2.1 C2.4 i1.5 V1.6 P1.3 Z0 C2.2 | b1.8 P1.9 Z0 X2.7 : I1 P1 Z0 C2';
   const KIND = { V: 'A', v: 'A', P: 'A', I: 'A', i: 'A', J: 'A', C: 'B', X: 'B', B: 'C', b: 'C', O: 'outro', Z: 'C' };
   /** Section names as the listener sees them. */
-  const NAMES = { V: 'Verse', v: 'Verse', P: 'Build', I: 'Instrumental', i: 'Instrumental', C: 'Chorus', X: 'Chorus', B: 'Bridge', b: 'Break', O: 'Outro', Z: 'Pause', J: 'Intro' };
+  const NAMES = { V: 'Verse', v: 'Verse', P: 'Build', I: 'Instrumental', i: 'Instrumental', C: 'Chorus', X: 'Chorus', B: 'Bridge', b: 'Break', O: 'Outro', Z: 'Pause', J: 'Intro', n: 'Intro' };
   // how strong each part is: for scores (0 to 1) and for bands (1 hints, 2 verse, 3 chorus, 4 everything); a pair rises from the first to the second
   const LEVELS = {
     base: { V: [0.58, 2.2], v: [0.44, 1.75], P: [[0.52, 0.8], [2.05, 2.8]], C: [0.92, 3.3], X: [1, 3.85], I: [0.7, 2.55], i: [0.46, 1.9], B: [0.36, 1.35], b: [0.32, 1.2], O: [0.24, 1.05], Z: [0.06, 0.6] },
@@ -177,6 +178,15 @@
     const D = s.duration - OFFSET, hit = s.hit - OFFSET, bar0 = (beats * 60) / s.bpm, pre = Math.max(1, Math.round(hit / bar0)), barSec = hit / pre, post = Math.max(1, Math.floor((D - hit - Math.min(wantTail, 1.4)) / barSec));
     return { bars: pre + post, pre, post, barSec, bpm: (beats * 60) / barSec, tail: D - (pre + post) * barSec };
   }
+  /** The speed at which a bar begins exactly at second t: how many bars come before it and how long each is. bar0: a bar as it is by itself.
+      null where the song would have to play much faster or slower for that, which happens only in its first bars. */
+  function lock(t, bar0) { const pre = Math.max(1, Math.round((t - OFFSET) / bar0)), barSec = (t - OFFSET) / pre; return barSec > bar0 * 0.83 && barSec < bar0 * 1.2 ? { pre, barSec } : null; }
+  /** Bars for a song of n sections in which one begins on an exact second (order.pin); edge: that this isn't its big moment. */
+  function locked(pin, s, beats, wantTail, n) {
+    const D = s.duration - OFFSET, g = pin && pin.i > 0 && pin.i < n && lock(pin.t, (beats * 60) / s.bpm); if (!g) return null;
+    const { pre, barSec } = g, post = Math.floor((D - pre * barSec - Math.min(wantTail, 1.4)) / barSec);
+    return pre >= pin.i && post >= n - pin.i ? { bars: pre + post, pre, post, barSec, bpm: (beats * 60) / barSec, tail: D - (pre + post) * barSec, edge: true } : null;
+  }
   /** One curve around a big moment. */
   function arcAround(pre, post) {
     const list = [];
@@ -230,15 +240,17 @@
   // each, 0 to z), and who is silent (0 to v: drums 1, bass 2, chords 4, melody 8, extras 16; v = the song decides). All in base 36.
   const GIVEN = /^[0-9a-z]{2}(?:[nJVvPIiCXBbOZ][0-9a-z]{4}[0-9a-v]){1,40}$/, GROUPS = ['drums', 'bass', 'chords', 'melody', 'extras'], SILENT = ['drums core', 'bass', 'chords', 'tune', 'extras'];
   const b36 = (x, n) => Math.round(clamp(x, 0, 36 ** n - 1)).toString(36).padStart(n, '0');
+  const maskOf = (off) => (off && off.length < 5 ? GROUPS.reduce((m, p, i) => m | (off.includes(p) ? 1 << i : 0), 0) : 31).toString(32), silentIn = (mask) => (mask === 31 ? null : GROUPS.filter((p, k) => mask & (1 << k)));
+  const lvOf = (I) => clamp(1.05 + 3.4 * (I - 0.24), 0.8, 3.85); // the same strength for a band
   /** {seconds, secs: [{tag, a (where it starts, 0 to 1), f, b (level at its beginning and end, 0 to 1), off (list of silent groups) or null}]} as text. */
-  const pack = ({ seconds, secs }) => b36(seconds, 2) + secs.map((s) => s.tag + b36(s.a * 1000, 2) + b36(s.f * 35, 1) + b36(s.b * 35, 1) + (s.off && s.off.length < 5 ? GROUPS.reduce((m, p, i) => m | (s.off.includes(p) ? 1 << i : 0), 0) : 31).toString(32)).join('');
+  const pack = ({ seconds, secs }) => b36(seconds, 2) + secs.map((s) => s.tag + b36(s.a * 1000, 2) + b36(s.f * 35, 1) + b36(s.b * 35, 1) + maskOf(s.off)).join('');
   function unpack(text) {
     if (typeof text !== 'string' || !GIVEN.test(text)) return null;
     const secs = [];
     for (let i = 2; i < text.length; i += 6) {
       const mask = parseInt(text[i + 5], 32), a = Math.min(1, parseInt(text.slice(i + 1, i + 3), 36) / 1000), l = secs[secs.length - 1];
       if (l && a <= l.a + 0.002) continue;
-      secs.push({ tag: text[i], a: l ? a : 0, f: parseInt(text[i + 3], 36) / 35, b: parseInt(text[i + 4], 36) / 35, off: mask === 31 ? null : GROUPS.filter((p, k) => mask & (1 << k)) });
+      secs.push({ tag: text[i], a: l ? a : 0, f: parseInt(text[i + 3], 36) / 35, b: parseInt(text[i + 4], 36) / 35, off: silentIn(mask) });
     }
     return { seconds: Math.max(5, parseInt(text.slice(0, 2), 36)), secs };
   }
@@ -294,6 +306,8 @@
   }
   /** Does a given song die away, or go out without drums? Then it gets no final hit, unless somebody asks for one. */
   function dies(s) {
+    const order = readOrder(s.order), end = order && order[order.length - 1];
+    if (order) return /[0-9a-v]/.test(end.look[2]) ? parseInt(end.look[1], 36) / 35 < 0.6 || (silentIn(parseInt(end.look[2], 32)) || []).includes('drums') : 'bBZnJ'.includes(end.tag);
     const src = unpack(s.form); if (!src) return false;
     const list = sized(src.secs, src.seconds, s.duration - OFFSET), x = list[list.length - 1], loud = Math.max(0.05, ...list.map((y) => Math.max(y.f, y.b)));
     return x.b < loud * 0.6 || (!!x.off && x.off.includes('drums'));
@@ -303,6 +317,14 @@
     const src = unpack(form); if (!src) return 0;
     const best = bestBars(sized(src.secs, src.seconds, seconds - OFFSET), seconds - OFFSET, Math.min(2.4, seconds * 0.2), (beats * 60) / bpm);
     return best ? best.cost : 1e3;
+  }
+  /** A section from how loud its beginning and its end are (0 to 1) and who is silent in it (null: the song decides). */
+  function byEar(tag, f, b, off, bars, barSec) {
+    const I = (v) => clamp(0.1 + 0.9 * v, 0.06, 1), plays = (p) => !off || !off.includes(p), sec = { type: KIND[tag], tag, bars, I: I(f), I1: I(b), lv: lvOf(I(f)), lv1: lvOf(I(b)), flat: true, out: '', touch: clamp(0.6 + 0.42 * ((I(f) + I(b)) / 2), 0.6, 1.02), box: tag + b36(f * 35, 1) + b36(b * 35, 1) + maskOf(off) };
+    if (off && tag !== 'Z') { sec.set = true; sec.out = GROUPS.map((p, k) => (plays(p) ? '' : SILENT[k])).filter(Boolean).join(' '); }
+    if (tag !== 'n') return sec;
+    const way = (off ? (plays('melody') ? 'hook' : plays('drums') && !plays('bass') && !plays('chords') ? 'beat' : null) : null) || (f > 0.62 ? 'riff' : bars * barSec > 10 && f < 0.5 ? 'slow' : 'short');
+    return Object.assign(sec, { type: 'intro', tag: 'intro', way });
   }
   /** The form of a song that is built like a given one. Its speed gives way by up to 4 percent, so that the sections fall on whole bars. */
   function given(o, thin, sub) {
@@ -331,16 +353,105 @@
     }
     const loud = Math.max(0.05, ...list.map((x) => Math.max(x.f, x.b))), lastC = list.reduce((m, x, i) => (chorus(x) ? i : m), -1);
     const out = list.map((x, i) => {
-      const f = x.f / loud, b = x.b / loud, I = (v) => clamp(0.1 + 0.9 * v, 0.06, 1), lv = (v) => clamp(1.05 + 3.4 * (I(v) - 0.24), 0.8, 3.85), bars = best.lens[i];
+      const f = x.f / loud, b = x.b / loud, bars = best.lens[i];
       const tag = x.tag === 'n' && i ? 'J' : x.tag === 'V' && f + b < 0.9 ? 'v' : 'Ii'.includes(x.tag) ? (f + b < 1.1 ? 'i' : 'I') : i === lastC && f + b > 1.7 ? 'X' : x.tag === 'X' ? 'C' : x.tag;
-      const plays = (p) => !x.off || !x.off.includes(p), sec = { type: KIND[tag], tag, bars, I: I(f), I1: I(b), lv: lv(f), lv1: lv(b), flat: true, out: '', touch: clamp(0.6 + 0.42 * ((I(f) + I(b)) / 2), 0.6, 1.02), peak: i === top };
-      if (x.off && tag !== 'Z') { sec.set = true; sec.out = GROUPS.map((p, k) => (plays(p) ? '' : SILENT[k])).filter(Boolean).join(' '); }
-      if (tag !== 'n') return sec;
-      const secsLong = bars * best.barSec, way = x.way || (x.off ? (plays('melody') ? 'hook' : plays('drums') && !plays('bass') && !plays('chords') ? 'beat' : null) : null) || (f > 0.62 ? 'riff' : secsLong > 10 && f < 0.5 ? 'slow' : 'short');
-      return x.way ? Object.assign(opening(way, bars, kind), { touch: undefined }) : Object.assign(sec, { type: 'intro', tag: 'intro', way });
+      if (tag === 'n' && x.way) return Object.assign(opening(x.way, bars, kind), { touch: undefined });
+      return Object.assign(byEar(tag, f, b, x.off, bars, best.barSec), { peak: i === top });
     });
     const { lens, cost, pre, post, ...time } = best;
     return Object.assign({ shape: null, start: out[0].type === 'intro' ? out[0].way : 'cold', list: dressUp(out, thin, sub), introBars: null }, time, hit ? { pre, post } : null);
+  }
+
+  // ------------------------------------------------------------------ sections in an order that somebody chose (settings.order)
+  // Seven characters for each section: its letter (as in SONGS and GIVEN), its look (three), and how long it is (three: tenths of a
+  // second times two, and one more if somebody chose that length). All in base 36. The look keeps what a section was in the song
+  // it comes from, so that it stays the same wherever it is moved. Its last character says how to read it:
+  //   y  a part of a song, as strong as the style makes it; the first character is 1 for the big moment, 2 for a chorus that stays below it
+  //   x  a part of one long curve: the first two are its strength in 1/1000
+  //   w  an opening: the first is its kind (WAYS)
+  //   0 to v  as in GIVEN: how loud it begins, how loud it ends, and who is silent
+  // At the end there can be a T: one section begins on an exact second. Which one (two) and when (four, in 1/1000 of a second).
+  const ORDER = /^((?:[nJVvPIiCXBbOZ][0-9a-z]{2}[0-9a-y][0-9a-z]{3}){1,40})(T[0-9a-z]{6})?$/, WAYS = W('beat riff hook hit tease short slow fill'), OF_ARC = { intro: 'n', A: 'V', B: 'C', C: 'b', outro: 'O' };
+  /** [{tag, look, len (seconds), set (somebody chose that length)}] in playing order, with pin: {i, t} if section i begins at second t; null if it isn't one. */
+  function readOrder(text) {
+    const m = typeof text === 'string' && ORDER.exec(text); if (!m) return null;
+    const list = m[1].match(/.{7}/g).map((x) => { const n = parseInt(x.slice(4), 36); return { tag: x[0], look: x.slice(1, 4), len: Math.max(1, n >> 1) / 10, set: !!(n & 1) }; });
+    if (m[2]) list.pin = { i: parseInt(m[2].slice(1, 3), 36), t: parseInt(m[2].slice(3), 36) / 1000 };
+    return list;
+  }
+  /** An order without its exact second. */
+  const loose = (text) => (text ? text.replace(/T.*$/, '') : text);
+  const writeOrder = (list, pin) => list.slice(0, 40).map((x) => x.tag + x.look + b36(Math.round(clamp(x.len, 0.1, 999) * 10) * 2 + (x.set ? 1 : 0), 3)).join('') + (list.length && pin ? 'T' + b36(pin.i, 2) + b36(Math.round(pin.t * 1000), 4) : '') || null;
+  /** The letter and the look of a section of any song. */
+  const boxOf = (s) => s.box || (!s.flat ? OF_ARC[s.type] + b36(s.I * 1000, 2) + 'x' : s.way ? 'n' + WAYS.indexOf(s.way) + '0w' : s.tag + (s.peak ? 1 : s.tag === 'C' && s.I === 0.78 ? 2 : 0) + '0y');
+  /** The last chorus is the biggest one, whichever that is now. With a big moment on an exact second (pinned) the one that lands there keeps its rank. */
+  function crown(list, pinned) {
+    const all = list.filter((x) => 'CX'.includes(x.tag) && x.look[2] === 'y'), big = Math.max(1, all.filter((x) => x.tag === 'X').length);
+    if (!pinned) all.forEach((x, i) => { x.tag = i >= all.length - big ? 'X' : 'C'; x.look = (i === all.length - 1 ? '1' : '0') + '0y'; });
+    return list;
+  }
+  /** Shares out n bars. parts: [{want (bars), set, tag}]. A length that somebody chose stays, a pause stays short, and the others
+      share the rest, in whole phrases where that is possible. Gives {bars: [...], over: how many bars are too many, below 0: left}. */
+  function deal(parts, n) {
+    const own = parts.map((x) => Math.max(1, Math.round(x.want))), sum = (l) => l.reduce((a, b) => a + b, 0), firm = parts.map((x) => !!x.set || x.tag === 'Z');
+    if (sum(own) === n) return { bars: own, over: 0 };
+    const free = parts.map((x, i) => i).filter((i) => !firm[i]), rest = n - sum(own.filter((x, i) => firm[i]));
+    if (rest < free.length || (!free.length && rest)) return { bars: own.map((x, i) => (firm[i] ? x : 1)), over: free.length - rest };
+    const k = rest / sum(free.map((i) => Math.max(1, parts[i].want))), far = k < 0.5 || k > 2, from = []; let best = [0];
+    free.forEach((i, j) => { // best[z]: the least it costs when the first ones take z bars
+      const want = Math.max(1, parts[i].want) * (far ? k : 1), soft = 'bBPIinJO'.includes(parts[i].tag) ? 0.65 : 1, now = [], back = (from[j] = []);
+      for (let len = 1; len <= Math.min(rest, Math.ceil(want * 3) + 8); len++) {
+        const c = !far && len === own[i] ? 0 : soft * ((len === 1 ? 2 : len % 4 === 0 ? 0 : len % 2 === 0 ? 0.35 : 1) + 4 * Math.log(len / want) ** 2);
+        best.forEach((b, z) => { const y = z + len; if (y <= rest && !(now[y] <= b + c)) { now[y] = b + c; back[y] = len; } });
+      }
+      best = now;
+    });
+    const bars = own.slice(); let z = rest;
+    for (let j = free.length - 1; j >= 0; j--) { bars[free[j]] = from[j][z]; z -= from[j][z]; }
+    return { bars, over: 0 };
+  }
+  /** The form of a song whose sections somebody put in order. own: the shape it would have by itself. */
+  function ordered(o, order, own, thin, sub) {
+    const { settings: s, beats } = o, D = s.duration - OFFSET, kind = KINDS[o.kind] || KINDS.pop, asked = STARTS[s.start] ? s.start : null, exact = Number.isFinite(s.intro) && s.intro >= 0 ? s.intro : null;
+    let list = order.map((x) => Object.assign({}, x)), hit = pinned(s, beats, o.wantTail), top = -1, lens = null, pin = hit || !order.pin ? null : Object.assign({}, order.pin), edge = null;
+    // another opening than the one in the order
+    const lead = list[0].tag === 'n' ? list[0] : null;
+    if (exact === 0 || (asked === 'cold' && !exact)) { if (lead && list.length > 1) { list.shift(); if (pin) pin.i--; } } else if (asked || exact) {
+      const x = { tag: 'n', look: asked && asked !== 'cold' ? WAYS.indexOf(asked) + '0w' : lead ? lead.look : '50w', len: exact || (lead && !asked ? lead.len : OPEN[asked][0]), set: !!exact };
+      if (lead) list[0] = x; else { list.unshift(x); if (pin) pin.i++; }
+    }
+    while (!lens) {
+      if (!hit) crown(list);
+      const kinds = list.map((x) => ('CX'.includes(x.tag) ? x.look[2] : '')), last = kinds.reduce((m, x, i) => (x ? i : m), -1), heard = list.map((x) => ({ tag: x.tag, f: parseInt(x.look[0], 36) / 35, b: parseInt(x.look[1], 36) / 35 }));
+      const loudest = last >= 0 && kinds.every((x) => !x || /[0-9a-v]/.test(x)) ? topOf(heard) : last, marked = list.findIndex((x) => x.look[0] === '1' && x.look[2] === 'y');
+      top = !hit ? loudest : marked >= 0 ? marked : kinds.includes('x') ? kinds.indexOf('x') : loudest;
+      if (hit && top < 1) { hit = null; continue; }
+      edge = hit ? null : locked(pin, s, beats, o.wantTail, list.length);
+      const grid = hit || edge || o, tail = D - grid.bars * grid.barSec, parts = (from, to, loose) => list.slice(from, to).map((x, i) => ({ tag: x.tag, set: x.set && !loose, want: (x.len - (from + i === list.length - 1 ? tail : 0)) / grid.barSec }));
+      const share = (from, to, n) => { let a = deal(parts(from, to), n); if (a.over) a = deal(parts(from, to, true), n); if (a.over < 0) { a.bars[a.bars.length - 1] -= a.over; a.over = 0; } return a; };
+      const p = hit ? [share(0, top, hit.pre), share(top, list.length, hit.post)] : edge ? [share(0, pin.i, edge.pre), share(pin.i, list.length, edge.post)] : [share(0, list.length, o.bars)];
+      if (!p.some((x) => x.over)) { lens = p.flatMap((x) => x.bars); break; }
+      if (edge) { pin = null; continue; }
+      if (list.length < 2) { hit = null; lens = [Math.max(1, o.bars)]; break; }
+      // more sections than bars: the shortest goes, but never the one that everything leads to
+      let gone = -1; list.forEach((x, i) => { if (i !== top && (gone < 0 || x.len <= list[gone].len)) gone = i; }); list.splice(gone, 1); if (pin && gone <= pin.i) pin = gone < pin.i ? { i: pin.i - 1, t: pin.t } : null;
+    }
+    const barSec = (hit || edge || o).barSec, quiet = (tag, type, I) => ({ type, tag, I, I1: I, lv: lvOf(I), lv1: lvOf(I), flat: true, out: '' });
+    const out = list.map((x, i) => {
+      const bars = lens[i], [p, q, how] = x.look, tag = x.tag === 'n' && i ? 'J' : x.tag, curve = how === 'x' ? parseInt(p + q, 36) / 1000 : null; let sec;
+      if (/[0-9a-v]/.test(how)) sec = byEar(tag, parseInt(p, 36) / 35, parseInt(q, 36) / 35, silentIn(parseInt(how, 32)), bars, barSec);
+      else if (tag === 'J') sec = Object.assign(quiet('J', 'A', curve == null ? 0.46 : curve), { set: true, out: 'core tune', touch: TOUCH.i }); // an opening in the middle of a song: the band without its tune
+      else if (tag === 'O' && i < list.length - 1) sec = quiet('O', 'C', curve == null ? 0.3 : curve); // the music goes on after it
+      else if (curve != null) sec = { type: Object.keys(OF_ARC).find((k) => OF_ARC[k] === tag) || KIND[tag], I: curve };
+      else if (tag === 'n') {
+        let way = (how === 'w' && WAYS[p]) || 'short';
+        if ((way === 'fill' && (bars > 1 || kind.fill === false)) || (way === 'hit' && bars > 1 && bars * barSec > 4.2)) way = way === 'hit' ? 'riff' : 'beat'; // a count-in and a first blow are short, or they are something else
+        if (o.drums === false && !ARCS[own] && (way === 'beat' || way === 'fill')) way = 'riff';
+        sec = opening(way, bars, kind);
+      } else { sec = section(tag, bars, own, kind); if (p === '2') { sec.I = sec.I1 = 0.78; sec.lv = sec.lv1 = 2.85; } }
+      return Object.assign(sec, { bars, box: x.tag + x.look }, sec.flat && i === top ? { peak: true } : null);
+    });
+    return Object.assign({ shape: own, start: out[0].type === 'intro' ? out[0].way || 'slow' : 'cold', list: dressUp(out, thin, sub), introBars: null }, hit || edge);
   }
 
   // ------------------------------------------------------------------ an energy curve drawn over a song (settings.curve)
@@ -376,13 +487,27 @@
     return writeCurve(out);
   }
 
+  /** The curve for the same sections in another order. was, now: [start, end] of each section in seconds; from: for each section of now, which one of was it is (or -1). */
+  function curveBy(text, was, now, from) {
+    const list = readCurve(text); if (!list || !was.length || !now.length) return null;
+    const A = was[was.length - 1][1], B = now[now.length - 1][1], out = [];
+    now.forEach(([a, b], j) => {
+      const w = was[from[j]]; out.push({ a: a / B, d: w ? atCurve(list, (w[0] + 0.02) / A) : 0 });
+      if (w) for (const x of list) { const t = x.a * A; if (t > w[0] + 0.02 && t < w[1] - 0.02) out.push({ a: (a + ((t - w[0]) / (w[1] - w[0])) * (b - a)) / B, d: x.d }); }
+    });
+    return writeCurve(out);
+  }
+
   /** The form of one song.
       o: {settings, r (its own random stream), kind (a name from KINDS), shapes, starts (lists that replace the kind's), arcs (the style's own),
           bars, barSec, beats (per bar), wantTail, introI, drums (false: nothing to open with a beat)}
-      Returns {shape, start, list, introBars, and bars, barSec, bpm, tail if they had to change (pre: bars before a pinned big moment)}. */
-  function plan(o) {
+      Returns {shape, start, list, introBars, and bars, barSec, bpm, tail if they had to change (pre: bars before a pinned big moment, or, with edge, before a section that begins on an exact second)}.
+      Each section of the list also has its letter and its look (box, see ORDER). */
+  function plan(o) { const f = formed(o); f.list.forEach((s) => { s.box = boxOf(s); }); return f; }
+  function formed(o) {
     const { settings: s, r, barSec } = o, kind = KINDS[o.kind] || KINDS.pop, hit = pinned(s, o.beats, o.wantTail), bars = hit ? hit.bars : o.bars, bar = hit ? hit.barSec : barSec, total = s.duration;
     const like = r.pick(o.shapes || kind.shapes), mine = r.pick(o.arcs), own = like === 'own' ? mine : like, way0 = r.pick(o.starts || kind.starts), body = r.int(0, 11), thin = r.int(0, 5), sub = r.int(0, 11), pickup = r.chance(0.6);
+    const order = readOrder(s.order); if (order) return ordered(o, order, SHAPES[s.shape] ? s.shape : own, thin, sub);
     if (GIVEN.test(s.form || '')) return given(o, thin, sub);
     const shape = SHAPES[s.shape] ? s.shape : own, asked = STARTS[s.start] ? s.start : null, exact = Number.isFinite(s.intro) && s.intro >= 0 && bars >= 5 && !hit ? clamp(Math.round(s.intro / bar), s.intro > 0 ? 1 : 0, bars - 4) : null;
     const done = (list, start, introBars) => Object.assign({ shape, start, list, introBars: introBars == null ? null : introBars }, hit);
@@ -479,5 +604,5 @@
     return `<svg class="shape-ic" viewBox="0 0 40 18" aria-hidden="true"><path d="${d}"/></svg>`;
   };
 
-  MG.FORM = { SHAPES, STARTS, ARCS, SONGS, NAMES, KINDS, GIVEN, GROUPS, pack, unpack, dies, fit, plan, first, fillOut, CURVE, readCurve, writeCurve, barsOfCurve, moveCurve };
+  MG.FORM = { SHAPES, STARTS, ARCS, SONGS, NAMES, KINDS, GIVEN, GROUPS, pack, unpack, dies, fit, plan, first, fillOut, CURVE, readCurve, writeCurve, barsOfCurve, moveCurve, ORDER, readOrder, writeOrder, loose, lock, crown, deal, curveBy };
 })();

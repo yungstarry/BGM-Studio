@@ -52,6 +52,7 @@ const FILES = [
   'js/effects.js',
   'js/fx-panel.js',
   'js/timeline.js',
+  'js/order.js',
   'js/video.js',
   'js/picture.js',
   'js/blueprint.js',

@@ -13,8 +13,8 @@
   // what the buttons for turning a song into something else are called, the most asked for first
   const TURNS = { action: 'Fast-paced', chill: 'Chill', cinematic: 'Cinematic', epic: 'Epic', suspense: 'Suspense', launch: 'Trailer', podcast: 'Podcast trailer', upbeat: 'Upbeat', hiphop: 'Hip-hop', afro: 'Afrobeats', travel: 'Summer', corporate: 'Inspiring', wedding: 'Romantic', fitness: 'Workout', gaming: 'Gaming', kids: 'Funny', realestate: 'Luxury', tech: 'Tech', fashion: 'Fashion', food: 'Cooking', docu: 'Documentary', talking: 'Talking head' };
   const KEYS = ['C', 'C♯ / D♭', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
-  const blank = () => ({ style: 'upbeat', flavor: null, bpm: null, energy: null, duration: 60, frameRate: 30, key: null, scale: null, ending: 'auto', intro: null, lift: false, shape: null, form: null, start: null, lead: null, hit: null, off: [], say: '' });
-  let el, tl, B = blank(), V = [], cur = -1, past = [], future = [], note = '';
+  const blank = () => ({ style: 'upbeat', flavor: null, bpm: null, energy: null, duration: 60, frameRate: 30, key: null, scale: null, ending: 'auto', intro: null, lift: false, shape: null, form: null, order: null, start: null, lead: null, hit: null, off: [], say: '' });
+  let el, tl, row, B = blank(), V = [], cur = -1, past = [], future = [], note = '';
   let saved = M.cleanChain ? M.store.get(SAVED, []).filter((x) => x && Number.isFinite(+x.duration)).map((x) => ({ duration: M.fitLength(x.duration, M.fpsOf(x.frameRate)), frameRate: M.fpsOf(x.frameRate) })) : [];
   const T = () => (cur >= 0 ? V[cur].t : null), mix = () => (cur >= 0 ? V[cur].mix : null);
   const live = () => !!T() && now.is(T().id);
@@ -22,7 +22,7 @@
   // ------------------------------------------------------------------ remembered between visits
   const keep = () => M.soon('studio', () => {
     M.store.set(BRIEF, B);
-    M.store.set(STUDIO, { cur, v: V.map((x) => ({ t: M.slim(x.t), mix: M.plainMix(x.mix) ? undefined : x.mix, label: x.label, kind: x.kind, brief: x.brief })) });
+    M.store.set(STUDIO, { cur, v: V.map((x) => ({ t: M.slim(x.t), mix: M.plainMix(x.mix) ? undefined : x.mix, label: x.label, kind: x.kind, home: x.home, brief: x.brief })) });
   });
   function restore() {
     const b = M.store.get(BRIEF, null), old = !b && M.store.get('bgm.settings.v3', null);
@@ -32,11 +32,11 @@
     B.frameRate = M.fpsOf(B.frameRate); B.duration = M.fitLength(B.duration, B.frameRate, 60);
     const s = M.store.get(STUDIO, null), last = !s && M.store.get('bgm.lastTrack.v1', null);
     if (s) M.store.drop('bgm.lastTrack.v1'); // from an earlier version, and already taken over
-    if (s && s.v) { V = s.v.map((x) => ({ t: M.revive(x.t), mix: M.cleanMix(x.mix), label: x.label, kind: x.kind, brief: Object.assign(blank(), x.brief) })).filter((x) => x.t); cur = Math.min(V.length - 1, Math.max(0, s.cur)); } else if (last && last.settings && MG.STYLES[last.settings.style]) { const t = M.track(last.settings); V = [{ t, mix: M.cleanMix(last.mix), label: 'Original', brief: briefOf(t) }]; cur = 0; }
-    if (!V.length) cur = -1;
+    if (s && s.v) { V = s.v.map((x) => ({ t: M.revive(x.t), mix: M.cleanMix(x.mix), label: x.label, kind: x.kind, home: x.home, brief: Object.assign(blank(), x.brief) })).filter((x) => x.t); cur = Math.min(V.length - 1, Math.max(0, s.cur)); } else if (last && last.settings && MG.STYLES[last.settings.style]) { const t = M.track(last.settings); V = [{ t, mix: M.cleanMix(last.mix), label: 'Original', brief: briefOf(t) }]; cur = 0; }
+    if (!V.length) { cur = -1; B.order = null; }
   }
   /** The controls that belong to a track that came from somewhere else. */
-  const briefOf = (t) => { const s = t.settings, e = M.energyOf(s.style, s.flavor); return Object.assign(blank(), { style: s.style, flavor: s.flavor, energy: s.energy === e ? null : s.energy, duration: s.duration, frameRate: s.frameRate, key: s.key, scale: s.scale, ending: s.ending, intro: s.intro, lift: s.lift, shape: s.engine < M.FORMS && s.shape === MG.FORM.first(s) ? null : s.shape, form: s.form, start: s.start, lead: s.lead, hit: s.hit }); };
+  const briefOf = (t) => { const s = t.settings, e = M.energyOf(s.style, s.flavor); return Object.assign(blank(), { style: s.style, flavor: s.flavor, energy: s.energy === e ? null : s.energy, duration: s.duration, frameRate: s.frameRate, key: s.key, scale: s.scale, ending: s.ending, intro: s.intro, lift: s.lift, shape: s.engine < M.FORMS && s.shape === MG.FORM.first(s) ? null : s.shape, form: s.form, order: s.order, start: s.start, lead: s.lead, hit: s.hit }); };
 
   // ------------------------------------------------------------------ tracks and versions
   const snapshot = () => { past.push({ V: V.slice(), cur, B: Object.assign({}, B, V[cur] && V[cur].brief, { say: B.say, off: B.off }) }); // the settings this version was written with, not the one that is being changed right now
@@ -44,8 +44,9 @@
   function begin(t, m, brief) { V = [{ t, mix: m, label: 'Original', brief }]; cur = 0; past = []; future = []; note = ''; }
   /** The speed that Auto stands for. A song built like another one goes at a speed at which its sections fit. */
   const speed = (style, flavor, avoid) => (B.form ? M.fitBpm(style, flavor, B.form, B.duration) : M.pickBpm(style, flavor, avoid));
-  /** A brand-new track from the brief. */
+  /** A brand-new track from the brief. An order that somebody gave to the sections belongs to that one song: a new one gets its own. */
   function compose() {
+    B.order = null;
     const same = T() && T().settings.style === B.style ? T().settings : null, flavor = B.flavor != null ? B.flavor : M.nextFlavor(B.style, same ? same.flavor : null);
     const t = M.track({ style: B.style, flavor, seed: M.randSeed(), bpm: B.bpm != null ? B.bpm : speed(B.style, flavor, same ? same.bpm : null), energy: B.energy != null ? B.energy : M.energyOf(B.style, flavor), duration: B.duration, frameRate: B.frameRate, key: B.key, scale: B.scale, ending: B.ending, intro: B.intro, lift: B.lift, shape: B.shape, form: B.form, start: B.start, lead: B.lead, hit: B.hit });
     begin(t, M.newMix(B.off), Object.assign({}, B));
@@ -74,7 +75,7 @@
   /** The same song once more with other effects on it, as a version of its own: both stay, to compare. */
   function dressNew(list, label) {
     if (!label) label = 'Effects ' + (1 + Math.max(1, ...V.map((x) => +(/^Effects (\d+)$/.exec(x.label) || [])[1] || 0)));
-    snapshot(); add({ t: T(), mix: Object.assign(M.cleanMix(mix()), { fx: list }), label, kind: null, brief: Object.assign({}, V[cur].brief) }); note = ''; take(T()); ui.toast.clear();
+    snapshot(); add({ t: T(), mix: Object.assign(M.cleanMix(mix()), { fx: list }), label, kind: null, home: V[cur].home, brief: Object.assign({}, V[cur].brief) }); note = ''; take(T()); ui.toast.clear();
     const row = $('.vers', el), b = $('[aria-pressed=true]', row);
     if (ui.narrow()) ui.toast(`Version ${cur + 1}, “${label}”. The one before is further down, under Versions.`, { act: { label: 'Undo', fn: undo } }); else { row.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); if (b) b.classList.add('fresh'); }
   }
@@ -85,14 +86,14 @@
   /** Puts all the effects of a stack on a song: each stays a clip of its own, in the same places around the moment they land on. */
   function addStack(t, l) { if (!T() || T().id !== t.id) open(t); ui.go('create'); view('track'); tl.setMode('fx'); const at = tl.fx.putAll(l); if (at != null) ui.toast(`Added ${l.length} ${l.length === 1 ? 'effect' : 'effects'} to ${t.name}, around ${M.fmtTenths(at)}`, { act: { label: 'Undo', fn: undo } }); }
   /** Rewrites the current track with some settings changed. kind: moving the same control again replaces the last version. play: also if it was paused. */
-  function edit(change, label, kind, play) {
+  function edit(change, label, kind, play, from) { // from: which section of the song each new one was, if they were put in another order
     const was = T();
     if (!was) return;
     const s = M.norm(Object.assign({}, was.settings, change));
     if (M.codeOf(s) === was.id) { draw(); return; }
     const named = was.name !== M.song(was.settings).name ? was.name : null, t = M.track(s, Object.assign({ label, family: V[0].t.id }, named ? { name: named } : null));
     snapshot();
-    const v = { t, mix: M.moveCut(mix(), M.song(was.settings), M.song(t.settings), filmed()), label, kind, brief: Object.assign({}, B) }, again = kind && cur > 0 && V[cur].kind === kind && cur === V.length - 1, all = V.filter((x) => x.t.id === t.id), fx = JSON.stringify(v.mix.fx), twin = V.indexOf(all.length > 1 ? all.find((x) => JSON.stringify(x.mix.fx) === fx) : all[0]); // the same song may be there more than once, with other effects
+    const v = { t, mix: M.moveCut(mix(), M.song(was.settings), M.song(t.settings), filmed(), from), label, kind, brief: Object.assign({}, B) }, again = kind && cur > 0 && V[cur].kind === kind && cur === V.length - 1, all = V.filter((x) => x.t.id === t.id), fx = JSON.stringify(v.mix.fx), twin = V.indexOf(all.length > 1 ? all.find((x) => JSON.stringify(x.mix.fx) === fx) : all[0]); // the same song may be there more than once, with other effects
     if (twin >= 0) { V = V.slice(); V[twin] = Object.assign({}, V[twin], { mix: v.mix }); cur = twin; } else if (again) { V = V.slice(0, cur).concat(v); } else add(v);
     take(was, play);
   }
@@ -112,7 +113,7 @@
     if (any) { const list = M.turnsTo(s, style), i = s.style === style ? list.indexOf(s.flavor) : -1; flavor = list[(i + 1) % list.length]; }
     Object.assign(B, { style, flavor: any ? null : flavor, bpm: null, energy: null, lead: null, scale: null }); note = '';
     player.unlock();
-    edit(Object.assign(M.turned(s, style, flavor), { shape: B.shape, form: B.form, start: B.start }), MG.flavored(style, flavor).fname, null, true);
+    edit(Object.assign(M.turned(s, style, flavor), { shape: B.shape, form: B.form, order: B.order, start: B.start }), MG.flavored(style, flavor).fname, null, true);
     if (!turnInto.said) { turnInto.said = true; ui.toast('The same tune in a new style. The original is still there, under Versions.'); }
   }
   /** Asks which style, for a track on any page. */
@@ -138,7 +139,7 @@
   /** What "Auto" stands for in the current track. */
   function settle(p) {
     const s = T() ? T().settings : null, o = Object.assign({}, p);
-    if (['shape', 'form', 'start'].some((k) => k in p)) Object.assign(o, { engine: s && s.engine >= M.FORMS ? s.engine : M.NOW, shape: B.shape, form: B.form, start: B.start }); // a track from an earlier version gets this version's forms with its new one
+    if (['shape', 'form', 'order', 'start'].some((k) => k in p)) Object.assign(o, { engine: s && s.engine >= M.FORMS ? s.engine : M.NOW, shape: B.shape, form: B.form, order: B.order, start: B.start }); // a track from an earlier version gets this version's forms with its new one
     if (!s) return o;
     if (p.form && B.bpm == null) o.bpm = speed(s.style, s.flavor);
     if ('bpm' in p && p.bpm == null) { const a = V[0].t.settings; o.bpm = s.theme ? M.turned(s, s.style, s.flavor).bpm : a.style === s.style && a.flavor === s.flavor ? a.bpm : speed(s.style, s.flavor); }
@@ -170,7 +171,7 @@
     const t = T(), s = t && t.settings;
     note = '';
     if (!t) { paintBrief(); keep(); return; }
-    const longer = d > s.duration + 1e-3 && !rewrite;
+    const longer = d > s.duration + 1e-3 && !rewrite && !s.order; // sections that somebody arranged grow with the song
     edit(longer ? { duration: d, frameRate: fps, hit: B.hit, extensionChain: s.extensionChain.concat({ duration: s.duration, frameRate: s.frameRate }), curve: MG.FORM.moveCurve(s.curve, s.duration, d, (x) => x, s.duration) } : M.kept(s, { duration: d, frameRate: fps, hit: B.hit, extensionChain: [], curve: s.curve }), M.fmtLen(d, fps), 'length');
     note = longer ? 'longer' : ''; paintBrief();
   }
@@ -180,6 +181,24 @@
     Object.assign(B, { duration: d, frameRate: fps, hit: at }); note = '';
     if (T()) edit(M.kept(T().settings, { duration: d, frameRate: fps, hit: at, extensionChain: [] }), at != null ? `${M.fmtLen(d, fps)}, moment at ${M.fmtTenths(at)}` : M.fmtLen(d, fps), 'fit');
     paintBrief(); keep(); return { duration: d, hit: at };
+  }
+  /** The song once more with its sections in the order and with the lengths of the row above the timeline (order.js). Boxes that are off, effects and the energy curve go along with their sections. */
+  function reorder({ order, from, more, hit, lock }) {
+    const s = T().settings, bpm = M.song(s).bpm, held = MG.FORM.readOrder(s.order) || {}, home = V[cur].home || T().id, spans = (x) => x.sections.map((q, i, all) => [i ? q.time : 0, all[i + 1] ? all[i + 1].time : x.duration]), d = more ? M.fitLength(s.duration + more, s.frameRate) : s.duration;
+    const o = M.arranged(s, { engine: s.engine >= M.FORMS ? s.engine : M.NOW, order, form: null, start: null, intro: null, hit, duration: d, extensionChain: [], curve: null }, from);
+    if (s.curve) o.curve = MG.FORM.curveBy(s.curve, spans(M.song(s)), spans(M.song(M.norm(Object.assign({}, s, o)))), from);
+    Object.assign(B, { order, form: null, start: null, intro: null, hit, duration: d }); note = '';
+    player.unlock(); edit(o, 'New order', null, true, from); if (T().id !== home) { V = V.slice(); V[cur] = Object.assign({}, V[cur], { home }); } // home: the version it was arranged from
+    const now = M.song(T().settings).bpm, other = Math.round(now) !== Math.round(bpm), pace = Math.abs(now / bpm - 1) < 0.0015 ? 'Its speed is the same as before.' : `The song now plays ${now > bpm ? 'faster' : 'slower'} for it: ${other ? `${Math.round(now)} BPM, it was ${Math.round(bpm)}` : 'by less than 1 BPM'}.`;
+    if (lock && (lock.fresh || other)) { reorder.said = true; ui.toast(`Done: ${lock.name} starts exactly at ${M.fmtTenths(lock.t)}. ${pace}`, { ms: 9000, act: { label: 'Undo', fn: undo } }); } // an edge that was locked to a second
+    else if (held.pin && !lock && other) ui.toast(`Written again at its own speed: ${Math.round(now)} BPM, it was ${Math.round(bpm)}.`); else if (!reorder.said) { reorder.said = true; ui.toast('Written again in your order. The one before is still there, under Versions.'); }
+  }
+  /** Back to the sections the song came with: to the version that was arranged, or, if that isn't here, this one written in its own order. */
+  function unorder() {
+    const all = V.map((x, i) => i).filter((i) => V[i].t.id === V[cur].home), i = all.filter((k) => k < cur).pop(), at = i != null ? i : all[0];
+    if (at != null && !(filmed() && V[at].t.settings.duration !== T().settings.duration)) choose(at);
+    else { Object.assign(B, { order: null, form: null, start: null, intro: null }); note = ''; edit(M.unordered(T().settings), 'Original order'); }
+    ui.toast('The order this song came with. Yours is still there, under Versions.', { act: { label: 'Undo', fn: undo } });
   }
   function describe(text) {
     text = text.trim();
@@ -199,10 +218,10 @@
   /** A new song that is built like the one on a picture (blueprint.js). A video that is there keeps its length. */
   function fromForm(p) {
     if (p.style !== B.style || p.flavor !== B.flavor) B.energy = null;
-    Object.assign(B, { style: p.style, flavor: p.flavor, form: p.form, shape: null, start: null, intro: null, hit: null, bpm: null, duration: MG.video && MG.video.on ? B.duration : p.duration });
+    Object.assign(B, { style: p.style, flavor: p.flavor, form: p.form, order: null, shape: null, start: null, intro: null, hit: null, bpm: null, duration: MG.video && MG.video.on ? B.duration : p.duration });
     player.unlock(); compose();
   }
-  const FROM = 'From a picture';
+  const FROM = 'From a picture', MINE = 'Your own order';
 
   const styleArt = (style, flavor) => { const t = M.catalogue().find((x) => x.settings.style === style && x.settings.flavor === (flavor || 0)); return MG.cover.art(t ? t.art : { style, flavor: flavor || 0, seed: 7 }); };
   const fill = (r) => r.style.setProperty('--p', ((r.value - r.min) / (r.max - r.min)) * 100 + '%');
@@ -221,7 +240,7 @@
     // start, ending, shape, lead, big moment
     const x = t && M.song(s), pick = (k, label, set, now) => { $('.b-' + k, el).innerHTML = `<span><small>${label}${!set && now ? '<i>Auto</i>' : ''}</small><b>${esc(set || now || 'Auto')}</b></span>${icon('down')}`; };
     pick('start', 'Start', STARTS[B.start], x && STARTS[x.start]); pick('ending', 'Ending', ENDINGS[B.ending], x && ENDINGS[x.ending]);
-    pick('shape', 'Shape', B.form ? FROM : C.SHAPES[B.shape], t && (s.form ? FROM : C.SHAPES[t.shape])); pick('lead', 'Lead', C.LEADS[B.lead], x && MG.timeline.leadOf(x));
+    pick('shape', 'Shape', B.order ? MINE : B.form ? FROM : C.SHAPES[B.shape], t && (s.order ? MINE : s.form ? FROM : C.SHAPES[t.shape])); pick('lead', 'Lead', C.LEADS[B.lead], x && MG.timeline.leadOf(x));
     const hit = $('#hit', el); if (document.activeElement !== hit) hit.value = B.hit != null ? M.fmtTenths(B.hit) : '';
     hit.placeholder = t && t.peak != null ? `Auto, ${M.fmtTenths(t.peak)}` : 'Auto'; $('[data-auto=hit]', el).hidden = B.hit == null;
     // more
@@ -254,9 +273,8 @@
     $('.desk-h h1', el).textContent = t.name;
     $('.desk-h p', el).innerHTML = [`<button data-w="style">${esc(t.styleName)}</button>`, `${t.bpm} BPM`, esc(t.keyName + (M.song(s).lift ? ' ↑' : '')), M.fmtLen(s.duration, s.frameRate)].map((x) => (x[0] === '<' ? x : `<span>${x}</span>`)).join('');
     $('.desk', el).style.setProperty('--tint', MG.cover.tint(t.art, '#111112'));
-    tl.show(M.song(s), t, mix());
-    hearts();
-    $('[data-w=undo]', el).disabled = !past.length; $('[data-w=redo]', el).disabled = !future.length;
+    tl.show(M.song(s), t, mix()); row.show(M.song(s), t, V[0].t.id);
+    hearts(); undos();
     const major = !t.minor;
     $('.tweaks div', el).innerHTML = Object.entries(LABELS).map(([k, l]) => `<button data-tweak="${k}"${(k === 'calmer' && s.energy <= 1) || (k === 'bigger' && s.energy >= 10) || (k === 'slower' && s.bpm <= 50) || (k === 'faster' && s.bpm >= 180) || (k === 'darker' && !major) || (k === 'brighter' && major) ? ' disabled' : ''}>${l}</button>`).join('') + `<button data-tweak="style" title="The same tune in the next style of this kind">${icon('turn')}Another style</button><button data-tweak="tune" title="A different tune in this style">${icon('dice')}New tune</button>`;
     $('.vers', el).hidden = V.length < 2;
@@ -264,6 +282,7 @@
     const on = $('.vers [aria-pressed=true]', el); if (on && V.length > 1) { const box = $('.vers ol', el); box.scrollLeft = on.offsetLeft - box.clientWidth / 2; }
     if (MG.video) MG.video.sync();
   }
+  const undos = () => { $('[data-w=undo]', el).disabled = !past.length && !row.canUndo; $('[data-w=redo]', el).disabled = !future.length && !row.canRedo; };
   function hearts() { const t = T(); if (!t || !el) return; const s = M.lib.isSaved(t.id), b = $('[data-w=heart]', el); b.innerHTML = icon(s ? 'hearted' : 'heart'); b.setAttribute('aria-pressed', s); b.title = s ? 'In your library' : 'Save to library'; }
   let started = false;
   function drawStart() {
@@ -292,11 +311,13 @@
     ui.toast(`The ${M.LANES[part].toLowerCase()} can’t change much in this style. Try “Another style”.`);
   }
   function play() { const t = T(); if (!t) return; player.unlock(); if (live()) player.toggle(); else now.open(t, { mix: mix(), queue: [t] }); }
-  function seek(s, andPlay) {
+  function seek(s, andPlay, still) {
     const t = T();
-    if (!live()) { now.open(t, { mix: mix(), queue: [t], at: s, play: true }); return; }
+    if (!live()) { now.open(t, { mix: mix(), queue: [t], at: s, play: !still, idle: still }); return; }
     player.unlock(); player.seek(s); if (andPlay && !player.playing) player.play();
   }
+  /** The left side can be folded away, for more room to work. */
+  function fold(on) { if (on == null) on = !!M.store.get('bgm.fold.v1', false); else M.store.set('bgm.fold.v1', on); el.classList.toggle('folded', on); const b = $('.fold', el), say = on ? 'Show the panel' : 'Hide the panel, for more room'; b.innerHTML = icon(on ? 'right' : 'left'); b.setAttribute('aria-expanded', !on); b.setAttribute('aria-label', say); b.title = say; ui.poke(); }
   /** Phones show one side at a time. */
   function view(v) { if (!el) return; el.dataset.view = v; M.store.set('bgm.view.v1', v); $$('.phone-tabs button', el).forEach((b) => b.setAttribute('aria-selected', b.dataset.view === v)); ui.poke(); }
 
@@ -328,9 +349,9 @@
   const pickStart = listed('start', 'Start', STARTS, START_SAY), pickEnding = listed('ending', 'Ending', ENDINGS, ENDING_SAY);
   function pickShape(b) {
     const last = MG.blueprint.last(), form = B.form || (last && last.form);
-    ui.menu(b, [form && { label: FROM, hint: last && last.form === form ? last.hint : 'Built like another song', html: MG.formIcon(form), on: !!B.form, act: () => { if (!B.form) change({ form, shape: null, start: null, intro: null, hit: null }, FROM, 'shape'); } },
+    ui.menu(b, [B.order && { label: MINE, icon: 'timeline', hint: 'As in the row above the timeline', on: true, act() {} }, form && { label: FROM, hint: last && last.form === form ? last.hint : 'Built like another song', html: MG.formIcon(form), on: !!B.form, act: () => { if (!B.form) change({ form, order: null, shape: null, start: null, intro: null, hit: null }, FROM, 'shape'); } },
       { label: last ? 'Change what was read…' : 'From a picture…', icon: 'picture', act: () => MG.blueprint.open(null, true) }, null,
-      { label: 'Auto', hint: 'The style decides', on: !B.shape && !B.form, act: () => change({ shape: null, form: null }, 'Shape: auto', 'shape') }, ...M.SHAPE_IDS.map((id) => ({ label: C.SHAPES[id], html: MG.shapeIcon(id), on: !B.form && B.shape === id, act: () => change({ shape: id, form: null }, C.SHAPES[id], 'shape') }))], { cls: 'shapes', label: 'How the track rises and falls' });
+      { label: 'Auto', hint: 'The style decides', on: !B.shape && !B.form && !B.order, act: () => change({ shape: null, form: null, order: null }, 'Shape: auto', 'shape') }, ...M.SHAPE_IDS.map((id) => ({ label: C.SHAPES[id], html: MG.shapeIcon(id), on: !B.form && !B.order && B.shape === id, act: () => change({ shape: id, form: null, order: null }, C.SHAPES[id], 'shape') }))], { cls: 'shapes', label: 'How the track rises and falls' });
   }
   function pickLead(b) { ui.menu(b, [{ label: 'Auto', on: !B.lead, act: () => change({ lead: null }, 'Lead: auto', 'lead') }, ...M.LEAD_IDS.map((id) => ({ label: C.LEADS[id], on: B.lead === id, act: () => change({ lead: id }, C.LEADS[id], 'lead') }))], { cls: 'two', label: 'Who plays the tune' }); }
   function pickLength(b) {
@@ -347,40 +368,42 @@
   }
 
   // ------------------------------------------------------------------ setting up
-  const row = (id, label, extra) => `<div class="ctl"><div class="ctl-h"><label for="${id}">${label}</label><span class="v v-${id}"></span><button class="auto" data-auto="${id}" title="Back to auto" hidden>Auto</button></div><input type="range" id="${id}" ${extra}></div>`;
+  const slider = (id, label, extra) => `<div class="ctl"><div class="ctl-h"><label for="${id}">${label}</label><span class="v v-${id}"></span><button class="auto" data-auto="${id}" title="Back to auto" hidden>Auto</button></div><input type="range" id="${id}" ${extra}></div>`;
   function init(box) {
     el = box;
     restore();
     el.innerHTML = `<div class="phone-tabs seg" role="tablist"><button role="tab" data-view="track">Track</button><button role="tab" data-view="brief">Brief</button></div>
-      <aside class="brief"><div class="brief-in" data-keep="brief">
+      <aside class="brief" id="brief"><div class="brief-in" data-keep="brief">
         <form class="say"><textarea rows="2" placeholder="Describe it, like “calm piano for a wedding, 1 minute, no drums”" aria-label="Describe the music" spellcheck="false"></textarea><div class="say-b"><button type="button" class="btn quiet" data-picture title="Get a new song that is built like one you have a screenshot of">${icon('picture')}Use a picture</button><button class="btn">Write it</button></div></form><p class="say-out" role="status"></p>
         <div class="ctl"><div class="ctl-h"><span class="lab">Style</span></div><button class="pickst box" aria-haspopup="dialog"></button></div>
         <div class="ctl"><div class="ctl-h"><span class="lab">Length</span></div><div class="lens"></div><p class="len-note" role="status"></p></div>
-        ${row('energy', 'Energy', 'min="1" max="10" step="1"')}${row('bpm', 'Speed', 'min="50" max="180" step="1"')}
+        ${slider('energy', 'Energy', 'min="1" max="10" step="1"')}${slider('bpm', 'Speed', 'min="50" max="180" step="1"')}
         <div class="picks">${['start', 'ending', 'shape', 'lead'].map((k) => `<button class="b-${k} box" aria-haspopup="menu"></button>`).join('')}</div>
         <div class="ctl"><div class="ctl-h"><label for="hit">Big moment</label><button class="auto" data-auto="hit" title="Back to auto" hidden>Auto</button></div><div class="line"><input class="field" id="hit" autocomplete="off" placeholder="Auto"><button class="btn vid-add" data-vidadd>${icon('video')}Add your video</button></div><p class="hint">The chorus, drop or climax starts exactly here. You can also drag the flag on the score.</p></div>
         <details class="more"><summary>More <small class="more-n"></small>${icon('down')}</summary>
-          ${row('intro', 'Intro length', 'min="-1" max="20" step="1"')}
+          ${slider('intro', 'Intro length', 'min="-1" max="20" step="1"')}
           <div class="two-up"><label class="ctl"><span class="lab">Key</span><select class="field" id="key"><option value="">Auto</option>${KEYS.map((k, i) => `<option value="${i}">${k}</option>`).join('')}</select></label><label class="ctl"><span class="lab">Scale</span><select class="field" id="scale">${Object.entries(SCALES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label></div>
           <label class="check"><input type="checkbox" id="lift"><i></i><span>Lift the last chorus<small>Moves up a key for the finish</small></span></label>
           <div class="ctl"><div class="ctl-h"><span class="lab">New tracks start with</span></div><div class="parts">${M.PARTS.map((p) => `<button data-off="${p}" style="--c:var(--${p})">${M.LANES[p]}</button>`).join('')}</div></div>
           <div class="ctl"><div class="ctl-h"><label for="seed">Track number</label></div><div class="line"><input class="field" id="seed" inputmode="numeric" autocomplete="off"><button class="btn" data-seed title="A different tune with the same settings">${icon('dice')}</button></div></div>
           <p class="hint goes"></p><button class="btn quiet" data-reset>${icon('reset')}Reset the brief</button></details>
-      </div><div class="brief-f"><button class="btn main wide" data-compose>${icon('create')}Compose a new track</button></div></aside>
+      </div><div class="brief-f"><button class="btn main wide" data-compose>${icon('create')}Compose a new track</button></div></aside><button class="fold" data-fold aria-controls="brief"></button>
       <div class="work" data-scroll><div class="start"></div><div class="desk" hidden>
         <header class="desk-h"><span class="cov"></span><div class="desk-t"><h1></h1><p></p></div><div class="desk-a"><button class="ib" data-w="undo" aria-label="Undo" title="Undo (Ctrl Z)">${icon('undo')}</button><button class="ib flip" data-w="redo" aria-label="Redo" title="Redo">${icon('undo')}</button><button class="ib" data-w="heart" aria-label="Save to library"></button><button class="ib" data-w="more" aria-label="More">${icon('more')}</button><button class="btn main" data-w="files">${icon(MG.host ? 'timeline' : 'download')}<span>${MG.host ? 'Add to timeline' : 'Download'}</span></button></div></header>
         <div class="turns"><span>Turn it into</span><div>${Object.keys(TURNS).map((k) => `<button data-turn="${k}"><i>${styleArt(k, 0)}</i>${TURNS[k]}</button>`).join('')}</div><button class="btn quiet" data-turns>All styles${icon('right')}</button></div>
-        <div class="vid" hidden></div><div class="tl"></div>
+        <div class="vid" hidden></div><div class="order"></div><div class="tl"></div>
         <div class="tweaks"><span>Make it</span><div></div></div>
         <div class="vers" hidden><span>Versions</span><ol></ol></div></div></div>
       <div class="dropzone" hidden><p>${icon('video')}Drop your video to score it<small>or a picture of a song to get one like it</small></p></div>`;
+    row = MG.orderRow($('.order', el), { onGo: reorder, onHome: unorder, onChange: undos, fixed: filmed, where: () => (live() && player.playing ? player.position() : -1), line: () => (live() && !player.playing ? player.position() : -1), onEdge: (s, say) => tl.point(s, say) });
     tl = MG.timeline($('.tl', el), {
-      onPlay: play, onSeek: seek, onTake: newTake,
+      onPlay: play, onSeek: seek, onGo: (s) => seek(s, false, true), onTake: newTake,
       onMix(m) { V = V.slice(); V[cur] = Object.assign({}, V[cur], { mix: m }); if (live()) now.setMix(m); else M.lib.setMix(T(), m); keep(); },
       onLoop(r) { if (r && !live()) seek(r.start); now.setLoop(r); if (r && !player.playing) player.play(); },
       onHit(s, done) { if (s == null) { settled(); draw(); return; } if (done) { settled(); change({ hit: s }, 'Big moment ' + M.fmtTenths(s), 'hit'); } else { $('#hit', el).value = M.fmtTenths(s); draft({ hit: s, extensionChain: [] }); if (MG.video) MG.video.peek(s); } },
       onCurve(c, done) { if (done == null) { settled(); draw(); } else if (done) { settled(); note = ''; edit({ curve: c }, 'Energy', 'curve'); } else draft({ curve: c }); },
       onFx: dress, onFxNew: dressNew,
+      onAlone() { const t = T(); if (!t) return; if (live() && player.only && player.playing) { player.pause(); return; } player.unlock(); if (!live()) now.open(t, { mix: mix(), queue: [t], play: false, idle: true }); if (!player.fx.some((f) => f.gain)) { ui.toast('The effects are turned all the way down.'); return; } player.alone(true, !filmed()); },
       onScrub: (s) => { if (MG.video) MG.video.peek(s); },
       snap: (s, px) => (MG.video ? MG.video.snap(s, px) : s),
     });
@@ -401,15 +424,15 @@
     $('.more', el).open = !!M.store.get('bgm.more.v1', false);
     $('.more', el).addEventListener('toggle', (e) => M.store.set('bgm.more.v1', e.target.open));
     el.addEventListener('click', (e) => {
-      const b = e.target.closest('button'); if (!b || b.closest('.tl')) return;
+      const b = e.target.closest('button'); if (!b || b.closest('.tl, .order')) return;
       const d = b.dataset, t = T();
-      if (d.view) view(d.view); else if ('picture' in d) MG.blueprint.open(); else if ('compose' in d) compose(); else if (d.start) { Object.assign(B, blank(), { style: d.start, flavor: d.f ? +d.f : null, duration: B.duration, frameRate: B.frameRate }); compose(); } else if (b.matches('.pickst') || d.w === 'style') pickStyle(); else if (b.matches('.b-start')) pickStart(b); else if (b.matches('.b-ending')) pickEnding(b); else if (b.matches('.b-shape')) pickShape(b); else if (b.matches('.b-lead')) pickLead(b);
+      if (d.view) view(d.view); else if ('fold' in d) fold(!el.classList.contains('folded')); else if ('picture' in d) MG.blueprint.open(); else if ('compose' in d) compose(); else if (d.start) { Object.assign(B, blank(), { style: d.start, flavor: d.f ? +d.f : null, duration: B.duration, frameRate: B.frameRate }); compose(); } else if (b.matches('.pickst') || d.w === 'style') pickStyle(); else if (b.matches('.b-start')) pickStart(b); else if (b.matches('.b-ending')) pickEnding(b); else if (b.matches('.b-shape')) pickShape(b); else if (b.matches('.b-lead')) pickLead(b);
       else if (d.len) setLength(+d.len, d.fps); else if ('custom' in d) pickLength(b); else if ('rewrite' in d) setLength(B.duration, B.frameRate, true);
       else if (d.auto) change({ [d.auto]: null }, { energy: 'Energy: auto', bpm: 'Speed: auto', intro: 'Intro: auto', hit: 'Big moment: auto' }[d.auto], d.auto);
       else if (d.off) { B.off = B.off.includes(d.off) ? B.off.filter((x) => x !== d.off) : B.off.concat(d.off); paintBrief(); keep(); } else if ('seed' in d) { if (t) newTune(M.randSeed()); else compose(); } else if ('reset' in d) reset();
       else if (d.turn) turnInto(d.turn); else if ('turns' in d) turn(t);
       else if (d.tweak) tweak(d.tweak); else if (d.v) choose(+d.v);
-      else if (d.w === 'undo') undo(); else if (d.w === 'redo') undo(false); else if (d.w === 'heart') { if (!live()) M.lib.setMix(t, mix()); M.lib.isSaved(t.id) ? ui.heart(t) : (ui.heart(t), M.lib.setMix(t, mix())); } else if (d.w === 'files') ui.menu(b, ui.files(t), { label: MG.host ? 'Add to timeline' : 'Download', end: true }); else if (d.w === 'more') ui.trackMenu(b, t, { files: false, more: [{ label: 'Reset the mixer', icon: 'reset', disabled: M.plainMix(mix()), act: () => { tl.setMix(M.newMix()); V[cur].mix = M.newMix(); if (live()) now.setMix(V[cur].mix); keep(); } }, { label: 'Close this track', icon: 'close', act: close }] });
+      else if (d.w === 'undo') row.undo() || undo(); else if (d.w === 'redo') row.undo(false) || undo(false); else if (d.w === 'heart') { if (!live()) M.lib.setMix(t, mix()); M.lib.isSaved(t.id) ? ui.heart(t) : (ui.heart(t), M.lib.setMix(t, mix())); } else if (d.w === 'files') ui.menu(b, ui.files(t), { label: MG.host ? 'Add to timeline' : 'Download', end: true }); else if (d.w === 'more') ui.trackMenu(b, t, { files: false, more: [{ label: 'Reset the mixer', icon: 'reset', disabled: M.plainMix(mix()), act: () => { tl.setMix(M.newMix()); V[cur].mix = M.newMix(); if (live()) now.setMix(V[cur].mix); keep(); } }, { label: 'Close this track', icon: 'close', act: close }] });
     });
     M.on('library', hearts);
     M.on('renamed', () => { const t = T(), e = t && M.lib.get(t.id); if (e && e.t.name !== t.name) { t.name = e.t.name; } if (t) $('.desk-h h1', el).textContent = t.name; });
@@ -418,18 +441,18 @@
     // as many styles as fit on one line; the button at its end has all of them
     const line = $('.turns > div', el), fit = () => { const all = [...line.children]; if (!line.clientWidth) return; all.forEach((b) => { b.hidden = false; }); if (getComputedStyle(line).flexWrap === 'wrap') { const top = all[0].offsetTop; all.map((b) => b.offsetTop > top + 4).forEach((x, i) => { all[i].hidden = x; }); } };
     new ResizeObserver(fit).observe(line);
-    view(M.store.get('bgm.view.v1', 'track'));
+    view(M.store.get('bgm.view.v1', 'track')); fold();
   }
   function reset() { const was = Object.assign({}, B); B = Object.assign(blank(), { style: B.style, flavor: B.flavor, duration: B.duration, frameRate: B.frameRate }); paintBrief(); keep(); $('.say textarea', el).value = ''; $('.say-out', el).textContent = ''; ui.toast('Everything is back on auto for the next track', { act: { label: 'Undo', fn: () => { B = was; $('.say textarea', el).value = B.say; paintBrief(); keep(); } } }); }
-  function close() { if (live()) now.clear(); V = []; cur = -1; past = []; future = []; draw(); keep(); }
+  function close() { if (live()) now.clear(); row.clear(); V = []; cur = -1; B.order = null; past = []; future = []; draw(); keep(); }
   function show() {
     const p = MG.pageCode; // a track code from a link
     if (p) { MG.pageCode = null; const t = M.track(p.settings); open(t, p.mix); now.open(t, { play: false, mix: p.mix, queue: [t], idle: true }); ui.toast(`${t.name} is ready. Press play.`); }
     draw();
   }
   function key(e, k) {
-    if ((e.ctrlKey || e.metaKey) && k === 'z') { undo(!e.shiftKey); return true; }
-    if ((e.ctrlKey || e.metaKey) && k === 'y') { undo(false); return true; }
+    if ((e.ctrlKey || e.metaKey) && k === 'z') { row.undo(!e.shiftKey) || undo(!e.shiftKey); return true; }
+    if ((e.ctrlKey || e.metaKey) && k === 'y') { row.undo(false) || undo(false); return true; }
     if (e.ctrlKey || e.metaKey || e.altKey || !T()) return false;
     if (e.code === 'Space' && !live()) { play(); return true; }
     if (/^[1-5]$/.test(k)) { tl.toggle(M.PARTS[k - 1]); return true; }

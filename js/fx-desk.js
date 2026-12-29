@@ -4,7 +4,7 @@
   'use strict';
   const MG = window.MG, FX = MG.fx, { SR } = FX, { RNG, hashStr, mulberry32 } = MG.luck;
   const TOUCH = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches, ROOM = TOUCH ? 60 : 150; // seconds of sound kept
-  const COLS = 240, RATE = 100; // columns of a picture; loudness values a second
+  const COLS = 480, RATE = 100; // columns of a picture; loudness values a second
 
   // ------------------------------------------------------------------ one finished effect
   /** What a page or a song needs to know about it: how it looks and how loud it is every hundredth of a second. */
@@ -47,7 +47,7 @@
       const w = crew.find((x) => !x.job) || (crew.length < CREW ? hire() : null);
       if (!w) { if (none) continue; return; }
       const j = line.shift();
-      for (const p of j.packs) if (!w.packs.has(p.name)) { w.packs.add(p.name); w.worker.postMessage({ keep: p.list }); }
+      for (const p of j.packs) if (p.name[0] === '@' || !w.packs.has(p.name)) { w.packs.add(p.name); w.worker.postMessage({ keep: p.list }); }
       w.job = j; w.worker.postMessage({ id: j.key, spec: j.spec });
     }
     if (crew.length && crew.every((x) => !x.job)) idle = setTimeout(() => { for (const w of crew.splice(0)) w.worker.terminate(); }, 20000); // gives its memory back
@@ -82,6 +82,9 @@
     let i = line.findIndex((x) => x.soon); if (i < 0) i = line.length; line.splice(i, 0, j);
   }
 
+  /** This kind of effect is another one now: what was made of it is thrown away. */
+  const forget = (k) => { for (const key of [...shelf.keys()]) if (key.startsWith(k + '/')) shelf.delete(key); };
+
   // ------------------------------------------------------------------ trying one out
   let run = null; // what is sounding: {src, gain, x, at, key}
   const ears = new Set(), tell = () => ears.forEach((fn) => fn());
@@ -112,5 +115,5 @@
   /** Whether what is sounding starts over at its end. Can be changed while it plays. */
   function loop(on) { if (!run || run.round === !!on) return; const t = secondOf(run); run.round = run.src.loop = !!on; run.at = run.ctx.currentTime - t; tell(); }
 
-  MG.desk = { get, peek, wrap, facts, keyOf, play, stop, loop, now, on: (fn) => ears.add(fn), get workers() { return none ? 0 : crew.length; } };
+  MG.desk = { get, peek, forget, wrap, facts, keyOf, play, stop, loop, now, on: (fn) => ears.add(fn), get workers() { return none ? 0 : crew.length; } };
 })();

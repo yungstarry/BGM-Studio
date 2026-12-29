@@ -59,7 +59,7 @@
   // cut: the sections in which a group is turned off, {part: [numbers of the sections]}; off: single instruments that are, {part: [their keys in
   // instruments.js]}; vol: how loud single instruments are, {part: {key: percent}},
   // where it isn't 100; lone: the only instrument to be heard, {p: part, k: key}; fx: the sound effects laid over it (fx-song.js)
-  const newMix = (off) => ({ levels: Object.fromEntries(PARTS.map((p) => [p, 100])), muted: Object.fromEntries(PARTS.map((p) => [p, !!off && off.includes(p)])), solo: null, cut: {}, off: {}, vol: {}, lone: null, fx: [] });
+  const newMix = (off) => ({ levels: Object.fromEntries(PARTS.map((p) => [p, 100])), muted: Object.fromEntries(PARTS.map((p) => [p, !!off && off.includes(p)])), solo: null, cut: {}, off: {}, vol: {}, lone: null, fx: [], fxv: 100 });
   const LOUDEST = 150, taper = (v) => Math.pow(v / 100, 2); // audio taper: 50% = -12 dB, 120% = +3 dB, 150% = +7 dB
   /** How loud one instrument is, in percent. */
   const volOf = (mix, p, k) => { const v = mix.vol[p] && mix.vol[p][k]; return v == null ? 100 : v; };
@@ -72,7 +72,7 @@
     if (m.off) PARTS.forEach((p) => { const l = Array.isArray(m.off[p]) ? [...new Set(m.off[p])].filter((k) => MG.instruments.KEY.test(k)).sort() : []; if (l.length) d.off[p] = l; });
     if (m.vol) PARTS.forEach((p) => { const o = {}, v = m.vol[p]; if (v && typeof v === 'object') for (const k of Object.keys(v).sort()) { const x = Math.round(clamp(+v[k], 0, LOUDEST)); if (MG.instruments.KEY.test(k) && Number.isFinite(x) && x !== 100) o[k] = x; } if (Object.keys(o).length) d.vol[p] = o; });
     if (m.lone && PARTS.includes(m.lone.p) && MG.instruments.KEY.test(m.lone.k)) d.lone = { p: m.lone.p, k: m.lone.k };
-    d.fx = MG.fxSong.clean(m.fx);
+    d.fx = MG.fxSong.clean(m.fx); d.fxv = m.fxv == null ? 100 : Math.round(int(m.fxv, 0, MG.fxSong.TOP, 100) / 5) * 5; // how loud all of them are together
     return d;
   }
   const audible = (mix, p) => (mix.lone ? mix.lone.p === p : mix.solo ? mix.solo === p : !mix.muted[p]);
@@ -121,12 +121,12 @@
   const offFrom = (text) => { const out = {}; (text ? text.split('.') : []).forEach((x) => { const p = PARTS[x[0]]; (out[p] = out[p] || []).push(x.slice(1)); }); return out; };
   /** The boxes that were turned off and the sound effects, found again in another version of the song: its second verse stays its second
       verse. still: the effects stay at the same second instead, because they belong to a video. */
-  function moveCut(mix, from, to, still) {
+  function moveCut(mix, from, to, still, map) {
     const m = only(cleanMix(mix), to), names = (x) => { const n = {}; return x.sections.map((s) => { const k = MG.FORM.NAMES[s.tag] || s.type; n[k] = (n[k] || 0) + 1; return k + n[k]; }); };
-    m.fx = MG.fxSong.move(m.fx, from, to, still);
+    m.fx = MG.fxSong.move(m.fx, from, to, still, map);
     if (from === to || !Object.keys(m.cut).length) return m;
     const a = names(from), b = names(to);
-    for (const p of Object.keys(m.cut)) { const l = m.cut[p].map((i) => b.indexOf(a[i])).filter((i) => i >= 0); if (l.length) m.cut[p] = l.sort((x, y) => x - y); else delete m.cut[p]; }
+    for (const p of Object.keys(m.cut)) { const l = map ? map.map((x, j) => (m.cut[p].includes(x) ? j : -1)).filter((j) => j >= 0) : m.cut[p].map((i) => b.indexOf(a[i])).filter((i) => i >= 0); if (l.length) m.cut[p] = l.sort((x, y) => x - y); else delete m.cut[p]; }
     return m;
   }
   const maskOf = (mix) => PARTS.reduce((a, p, i) => a | (audible(Object.assign({}, mix, { lone: null }), p) ? 1 << i : 0), 0); // hearing only one instrument is for a moment: links leave it out
@@ -153,17 +153,18 @@
   function norm(h) {
     const style = MG.STYLES[h.style] ? h.style : 'upbeat', n = MG.STYLES[style].flavors.length, frameRate = fpsOf(h.frameRate), duration = fitLength(h.duration, frameRate), reseed = {};
     if (h.reseed) PARTS.forEach((p) => { const v = +h.reseed[p]; if (v > 0 && v < 36) reseed[p] = v; });
-    const flavor = Number.isInteger(h.flavor) && h.flavor > 0 && h.flavor < n ? h.flavor : 0, last = lastHit(duration), seed = +h.seed || 1;
-    const form = MG.FORM.unpack(h.form) ? h.form : null, old = h.engine > 0 && h.engine < FORMS && !h.start && !form && (!h.shape || MG.FORM.ARCS[h.shape]);
+    const flavor = Number.isInteger(h.flavor) && h.flavor > 0 && h.flavor < n ? h.flavor : 0, last = lastHit(duration), seed = +h.seed || 1, hit = h.hit >= 3 && h.hit < last + 0.1 ? Math.min(last, Math.round(h.hit * 10) / 10) : null;
+    const order = !MG.FORM.readOrder(h.order) ? null : hit != null ? MG.FORM.loose(h.order) : h.order, form = !order && MG.FORM.unpack(h.form) ? h.form : null, old = h.engine > 0 && h.engine < FORMS && !h.start && !form && !order && (!h.shape || MG.FORM.ARCS[h.shape]);
     return {
       engine: old ? MG.engineFor(style, flavor) : h.engine > 0 && h.engine < NOW ? Math.max(FORMS, Math.floor(h.engine)) : NOW, style, flavor, seed, bpm: int(h.bpm, 50, 180, 110), energy: int(h.energy, 1, 10, 6), duration, frameRate,
-      extensionChain: cleanChain(h.extensionChain, duration),
+      extensionChain: order ? [] : cleanChain(h.extensionChain, duration),
       key: Number.isInteger(h.key) && h.key >= 0 && h.key < 12 ? h.key : null, scale: SCALE_CH[h.scale] ? h.scale : null,
       ending: ['natural', 'fade', 'stinger'].includes(h.ending) ? h.ending : 'auto',
       intro: h.intro != null && Number.isFinite(+h.intro) && h.intro >= 0 ? Math.min(20, Math.round(h.intro)) : null, lift: !!h.lift,
       form, shape: form ? null : SHAPE_IDS.includes(h.shape) ? h.shape : old ? MG.FORM.first({ style, flavor, seed }) : null, start: START_IDS.includes(h.start) ? h.start : null, lead: LEAD_IDS.includes(h.lead) ? h.lead : null,
-      hit: h.hit >= 3 && h.hit < last + 0.1 ? Math.min(last, Math.round(h.hit * 10) / 10) : null,
+      hit,
       theme: !old && MG.THEME.read(h.theme) ? h.theme : null, // the tune and chords of the song this one was turned from
+      order, // the sections as somebody arranged them (forms.js)
       curve: MG.FORM.writeCurve(MG.FORM.readCurve(h.curve) || []), // where somebody made it stronger or weaker (forms.js)
       reseed: Object.keys(reseed).length ? reseed : null,
     };
@@ -191,14 +192,15 @@
     if (s.form) c += '-p' + s.form;
     if (s.theme) c += '-w' + s.theme;
     if (s.curve) c += '-c' + s.curve;
+    if (s.order) c += '-o' + s.order;
     if (mix && Object.keys(mix.cut).length) c += '-q' + cutText(mix.cut);
-    if (mix && mix.fx && mix.fx.length) c += '-j' + MG.fxSong.code(mix.fx);
+    const fx = mix && mix.fx && mix.fx.length ? MG.fxSong.code(mix.fx, mix.fxv) : ''; if (fx) c += '-j' + fx;
     if (mix && Object.keys(mix.off).length) c += '-u' + offText(mix.off).slice(2);
     if (mix && Object.keys(mix.vol).length) c += '-g' + volText(mix.vol).slice(2);
     return c;
   }
   function parseCode(code) {
-    const m = /^v(\d+)-([a-z]+)-(\d{1,9})-(\d{2,3})-(\d{1,2})-(\d{2,3})-(\d{1,2})(?:-k(x|\d{1,2})([Mmxdylp]))?(?:-e([nfs]))?(?:-f(\d{1,2}))?(?:-i(\d{1,2}))?(-l)?(?:-r([0-9a-z]{5}))?(?:-h(\d{1,2}))?(?:-m(\d{1,2}))?(?:-t(24|25|30|50|60)_(\d{1,6}))?(?:-x((?:24|25|30|50|60)_\d{1,6}(?:\.(?:24|25|30|50|60)_\d{1,6})*))?(?:-d(\d{2,4}))?(?:-s(\d))?(?:-p([0-9a-z]{2}(?:[nJVvPIiCXBbOZ][0-9a-z]{4}[0-9a-v]){1,40}))?(?:-w([0-9a-z_]{38,902}))?(?:-c((?:[0-9a-z]{3}){1,90}))?(?:-q([0-9a-f]{1,25}(?:\.[0-9a-f]{1,25}){4}))?(?:-j((?:[0-9a-z]{17}){1,40}(?:_[0-9a-z]{4,90}){0,40}))?(?:-u([0-4][a-z0-9]{2,12}(?:\.[0-4][a-z0-9]{2,12}){0,80}))?(?:-g([0-4][a-z0-9]{2,12}_\d{1,3}(?:\.[0-4][a-z0-9]{2,12}_\d{1,3}){0,80}))?$/.exec(String(code).trim().replace(/^.*#/, ''));
+    const m = /^v(\d+)-([a-z]+)-(\d{1,9})-(\d{2,3})-(\d{1,2})-(\d{2,3})-(\d{1,2})(?:-k(x|\d{1,2})([Mmxdylp]))?(?:-e([nfs]))?(?:-f(\d{1,2}))?(?:-i(\d{1,2}))?(-l)?(?:-r([0-9a-z]{5}))?(?:-h(\d{1,2}))?(?:-m(\d{1,2}))?(?:-t(24|25|30|50|60)_(\d{1,6}))?(?:-x((?:24|25|30|50|60)_\d{1,6}(?:\.(?:24|25|30|50|60)_\d{1,6})*))?(?:-d(\d{2,4}))?(?:-s(\d))?(?:-p([0-9a-z]{2}(?:[nJVvPIiCXBbOZ][0-9a-z]{4}[0-9a-v]){1,40}))?(?:-w([0-9a-z_]{38,902}))?(?:-c((?:[0-9a-z]{3}){1,90}))?(?:-o((?:[nJVvPIiCXBbOZ][0-9a-z]{2}[0-9a-y][0-9a-z]{3}){1,40}(?:T[0-9a-z]{6})?))?(?:-q([0-9a-f]{1,25}(?:\.[0-9a-f]{1,25}){4}))?(?:-j((?:[0-9a-z]{17}){1,40}(?:_[0-9a-z]{4,90}){0,41}))?(?:-u([0-4][a-z0-9]{2,12}(?:\.[0-4][a-z0-9]{2,12}){0,80}))?(?:-g([0-4][a-z0-9]{2,12}_\d{1,3}(?:\.[0-4][a-z0-9]{2,12}_\d{1,3}){0,80}))?$/.exec(String(code).trim().replace(/^.*#/, ''));
     if (!m || !MG.STYLES[m[2]]) return null;
     const reseed = {};
     if (m[14]) PARTS.forEach((p, i) => { reseed[p] = B36.indexOf(m[14][i]); });
@@ -207,16 +209,16 @@
         engine: +m[1], style: m[2], seed: +m[3], bpm: +m[4], energy: +m[5], duration: m[17] ? +m[18] / +m[17] : +m[6], frameRate: m[17] ? +m[17] : 30, reseed,
         extensionChain: m[19] ? m[19].split('.').map((x) => { const [f, n] = x.split('_').map(Number); return { duration: n / f, frameRate: f }; }) : [],
         key: m[8] && m[8] !== 'x' ? +m[8] : null, scale: CH_SCALE[m[9]], ending: { n: 'natural', f: 'fade', s: 'stinger' }[m[10]], flavor: m[11] ? +m[11] : 0,
-        intro: m[12] != null ? +m[12] : null, lift: !!m[13], shape: SHAPE_IDS[m[15]], lead: LEAD_IDS[m[16]], hit: m[20] ? +m[20] / 10 : null, start: START_IDS[m[21]], form: m[22], theme: m[23], curve: m[24],
+        intro: m[12] != null ? +m[12] : null, lift: !!m[13], shape: SHAPE_IDS[m[15]], lead: LEAD_IDS[m[16]], hit: m[20] ? +m[20] / 10 : null, start: START_IDS[m[21]], form: m[22], theme: m[23], curve: m[24], order: m[25],
       }),
-      mix: cleanMix(Object.assign(mixFromMask(+m[7]), { cut: cutFrom(m[25]), fx: MG.fxSong.parse(m[26]), off: offFrom(m[27]), vol: volFrom(m[28]) })),
+      mix: cleanMix(Object.assign(mixFromMask(+m[7]), { cut: cutFrom(m[26]), fx: MG.fxSong.parse(m[27]), fxv: MG.fxSong.volIn(m[27]), off: offFrom(m[28]), vol: volFrom(m[29]) })),
     };
   }
 
   // ------------------------------------------------------------------ songs
   const write = (s, over) => MG.compose(Object.assign({
     engine: s.engine, style: s.style, flavor: s.flavor, seed: s.seed, bpm: s.bpm, energy: s.energy, duration: s.duration, key: s.key, scale: s.scale, ending: s.ending === 'auto' ? undefined : s.ending,
-    intro: s.intro == null ? undefined : s.intro, lift: s.lift, reseed: s.reseed, shape: s.shape || undefined, form: s.form || undefined, start: s.start || undefined, lead: s.lead || undefined, hit: s.hit == null ? undefined : s.hit, theme: s.theme || undefined, curve: s.curve || undefined, parts: {},
+    intro: s.intro == null ? undefined : s.intro, lift: s.lift, reseed: s.reseed, shape: s.shape || undefined, form: s.form || undefined, start: s.start || undefined, lead: s.lead || undefined, hit: s.hit == null ? undefined : s.hit, theme: s.theme || undefined, curve: s.curve || undefined, order: s.order || undefined, parts: {},
   }, over));
   /** Carries a song on past its ending: all of it but the closing bars stays as it is, then the same tune goes on in new
       sections, taken from a longer version of the piece at the point where exactly the missing time is left. */
@@ -292,6 +294,16 @@
     const x = song(s), tune = MG.THEME.pack(x.theme());
     return own(s, change, tune) ? change : Object.assign({}, change, { theme: '1' + x.meter + tune });
   }
+  /** The same song with its sections in another order (change.order). from: which section each new one was (-1: none). By itself or with its
+      tune written down: whichever plays the sections more like they were. */
+  function arranged(s, change, from) {
+    const held = kept(s, change); if (held === change) return change;
+    const spots = (x) => x.sections.map((q, i, all) => { const a = i ? q.time : 0, b = all[i + 1] ? all[i + 1].time : x.duration, out = new Set(); for (const e of x.events) if (e.m && !e.land && (e.part === 'melody' || e.part === 'chords') && e.t >= a - 0.05 && e.t < b - 0.05) out.add(e.part + Math.round(((e.t - a) / x.barSec) * 8) + ':' + (e.part === 'melody' ? e.m : e.m % 12)); return out; });
+    const was = spots(song(s)), like = (c) => { let n = 0; spots(song(norm(Object.assign({}, s, c)))).forEach((x, j) => { const y = was[from[j]]; if (y) x.forEach((k) => { if (y.has(k)) n++; }); }); return n; };
+    return like(held) > like(change) * 1.1 ? held : change;
+  }
+  /** What has to change so that a song gets the sections it has by itself again. */
+  function unordered(s) { const o = { order: null, form: null, start: null, intro: null }; return s.theme && own(s, o, s.theme.slice(2)) ? Object.assign(o, { theme: null }) : o; }
   /** What has to change to turn a track into another style: its tune, its chords, its key, its name and its length stay. */
   function turned(s, style, flavor) {
     const h = song(s).theme(), v = MG.THEME.turn(h, style, flavor), o = { engine: NOW, style, flavor, theme: v.theme, bpm: v.bpm, energy: energyOf(style, flavor), lead: null, scale: null, reseed: null, extensionChain: [] };
@@ -468,7 +480,7 @@
         const x = song(c.settings), m = moveCut(mix, song(t.settings), x), tp = MG.tape.make(sift(x, m));
         await tp.complete((p) => say((i + p) / lens.length));
         const sound = await tp.print(level, null, holes(m, x));
-        out.push({ name: safeName(`${t.name} - ${minutes(len)} cut #${t.settings.seed}`) + '.wav', blob: MG.encodeWav(fx && m.fx.length ? await fx.lay(sound, m.fx, x) : sound) });
+        out.push({ name: safeName(`${t.name} - ${minutes(len)} cut #${t.settings.seed}`) + '.wav', blob: MG.encodeWav(fx && m.fx.length ? await fx.lay(sound, m.fx, x, m.fxv) : sound) });
       }
       return out;
     }
@@ -477,16 +489,16 @@
     if (kind === 'tracks') {
       const out = [], louder = (b, g) => { if (g !== 1) for (const c of [0, 1]) { const d = b.getChannelData(c); for (let k = 0; k < d.length; k++) d[k] *= g; } return b; };
       for (const [i, lane] of tp.lanes.entries()) if (!lane.silent && level[i] > 0) { out.push({ part: LANES[PARTS[i]], name: safeName(`${fileBase(t)} - ${LANES[PARTS[i]]} 24-bit 48k`) + '.wav', blob: await MG.encodeStudioWav(louder(await tp.print(null, i, gone), level[i])) }); say(0.95 + 0.01 * i); }
-      if (fx) out.push({ part: 'Effects', name: safeName(`${fileBase(t)} - Effects 24-bit 48k`) + '.wav', blob: await MG.encodeStudioWav(await fx.lay(null, mix.fx, tp.song)) });
+      if (fx) out.push({ part: 'Effects', name: safeName(`${fileBase(t)} - Effects 24-bit 48k`) + '.wav', blob: await MG.encodeStudioWav(await fx.lay(null, mix.fx, tp.song, mix.fxv)) });
       return out;
     }
     if (kind === 'stems') {
       const out = [];
       for (const [i, lane] of tp.lanes.entries()) if (!lane.silent) { out.push({ name: safeName(`${fileBase(t)} - ${LANES[PARTS[i]]}`) + '.wav', blob: MG.encodeWav(await tp.print(null, i, gone)) }); say(0.95 + 0.01 * i); }
-      if (fx) out.push({ name: safeName(`${fileBase(t)} - Effects`) + '.wav', blob: MG.encodeWav(await fx.lay(null, mix.fx, tp.song)) });
+      if (fx) out.push({ name: safeName(`${fileBase(t)} - Effects`) + '.wav', blob: MG.encodeWav(await fx.lay(null, mix.fx, tp.song, mix.fxv)) });
       return out;
     }
-    const off = PARTS.filter((p, i) => !audible(mix, p) && !tp.lanes[i].silent), edited = !!tp.song.whole || PARTS.some((p, i) => audible(mix, p) && !tp.lanes[i].silent && gone[i].length), plain = await tp.print(level, null, gone), sound = fx ? await fx.lay(plain, mix.fx, tp.song) : plain;
+    const off = PARTS.filter((p, i) => !audible(mix, p) && !tp.lanes[i].silent), edited = !!tp.song.whole || PARTS.some((p, i) => audible(mix, p) && !tp.lanes[i].silent && gone[i].length), plain = await tp.print(level, null, gone), sound = fx ? await fx.lay(plain, mix.fx, tp.song, mix.fxv) : plain;
     return [{ name: safeName(fileBase(t) + (off.length ? ' (no ' + off.join(', ') + ')' : '') + (edited ? ' (edited)' : '') + (fx ? ' (with effects)' : '') + (kind === 'studio' ? ' 24-bit 48k' : '')) + '.wav', blob: await (kind === 'studio' ? MG.encodeStudioWav(sound) : MG.encodeWav(sound)) }];
   }
 
@@ -519,7 +531,7 @@
     PARTS, LANES, TOUCH, MIN, MAX, FRAME_RATES, SHAPE_IDS, LEAD_IDS, START_IDS, NOW, FORMS, gaps, clamp, int, any, randSeed, store, visit, lend, soon, flush, on, emit,
     fmt, fmtFrames, fmtLen, fmtTenths, parseTime, ago, whole, fitLength, fpsOf, lastHit, cleanChain,
     newMix, cleanMix, audible, sounds, volOf, LOUDEST, sift, gain, gains, plainMix, holes, moveCut,
-    norm, codeOf, parseCode, song, draft, tape, tapeId, track, turned, turnsTo, scaled, kept, fitted, slim, revive, tagsOf, peakOf, catalogue, lib,
+    norm, codeOf, parseCode, song, draft, tape, tapeId, track, turned, turnsTo, scaled, kept, arranged, unordered, fitted, slim, revive, tagsOf, peakOf, catalogue, lib,
     dbGet, dbPut, canPickFolder, chooseFolder, folderName, saveFiles, filesOf, safeName,
     nextFlavor, pickBpm, fitBpm, energyOf,
   };

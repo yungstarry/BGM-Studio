@@ -1,0 +1,13 @@
+/* Only for the DaVinci Resolve extension: the user's own sounds on the Effects page. */
+/* Theirs are blue wherever they are drawn, ours stay orange. */
+.fxw.my { --fxw: #4f9bff; }
+.own-h { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 8px; margin-bottom: 14px; } .own-h > div { flex: 1 1 200px; min-width: 0; } .own-h h2 { font-size: 20px; } .own-h p { color: var(--dim); margin-top: 3px; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.own-t { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; padding: 10px 10px 10px 16px; border-radius: 10px; background: var(--surf); } .own-t p { flex: 1 1 180px; min-width: 0; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .own-t b { color: var(--text); font-weight: 600; }
+.own-s { margin: 0 0 18px -4px; flex-wrap: wrap; } .own-s small { color: var(--dim); font-weight: 450; } .own-m { margin-top: 12px; }
+.own-p { margin: 0 0 16px; max-width: 560px; color: var(--dim); font-size: 13.5px; } .own-p u { display: block; height: 3px; margin-top: 8px; border-radius: 2px; background: var(--raise); overflow: hidden; } .own-p i { display: block; height: 100%; background: var(--text); transition: width .3s; }
+.own-w { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 8px; margin: 0 0 16px; padding: 14px 16px; border-radius: 10px; background: var(--surf); } .own-w p { flex: 1 1 320px; min-width: 0; line-height: 1.5; color: var(--dim); overflow-wrap: anywhere; } .own-w b { color: var(--text); font-weight: 600; }
+.own-0 { max-width: 560px !important; } .own-0 p { line-height: 1.5; } .own-0 > div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; } .own-0 .hint { margin: 0; }
+.fx[data-k^="@"] b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; padding-right: 0; } .fxk-g .fx b { overflow-wrap: anywhere; } .fxp-h h2 { overflow-wrap: anywhere; }
+.fc.lost { opacity: .45; }
+@media (max-width: 620px) { .own-h .main { flex: 1; } .own-w .btn { flex: 1; } }
+.own { margin-top: 22px; } .own-0 { margin-top: 0; } .own .fx-s { margin-top: 26px; } .own .own-s + .fx-s { margin-top: 0; }

@@ -84,11 +84,12 @@
       look();
     } catch (e) { if (!e.code) console.error(e); m.done(said(e)); look().catch(() => {}); } finally { busy.delete(t.id); }
   }
-  /** x: {name, make(): {file, lead}, or {files, lead}: several that start together, each for a track of its own}. places: where it should land, or else on the playhead. */
+  /** x: {name, make(): {file, lead}, or {files, lead}: several that start together, each for a track of its own; own: a sound of the user's own, which goes there as the file it is}. places: where it should land, or else on the playhead. */
   async function putEffect(x, places) {
     if (busy.has(x.name)) return; busy.add(x.name);
     const m = ui.toast(`Putting ${x.name} on your timeline`, { stay: true });
     try {
+      const s0 = x.own ? await look(true) : null, p = x.own ? await MG.own.piece(x.own, s0.timeline.fps) : null; if (p) { const spots = places ? places(s0) : [s0.timeline.head], r = await call('place', { timeline: s0.timeline.id, sounds: spots.map((at) => ({ file: p.file, seconds: p.seconds, from: p.from, long: p.long, at: at - p.key, track: 'BGM Effects' })) }); m.off(); ui.toast(spots.length > 1 ? `${x.name} is at ${spots.length} markers` : `${x.name} lands at ${at(spots[0])}`, { act: undo(r) }); return; }
       const [s, made] = await Promise.all([look(true), x.make()]), spots = places ? places(s) : [s.timeline.head], early = Math.round(made.lead * s.timeline.fps), list = made.files || [made.file], saved = await call('save', { files: await Promise.all(list.map(bytes)), project: s.project });
       const r = await call('place', { timeline: s.timeline.id, sounds: spots.flatMap((p) => saved.files.map((f, i) => ({ file: f.file, seconds: f.seconds, at: p - early, track: i ? `BGM Effects ${i + 1}` : 'BGM Effects' }))) });
       m.off(); ui.toast(spots.length > 1 ? `${x.name} is at ${spots.length} markers` : `${x.name} lands at ${at(spots[0])}`, { act: undo(r) });
@@ -97,7 +98,7 @@
   const connect = () => [{ label: 'Connect to DaVinci Resolve', hint: off ? said(off) : 'Looking for your timeline', icon: 'timeline', act: () => look(true).then((s) => ui.toast(`Connected to ${s.timeline.name}`), (e) => ui.toast(said(e))) }];
 
   MG.host = {
-    name: 'DaVinci Resolve', get folder() { return about.name; },
+    name: 'DaVinci Resolve', ask: call, said, look, get state() { return S; }, get folder() { return about.name; },
     /** Clears up what the last recording left behind, without holding up the page. */
     sweep() { if (window.gc) window.gc({ type: 'major', execution: 'async' }); },
     async save(files) { const r = await call('save', { files: await Promise.all(files.map(bytes)) }); return r.folder.split(/[\\/]/).pop(); },

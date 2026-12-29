@@ -22,7 +22,7 @@
     if (o.queue) { queue = o.queue.slice(0, 200); M.soon('queue', () => M.visit.set(QUEUE, near().map(M.slim)), 600); }
     const tape = M.tape(t.settings, mix);
     if (o.keep && before) tape.adopt(before);
-    player.load(tape, M.gains(mix), { keep: o.keep, at: o.at, idle: o.idle, holes: M.holes(mix, tape.song), fx: MG.fxSong.clips(mix.fx, tape.song) });
+    player.load(tape, M.gains(mix), { keep: o.keep, at: o.at, idle: o.idle, holes: M.holes(mix, tape.song), fx: MG.fxSong.clips(mix.fx, tape.song, mix.fxv) });
     rest = !!o.idle; effects();
     if (!o.keep) setLoop(loop === 'track' ? 'track' : 'off'); else if (loop === 'section' && !player.loop) loop = 'off'; else if (loop === 'track') setLoop('track');
     if (o.play !== false && !player.playing) player.play();
@@ -42,13 +42,13 @@
     if (!track || !player.tape) return;
     const tape = M.tape(track.settings, mix), was = player.tape;
     if (tape === was) return;
-    player.load(tape, M.gains(mix), { keep: true, idle: rest, holes: M.holes(mix, tape.song), fx: MG.fxSong.clips(mix.fx, tape.song) });
+    player.load(tape, M.gains(mix), { keep: true, idle: rest, holes: M.holes(mix, tape.song), fx: MG.fxSong.clips(mix.fx, tape.song, mix.fxv) });
     effects();
   }
   /** Gives the player the sound effects of the track and has the missing ones made. After a refresh that waits until play is pressed. */
   function effects() {
     const tape = player.tape; if (!tape) return;
-    const list = MG.fxSong.clips(mix.fx, tape.song), mine = ++round, put = () => { if (mine === round && player.tape === tape) { player.setFx(list, MG.fxSong.duck(list, tape.duration)); emit('fx'); } };
+    const list = MG.fxSong.clips(mix.fx, tape.song, mix.fxv), mine = ++round, put = () => { if (mine === round && player.tape === tape) { player.setFx(list, MG.fxSong.duck(list, tape.duration)); emit('fx'); } };
     put();
     if (!rest) for (const f of list) if (!f.x) MG.desk.get(f.spec).then((x) => { f.set(x); put(); }, (e) => console.error(e));
   }
@@ -71,7 +71,7 @@
     emit('loop'); remember();
   }
   function setMix(next) {
-    const sound = () => JSON.stringify(mix.fx, (k, v) => (k === 'l' ? undefined : v)), was = sound(); // on another layer it sounds the same
+    const sound = () => JSON.stringify([mix.fxv, mix.fx], (k, v) => (k === 'l' ? undefined : v)), was = sound(); // on another layer it sounds the same
     mix = M.cleanMix(next);
     M.gains(mix).forEach((g, i) => player.setLevel(i, g));
     if (player.tape) player.setHoles(M.holes(mix, player.tape.song));
@@ -152,7 +152,7 @@
   }
 
   MG.now = {
-    player, on, open, toggle, step, setLoop, setMix, mixOf, setVolume, restore, clear, warm,
+    player, on, open, toggle, step, setLoop, setMix, mixOf, setVolume, restore, clear, warm, effects,
     is: (id) => !!track && track.id === id,
     get track() { return track; }, get mix() { return mix; }, get queue() { return queue; }, get loop() { return loop; },
     get upNext() { return queue.slice(place() + 1); },

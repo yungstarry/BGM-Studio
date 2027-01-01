@@ -40,12 +40,12 @@ module.exports = function bridge({ load, id, current = async () => null, told = 
     try { module.RegisterCallback('ResolveQuit', () => { leaving = true; quit(); }); } catch (e) { /* the window then stays open until it is closed by hand */ }
     return link;
   }
-  /** The open project and timeline. sure: checks that it really is the one on screen. */
+  /** The open project and timeline. sure: checks that it really is the one on screen, or the id of that one, if it is known already. */
   async function open(sure) {
     const resolve = await connect(), project = await (await resolve.GetProjectManager()).GetCurrentProject(); if (!project) throw fail('PROJECT', 'No project is open in DaVinci Resolve.');
     let timeline = await project.GetCurrentTimeline();
     if (sure) {
-      const real = await current().catch(() => null);
+      const real = typeof sure === 'string' ? sure : await current().catch(() => null);
       if (real && (!timeline || (await timeline.GetUniqueId()) !== real)) {
         for (let i = 1, n = await project.GetTimelineCount(); i <= n; i++) { const t = await project.GetTimelineByIndex(i); if (t && (await t.GetUniqueId()) === real) { await project.SetCurrentTimeline(t); timeline = t; break; } }
       }
@@ -170,20 +170,29 @@ module.exports = function bridge({ load, id, current = async () => null, told = 
   // ------------------------------------------------------------------ levels
   /** Every clip on the audio tracks: where it is, which part of which file it plays, how loud it is set, and why its level can't be set for it (if so). */
   async function sounds() {
-    const { project, timeline } = await open(true), t = await basics(timeline), said = await told().catch(() => null), notes = said && said.id === t.id ? read(said.text) : null, pool = new Map(), tracks = [];
-    for (let i = 1, n = await timeline.GetTrackCount('audio'); i <= n; i++) {
-      const row = { i, name: await timeline.GetTrackName('audio', i), on: (await timeline.GetIsTrackEnabled('audio', i)) !== false, locked: !!(await timeline.GetIsTrackLocked('audio', i)), clips: [] }, note = notes && notes.length === n ? notes[i - 1] : null;
+    const t0 = Date.now(), said = await told(true).catch(() => null), t1 = Date.now(), { project, timeline } = await open(said ? said.id : true), t = await basics(timeline), mine = said && said.id === t.id, notes = mine ? read(said.text) : null, pool = new Map(), tracks = [];
+    const all = mine && said.rows, out = async () => ({ project: await project.GetName(), timeline: t, tracks, took: { script: t1 - t0, rest: Date.now() - t1, way: all ? 'at once' : 'one by one' } });
+    /** What the page needs to know about a clip, from what Resolve said about it. */
+    const finish = (clip, note, left) => {
+      const more = note && note.get(Math.round(clip.at)); if (more) Object.assign(clip, more, { known: true, also: more.why });
+      if (!clip.file && clip.inner) { clip.why = 'compound'; clip.from = left / rate(t.fps); clip.until = clip.from + clip.long / rate(t.fps); } else if (!clip.file) clip.why = 'file'; else if (filmed(clip.file) || clip.linked) clip.why = 'film';
+      return clip;
+    };
+    const noteOf = (i, n) => (notes && notes.length === n ? notes[i - 1] : null), blank = { file: '', from: 0, until: 0, volume: 0, fadeIn: 0, fadeOut: 0, known: false, why: '' };
+    if (all) { // the script told everything in one go
+      for (const r of all) tracks.push(Object.assign({}, r, { clips: r.clips.map((x) => { const fps = rate(x.fps || t.fps); return finish(Object.assign({}, blank, { id: x.id, name: x.name, at: x.start - t.start, long: x.end - x.start, on: x.on, linked: x.linked, file: x.file }, x.pooled ? { from: x.first / fps, until: (x.last + 1) / fps } : {}), noteOf(r.i, all.length), x.left); }).sort((a, b) => a.at - b.at) }));
+      return out();
+    }
+    for (let i = 1, n = await timeline.GetTrackCount('audio'); i <= n; i++) { // question by question, where scripts are switched off
+      const row = { i, name: await timeline.GetTrackName('audio', i), on: (await timeline.GetIsTrackEnabled('audio', i)) !== false, locked: !!(await timeline.GetIsTrackLocked('audio', i)), clips: [] }, note = noteOf(i, n);
       for (const x of list(await timeline.GetItemListInTrack('audio', i))) {
-        const a = await x.GetStart(), at = a - t.start, clip = { id: await x.GetUniqueId(), name: await x.GetName(), at, long: (await x.GetEnd()) - a, file: '', from: 0, until: 0, volume: 0, fadeIn: 0, fadeOut: 0, known: false, on: (await x.GetClipEnabled()) !== false, why: '' }, m = await x.GetMediaPoolItem();
+        const a = await x.GetStart(), clip = Object.assign({}, blank, { id: await x.GetUniqueId(), name: await x.GetName(), at: a - t.start, long: (await x.GetEnd()) - a, on: (await x.GetClipEnabled()) !== false }), m = await x.GetMediaPoolItem();
         if (m) { const k = await m.GetUniqueId(); if (!pool.has(k)) pool.set(k, { file: String((await m.GetClipProperty('File Path')) || ''), fps: rate((await m.GetClipProperty('FPS')) || t.fps) }); const f = pool.get(k); clip.file = f.file; clip.from = (+(await x.GetSourceStartFrame()) || 0) / f.fps; clip.until = ((+(await x.GetSourceEndFrame()) || 0) + 1) / f.fps; }
-        const more = note && note.get(Math.round(at)); if (more) Object.assign(clip, more, { known: true, also: more.why });
-        clip.linked = list(await x.GetLinkedItems()).length > 0;
-        if (!clip.file && clip.inner) { clip.why = 'compound'; clip.from = (+(await x.GetLeftOffset()) || 0) / rate(t.fps); clip.until = clip.from + clip.long / rate(t.fps); } else if (!clip.file) clip.why = 'file'; else if (filmed(clip.file) || clip.linked) clip.why = 'film';
-        row.clips.push(clip);
+        clip.linked = list(await x.GetLinkedItems()).length > 0; row.clips.push(finish(clip, note, clip.file ? 0 : +(await x.GetLeftOffset()) || 0));
       }
       row.clips.sort((a, b) => a.at - b.at); tracks.push(row);
     }
-    return { project: await project.GetName(), timeline: t, tracks };
+    return out();
   }
   /** Puts other files in the place of some clips of the open timeline: same track, same frames.
       changes: [{track, at, long (frames), file, from (seconds into it), volume (what the clip is set to now)}]. Gives {timeline, items: [[the clip before, the clip now] or null], left: [those Resolve didn't take]}, items in the order of the changes. */

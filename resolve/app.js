@@ -3,7 +3,7 @@
 'use strict';
 const { app, BrowserWindow, Menu, dialog, ipcMain, protocol, screen, session, shell } = require('electron');
 const fs = require('fs'), path = require('path'), { spawn } = require('child_process');
-const bridgeTo = require('./bridge.js'), { part } = require('./sounds.js'), { projects, same } = require('./projects.js'), cursor = require('./cursor.js'), library = require('./library.js'), alone = require('./alone.js');
+const bridgeTo = require('./bridge.js'), { part, rows } = require('./sounds.js'), { projects, same } = require('./projects.js'), cursor = require('./cursor.js'), library = require('./library.js'), alone = require('./alone.js');
 
 const ID = 'com.bgmstudio.resolve', HOME = 'bgm://app/', TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.md': 'text/plain', '.txt': 'text/plain' };
 const SAFE = "default-src 'self' blob: data:; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'";
@@ -23,19 +23,22 @@ module.exports = function start({ site, plugin }) {
   const keep = () => { try { fs.mkdirSync(path.dirname(NOTE), { recursive: true }); fs.writeFileSync(NOTE + '.new', JSON.stringify(S)); fs.renameSync(NOTE + '.new', NOTE); } catch (e) { console.error(e); } };
 
   // ------------------------------------------------------------------ Resolve
-  /** Asks Resolve's own script program which timeline is open. Gives null where scripts are switched off. */
+  /** Runs one of our scripts in Resolve's own script program. Gives all it said if it came as far as `word`, or null, also where scripts are switched off. */
   const SCRIPT = [path.join(process.env.ProgramFiles || 'C:/Program Files', 'Blackmagic Design', 'DaVinci Resolve', 'fuscript.exe'), '/Applications/DaVinci Resolve/DaVinci Resolve.app/Contents/Libraries/Fusion/fuscript'].find((f) => fs.existsSync(f));
+  const after = (text, word) => { const m = new RegExp(word + '\\t(\\S+)').exec(text || ''); return m && m[1]; };
   const script = (file, word, limit, env = {}) => new Promise((res) => {
     if (!SCRIPT || process.env.BGM_RESOLVE_FAKE) { res(null); return; }
     let out = ''; const p = spawn(SCRIPT, ['-l', 'lua', path.join(__dirname, file)], { windowsHide: true, env: Object.assign({}, process.env, env) }), clock = setTimeout(() => p.kill(), limit);
-    p.stdout.on('data', (d) => { out += d; }); p.on('error', () => { clearTimeout(clock); res(null); }); p.on('close', () => { clearTimeout(clock); const m = out.match(new RegExp(word + '\\t(\\S+)')); res(m && m[1]); });
+    p.stdout.setEncoding('utf8').on('data', (d) => { out += d; }); p.on('error', () => { clearTimeout(clock); res(null); }); p.on('close', () => { clearTimeout(clock); res(after(out, word) && out); });
   });
-  const current = () => script('current.lua', 'CURRENT', 8000);
-  /** The volume and the fades of every clip, which only such a script can get out of Resolve. The file it writes is read and thrown away. */
-  async function told() {
-    if (process.env.BGM_RESOLVE_FAKE) return require(process.env.BGM_RESOLVE_FAKE).told();
+  /** Which timeline is open. */
+  const current = async () => after(await script('current.lua', 'CURRENT', 8000), 'CURRENT');
+  /** The volume and the fades of every clip, which only such a script can get out of Resolve. The file it writes is read and thrown away.
+      all: and everything else about the clips (rows), in the same go. */
+  async function told(all) {
+    if (process.env.BGM_RESOLVE_FAKE) return require(process.env.BGM_RESOLVE_FAKE).told(all);
     const file = path.join(app.getPath('temp'), `bgm-studio-${process.pid}.otio`);
-    try { const id = await script('levels.lua', 'WRITTEN', 25000, { BGM_OUT: file }); return id ? { id, text: await fs.promises.readFile(file, 'utf8') } : null; } finally { fs.promises.rm(file, { force: true }).catch(() => {}); }
+    try { const out = await script('levels.lua', 'WRITTEN', 25000, Object.assign({ BGM_OUT: file }, all ? { BGM_CLIPS: '1' } : {})); return out ? { id: after(out, 'WRITTEN'), text: await fs.promises.readFile(file, 'utf8'), rows: all ? rows(out) : null } : null; } finally { fs.promises.rm(file, { force: true }).catch(() => {}); }
   }
   const load = () => require(process.env.BGM_RESOLVE_FAKE || path.join(plugin, 'WorkflowIntegration.node')); // (the tests stand in for Resolve)
   const bridge = bridgeTo({ load, id: ID, current, told, quit: () => { one.end(3000); app.quit(); } });
@@ -116,7 +119,8 @@ module.exports = function start({ site, plugin }) {
   const asks = {
     /** Every clip on the timeline. was: for a sound the Levels page made, the sound and the volume that were there before. */
     async sounds() {
-      const r = await bridge.sounds(), all = r.tracks.flatMap((t) => t.clips); heard = new Set(all.flatMap((c) => [c.file, ...(c.inner || []).map((x) => x.file)]).filter(Boolean));
+      const t0 = Date.now(), r = await bridge.sounds(), all = r.tracks.flatMap((t) => t.clips); fs.promises.writeFile(path.join(app.getPath('userData'), 'levels.log'), `${new Date().toISOString()}\n${all.length} clips read in ${Date.now() - t0} ms, ${r.took.way}: the script ${r.took.script} ms, the rest ${r.took.rest} ms\n`).catch(() => {}); // to look at if it is slow again
+      heard = new Set(all.flatMap((c) => [c.file, ...(c.inner || []).map((x) => x.file)]).filter(Boolean));
       for (const c of all) { const m = S.made[c.file]; if (!m || !fs.existsSync(m.file)) continue; // (its first sound may have been deleted)
         c.was = Object.assign({ gain: gainOf(c.file) }, m, { volume: m.each && m.each[c.id] != null ? m.each[c.id] : m.volume }); delete c.was.each; heard.add(m.file); }
       return r;

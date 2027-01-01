@@ -58,6 +58,19 @@ function read(text) {
   });
 }
 
+/** What levels.lua printed about the clips: [{i, name, on, locked, clips: [{id, name, start, end, on, pooled: it has a file in the media pool, file, fps, first, last, left, linked}]}], or null if it isn't all there. */
+function rows(text) {
+  const tracks = [], files = new Map(); let n = 0, all = -1;
+  try {
+    for (const l of String(text).split(/\r?\n/)) {
+      if (!/^(TRACK|FILE|CLIP|ALL)\t/.test(l)) continue; const [kind, ...a] = l.split('\t').map(decodeURIComponent);
+      if (kind === 'TRACK') tracks.push({ i: +a[0], name: a[1], on: a[2] !== 'false', locked: a[3] === 'true', clips: [] }); else if (kind === 'FILE') files.set(a[0], { fps: a[1], file: a[2] || '' }); else if (kind === 'ALL') all = +a[0];
+      else { const f = files.get(a[4]); tracks[tracks.length - 1].clips.push({ id: a[0], start: +a[1], end: +a[2], on: a[3] !== 'false', pooled: !!f, file: f ? f.file : '', fps: f ? f.fps : '', first: +a[5] || 0, last: +a[6] || 0, left: +a[7] || 0, linked: +a[8] > 0, name: a[9] || '' }); n++; }
+    }
+  } catch (e) { return null; }
+  return n === all && tracks.every((t) => t.clips.every((c) => c.id && Number.isFinite(c.start) && Number.isFinite(c.end))) ? tracks : null;
+}
+
 // ------------------------------------------------------------------ the sound itself
 const BIG = 80e6; // bytes of a file that isn't a WAV: those can only be opened whole
 /** A WAV file with this format chunk and this sound in it. */
@@ -139,4 +152,4 @@ async function part(file, a, b, voice) {
 }
 /** Files whose sound comes with a picture. */
 const filmed = (file) => /^\.(mov|mp4|m4v|mkv|avi|mxf|mts|m2ts|webm|braw|r3d|crm|mpg|mpeg|wmv)$/.test(path.extname(file || '').toLowerCase());
-module.exports = { read, part, filmed, wav };
+module.exports = { read, rows, part, filmed, wav };

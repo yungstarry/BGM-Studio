@@ -6,7 +6,7 @@ const fs = require('fs'), path = require('path'), { spawn } = require('child_pro
 const fail = (code, text) => Object.assign(new Error(text), { code }), wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const STOP = { // why the hands stopped, in words
   esc: 'You pressed Esc, so it stopped.', moved: 'The mouse was moved, so it stopped.', front: 'Another window came to the front, so it stopped.', dialog: 'DaVinci Resolve has a window of its own open. Close it and try again.', covered: 'Another window lies over the timeline. Move it away and try again.',
-  window: 'DaVinci Resolve’s window can’t be found.', line: 'The playhead can’t be seen. Make the timeline bigger on the Edit page and try again.', picture: 'DaVinci Resolve’s window can’t be seen.', key: 'Your keyboard doesn’t have the keys for it.',
+  window: 'DaVinci Resolve’s window can’t be found.', line: 'The playhead can’t be seen. Make the timeline bigger on the Edit page and try again.', picture: 'DaVinci Resolve’s window can’t be seen.', tracks: 'The audio tracks can’t be made out on your screen, so it stopped. Make the timeline taller on the Edit page and try again, or use “With copies”.', key: 'Your keyboard doesn’t have the keys for it.',
 };
 
 /** Resolve's shortcuts for the volume of a clip, from the user's own list if there is one: {up1, down1, up3, down3}, each [s, c, a in any mix, character]. */
@@ -37,14 +37,14 @@ function hands() {
     others: the clips that must stay as they are, [{id, name, track, at, long, now}]: if one of them was hit after all, it is put back. say(done, all): how far it is. keep(text): what happened, step by step. Gives {done: [id], left: [{name, track, at, why}], stopped: why it ended early, or ''}. */
 async function turn({ bridge, told, timeline, changes, others = [], say = () => {}, start = async () => {}, make = hands, keys = shortcuts(), keep = () => {} }) {
   if (['up1', 'down1'].some((k) => !keys[k])) throw fail('KEYS', 'DaVinci Resolve has no shortcut for “Increase Audio Level 1dB” or “Decrease Audio Level 1dB”. Give it one under Keyboard Customization, or use “With copies”.');
-  const list = changes.filter((c) => Math.round(c.to - c.now)).sort((a, b) => a.at - b.at || a.track - b.track), done = new Set(), left = new Map(), rows = new Map(), h = make(), t0 = Date.now(), log = [], note = (x) => log.push(`${((Date.now() - t0) / 1000).toFixed(2)} s  ${x}`); let stopped = '', back = null, locked = [], sure = false, seen = 0;
+  const list = changes.filter((c) => Math.round(c.to - c.now)).sort((a, b) => a.track - b.track || a.at - b.at), done = new Set(), left = new Map(), rows = new Map(), h = make(), t0 = Date.now(), log = [], note = (x) => log.push(`${((Date.now() - t0) / 1000).toFixed(2)} s  ${x}`); let stopped = '', back = null, locked = [], sure = false, seen = 0;
   /** What Resolve says the volumes are now, by the clip's place. */
   const volumes = async () => { const x = await told().catch(() => null); if (!x || x.id !== timeline) return null; const l = read(x.text); return (c) => { const y = l[c.track - 1] && l[c.track - 1].get(Math.round(c.at)); return y ? y.volume : null; }; };
   const good = (l, c) => l.some((x) => x.id === c.id) && l.every((x) => x.id === c.id || x.kind !== 'audio'), same = (p, q) => p.length === q.length && p.every((x, i) => x.id === q[i].id);
   /** The timeline as it is on the screen, once the playhead stands still: {x, top, end, rows: [[top, bottom] of every audio track that can be seen]}. */
   const look = async () => {
     let was = null; for (let i = 0; i < 14; i++) { const v = await h.ask('look').then((r) => r.map(Number), (e) => { if (e.stop !== 'line') throw e; return null; }); if (v && was && v.join() === was.join()) { const rows = []; for (let k = 3; k + 1 < v.length; k += 2) rows.push([v[k], v[k + 1]]); return { x: v[0], top: v[1], end: v[2], rows }; } was = v; await wait(i < 3 ? 25 : 90); }
-    throw Object.assign(fail('STOP', STOP.line), { stop: 'line' });
+    throw halt('line');
   };
   let last = []; // what was selected before
   /** Clicks, and waits until Resolve has a new selection: right after a click it can still tell the old one. */
@@ -53,31 +53,42 @@ async function turn({ bridge, told, timeline, changes, others = [], say = () => 
     for (let i = 0; Date.now() - t0 < 260; i++) { l = await bridge.chosen(); if (good(l, c)) break; if (!same(l, last) && i) break; await wait(15); }
     if (!good(l, c)) { await wait(120); l = await bridge.chosen(); } slow = Math.max(slow, Date.now() - t0); last = l; return l; // (before the next click it has to be sure that this one missed)
   }
-  /** Which of the tracks is the first one that can be seen, if it isn't A1. */
-  let first = 1, clicks = 0, tracks = 0, slow = 0;
+  let first = 1, sureOf = false, proven = false, clicks = 0, tracks = 0, slow = 0, blind = 0; const lost = new Set(); // first: which of the tracks is the first one that can be seen. sureOf: it was scrolled to an end, or found. proven: a clip was found that way. lost: tracks that were looked for in vain. blind: clips that weren't found without seeing the tracks
+  const halt = (k) => Object.assign(fail('STOP', STOP[k]), { stop: k }), middle = ([a, b]) => Math.round((a + b) / 2);
+  /** Scrolls the audio tracks all the way up or down, and looks again. */
+  async function scroll(seen, up) { await h.ask(`wheel ${seen.x} ${seen.rows.length ? middle(seen.rows[0]) : seen.end - 20} ${up ? 40 : -40}`); const now = await look(); first = up ? 1 : Math.max(1, tracks - now.rows.length + 1); sureOf = true; proven = false; return now; }
   /** Clicks the clip where the playhead stands on it. True if Resolve says it is the right one, and nothing else is. */
   async function choose(c) {
     const spots = [[0.5, 0.5], [0.5, 0.25], [0.3, 0.75], [0.7, 0.3], [0.85, 0.6]]; let at = null, seen = null;
-    for (let i = 0; i < spots.length + 3; i++) {
-      const [along, down] = spots[i % spots.length], frame = Math.min(c.at + c.long - 1, c.at + Math.floor(c.long * along)); if (frame !== at) { await bridge.jump({ frame }); at = frame; seen = null; } if (!seen) seen = await look();
+    for (const [along, down] of spots) {
+      const frame = Math.min(c.at + c.long - 1, c.at + Math.floor(c.long * along)); if (frame !== at) { await bridge.jump({ frame }); at = frame; seen = null; } if (!seen) seen = await look();
       if (!seen.rows.length) return hunt(c, seen); // (another version of Resolve may look different)
-      if (seen.rows.length >= tracks) first = 1; const k = c.track - first;
-      if (k < 0 || k >= seen.rows.length) { // it has to be scrolled to
-        const y = (seen.rows[0][0] + seen.rows[0][1]) / 2; await h.ask(`wheel ${seen.x} ${Math.round(y)} ${k < 0 ? 40 : -40}`); seen = await look(); if (!seen.rows.length) return hunt(c, seen); first = k < 0 ? 1 : tracks - seen.rows.length + 1; const n = c.track - first; if (n >= 0 && n < seen.rows.length) continue;
-        await h.ask(`wheel ${seen.x} ${Math.round(y)} 40`); await h.ask(`wheel ${seen.x} ${Math.round(y)} ${-Math.max(1, c.track - seen.rows.length)}`); return hunt(c, await look()); // somewhere in the middle
-      }
-      const [y0, y1] = seen.rows[k], l = await click(seen.x, y0 + (y1 - y0) * down, c); if (good(l, c)) return true;
+      if (seen.rows.length >= tracks) first = 1; else if (!sureOf) seen = await scroll(seen, true);
+      let k = c.track - first; if (k < 0 || k >= seen.rows.length) { seen = await scroll(seen, k < 0); k = c.track - first; } if (k < 0 || k >= seen.rows.length) break; // it is somewhere in the middle
+      const [y0, y1] = seen.rows[k], l = await click(seen.x, y0 + (y1 - y0) * down, c); if (good(l, c)) return (proven = true);
       const other = l.find((x) => x.kind === 'audio'); if (other && other.track !== c.track && l.length === 1) first = other.track - k; // the tracks were scrolled
     }
-    return false;
+    return seen.rows.length < tracks && !proven && !lost.has(c.track) && climb(c, seen);
   }
-  /** Row by row from the bottom up: only where the tracks can't be told apart in the picture. */
-  async function hunt(c, seen) { const ys = seen.rows.length ? seen.rows.map(([a, b]) => (a + b) / 2).reverse() : Array.from({ length: Math.max(0, Math.floor((seen.end - seen.top - 55) / 12)) }, (_, i) => seen.end - 9 - i * 12); for (const y of rows.has(c.track) ? [rows.get(c.track), ...ys] : ys) { const l = await click(seen.x, y, c); if (good(l, c)) { rows.set(c.track, y); return true; } } return false; }
+  /** Not all tracks fit on the screen, and this one isn't where it should be: from the top down, a little at a time, until it is there. Once for each track. */
+  async function climb(c, seen) {
+    seen = await scroll(seen, true);
+    for (let step = 0; step < tracks + 3 && seen.rows.length; step++) {
+      for (const k of seen.rows.keys()) { const l = await click(seen.x, middle(seen.rows[k]), c); if (good(l, c)) { first = c.track - k; return (sureOf = proven = true); } const other = l.find((x) => x.kind === 'audio'); if (other && l.length === 1 && other.track - k + seen.rows.length <= c.track) break; } // (it is further down)
+      await h.ask(`wheel ${seen.x} ${middle(seen.rows[0])} -1`); sureOf = false; seen = await look();
+    }
+    lost.add(c.track); return false;
+  }
+  /** Row by row from the bottom up: only where the tracks can't be told apart in the picture. What isn't found is looked for once more further down. After two that can't be found it ends: each of them takes long. */
+  async function hunt(c, seen) {
+    for (let way = 0; way < 2; way++) { const ys = Array.from({ length: Math.max(0, Math.floor((seen.end - seen.top - 55) / 12)) }, (_, i) => seen.end - 9 - i * 12); for (const y of rows.has(c.track) ? [rows.get(c.track), ...ys] : ys) { const l = await click(seen.x, y, c); if (good(l, c)) { rows.set(c.track, y); return true; } } if (!way) { rows.clear(); seen = await scroll(seen, false); if (seen.rows.length) break; } }
+    if (++blind > 1) throw halt('tracks'); return false;
+  }
   const press = async (c, by) => { const three = by > 0 ? keys.up3 : keys.down3, one = by > 0 ? keys.up1 : keys.down1, n = Math.abs(by), big = three ? Math.floor(n / 3) : 0; if (big) await h.ask(`keys ${three[0]} ${three[1]} ${big}`); if (n - big * 3) await h.ask(`keys ${one[0]} ${one[1]} ${n - big * 3}`); };
   try {
     locked = await bridge.locks({ timeline, tracks: [...new Set(list.map((c) => c.track))], on: false }); back = await bridge.stand({ timeline }); tracks = back.tracks; await h.ask('find'); await start(); await h.ask('front'); last = await bridge.chosen(); note(`ready: ${list.length} clips, ${tracks} audio tracks`);
     for (const c of list) {
-      say(seen++, list.length); const n = clicks, ok = await choose(c); note(`A${c.track} at ${c.at}, ${c.long} long: ${ok ? 'found' : 'NOT found'} after ${clicks - n} clicks, first track in view A${first}${ok ? '' : `, selected: ${JSON.stringify(last)}`}`); if (!ok) { left.set(c.id, 'it could not be clicked'); continue; }
+      say(seen++, list.length); const n = clicks, ok = await choose(c); note(`A${c.track} at ${c.at}, ${c.long} long: ${ok ? 'found' : 'NOT found'} after ${clicks - n} clicks, first track in view A${first}${ok ? '' : `, selected: ${JSON.stringify(last)}`}`); if (!ok) { left.set(c.id, lost.has(c.track) ? 'it could not be clicked: it is very short, or its track is out of view' : 'it could not be clicked'); continue; }
       await press(c, Math.round(c.to - c.now)); done.add(c.id);
       if (!sure) { // the first one is looked at before anything else is touched
         await wait(150); const want = c.now + Math.round(c.to - c.now); let v = await volumes(), now = v && v(c); if (now != null && Math.abs(now - c.now) > 0.05 && Math.abs(now - want) > 0.2 && (now - c.now) * (want - now) > 0) { note(`it is at ${now}, not ${want}: once more`); await press(c, Math.round(want - now)); await wait(150); v = await volumes(); now = v && v(c); } if (now == null || Math.abs(now - want) > 0.2) { done.delete(c.id); if (now != null && Math.abs(now - c.now) < 0.05) throw fail('KEYS', 'DaVinci Resolve didn’t react to its own shortcut for the volume. Nothing was changed. Use “With copies” instead.'); throw fail('CHECK', `“${c.name}” isn’t at the level it should have (${now == null ? 'unknown' : now.toFixed(1)} dB). Undo it in DaVinci Resolve with Ctrl Z.`); } sure = true;

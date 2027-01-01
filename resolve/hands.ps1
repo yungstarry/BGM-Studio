@@ -65,22 +65,28 @@ public static class Hands {
       using (Graphics g = Graphics.FromImage(b)) { IntPtr dc = g.GetHdc(); bool ok = PrintWindow(win, dc, 2); g.ReleaseHdc(dc); if (!ok) return "NO picture"; }
       BitmapData k = b.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb); stride = k.Stride; d = new byte[stride * h]; Marshal.Copy(k.Scan0, d, 0, d.Length); b.UnlockBits(k);
     }
+    return Read(d, stride, w, h, r.l, r.t);
+  }
+  /// The same from the picture alone. l, t: where its corner is on the screen.
+  public static string Read(byte[] d, int stride, int w, int h, int l, int t) {
     int best = 0, bx = 0, end = 0;
     for (int x = 0; x < w; x++) { int run = 0; for (int y = h / 4; y < h; y++) { int i = y * stride + x * 4; int B = d[i], G = d[i + 1], R = d[i + 2]; if (R > 170 && G < 120 && B < 110 && R - G > 80) { run++; if (run > best) { best = run; bx = x; end = y; } } else run = 0; } }
-    if (best < 60) return "NO line"; StringBuilder o = new StringBuilder("OK " + (r.l + bx) + " " + (r.t + end - best + 1) + " " + (r.t + end));
-    // the bar between the video and the audio tracks: a grey stripe with a black line above and below it, right across the timeline
+    if (best < 60) return "NO line"; StringBuilder o = new StringBuilder("OK " + (l + bx) + " " + (t + end - best + 1) + " " + (t + end));
+    // the bar between the video and the audio tracks: a grey stripe with a black line above and below it, right across the timeline. How wide the
+    // timeline is depends on what else is open (the Inspector, the media pool at full height), so it is followed to both sides from the playhead
     int bar = -1, left = 0;
-    for (int y = end - best + 20; y < end - 12 && bar < 0; y++) {
-      if (!Black(d, stride, w / 2, y) || Black(d, stride, w / 2, y + 1)) continue; int g = y + 1; while (g < y + 12 && Grey(d, stride, w / 2, g)) g++; if (g - y < 3 || !Black(d, stride, w / 2, g)) continue;
-      int all = 0, fit = 0; for (int x = w / 12; x < w * 11 / 12; x += 23) { all++; if (Black(d, stride, x, y) && Grey(d, stride, x, y + 1) && Grey(d, stride, x, g - 1) && Black(d, stride, x, g)) fit++; } if (fit * 10 < all * 9) continue;
-      left = w / 12; while (left > 0 && Grey(d, stride, left - 1, y + 1)) left--; bar = g; while (Black(d, stride, w / 2, bar)) bar++;
+    for (int y = end - best + 20; y < end - 12 && bar < 0; y++) for (int side = -1; side < 2 && bar < 0; side += 2) {
+      int m = bx + side * 30; if (m < 0 || m >= w || !Black(d, stride, m, y) || Black(d, stride, m, y + 1)) continue; int g = y + 1; while (g < y + 12 && Grey(d, stride, m, g)) g++; if (g - y < 3 || !Black(d, stride, m, g)) continue;
+      int a = m, b = m; for (int x = m - 1; x >= 0 && a - x < 9; x--) if (Bar(d, stride, x, y, g)) a = x; for (int x = m + 1; x < w && x - b < 9; x++) if (Bar(d, stride, x, y, g)) b = x; // (the playhead and other thin lines may cross it)
+      if (b - a < Math.Max(300, w / 5) || a > bx || b < bx) continue; left = a; bar = g; while (bar < end && Black(d, stride, m, bar)) bar++;
     }
     if (bar < 0) return o.ToString();
     // the tracks: dark lines between them at the left edge, where every track also has a stripe in its colour
     int back = Sum(d, stride, left + 6, bar + 3), from = bar;
-    for (int y = bar; y <= end + 1; y++) if (y > end || Sum(d, stride, left + 6, y) < back - 40) { int m = (from + y) / 2; if (y - from >= 12 && Math.Abs(Sum(d, stride, left + 1, m) - Sum(d, stride, left + 6, m)) > 30) o.Append(" " + (r.t + from) + " " + (r.t + y - 1)); from = y + 1; }
+    for (int y = bar; y <= end + 1; y++) if (y > end || Sum(d, stride, left + 6, y) < back - 40) { int m = (from + y) / 2; if (y - from >= 12 && Math.Abs(Sum(d, stride, left + 1, m) - Sum(d, stride, left + 6, m)) > 30) o.Append(" " + (t + from) + " " + (t + y - 1)); from = y + 1; }
     return o.ToString();
   }
+  static bool Bar(byte[] d, int s, int x, int y, int g) { return Black(d, s, x, y) && Grey(d, s, x, y + 1) && Grey(d, s, x, g - 1) && Black(d, s, x, g); }
   static int Sum(byte[] d, int s, int x, int y) { int i = y * s + x * 4; return d[i] + d[i + 1] + d[i + 2]; }
   static bool Black(byte[] d, int s, int x, int y) { return Sum(d, s, x, y) < 16; }
   static bool Grey(byte[] d, int s, int x, int y) { int i = y * s + x * 4, a = d[i], b = d[i + 1], c = d[i + 2]; return a > 42 && a < 90 && Math.Abs(a - b) < 4 && Math.Abs(b - c) < 4; }
